@@ -58,6 +58,8 @@ struct Config {
     calculator: bool,
     #[serde(default = "default_true")]
     voice_input: bool,
+    #[serde(default)]
+    voice_language: String,
 }
 
 impl Default for Config {
@@ -72,6 +74,7 @@ impl Default for Config {
             position: default_position(),
             calculator: true,
             voice_input: true,
+            voice_language: String::new(),
         }
     }
 }
@@ -84,6 +87,7 @@ struct Settings {
     position: String,
     calculator: bool,
     voice_input: bool,
+    voice_language: String,
     version: String,
 }
 
@@ -300,15 +304,22 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         position: normalize_position(&cfg.position),
         calculator: cfg.calculator,
         voice_input: cfg.voice_input,
+        voice_language: cfg.voice_language,
         version: app.package_info().version.to_string(),
     })
 }
 
 #[tauri::command]
-fn set_input(app: AppHandle, calculator: bool, voice_input: bool) -> Result<(), String> {
+fn set_input(
+    app: AppHandle,
+    calculator: bool,
+    voice_input: bool,
+    voice_language: String,
+) -> Result<(), String> {
     let mut cfg = read_config_file(&app)?;
     cfg.calculator = calculator;
     cfg.voice_input = voice_input;
+    cfg.voice_language = voice_language.trim().to_string();
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     Ok(())

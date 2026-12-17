@@ -48,7 +48,8 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "monitor": "",
   "position": "center-below",
   "calculator": true,
-  "voice_input": true
+  "voice_input": true,
+  "voice_language": ""
 }
 ```
 
@@ -60,6 +61,7 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `position` — where the window appears: `center-below` (default, slightly below center), `center-above`, `top-center`, `bottom-center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`. Top positions grow downward with the input bar staying at the top and the chat growing below it; bottom positions grow upward with the input bar staying at the bottom.
 - `calculator` — inline calculator mode, `true` by default.
 - `voice_input` — microphone button for voice input, `true` by default. It is unavailable if WebView2 doesn't support the Web Speech API.
+- `voice_language` — speech recognition language as a BCP 47 code (for example `ru-RU` or `en-US`); empty uses the system language. Can be chosen in **Настройки → Локализация**.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
@@ -75,7 +77,7 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Локализация** you can choose the voice input language from a searchable list (popular languages first, plus many more). Other categories are not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled).
 - **Выйти** — fully quits the app.
 
@@ -92,7 +94,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
   ![Inline calculator](docs/calc.png)
 
-- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
+- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
 - **Lightweight** — native Rust backend, no bundler, no background work while idle.
@@ -136,6 +138,7 @@ Stack:
 | Open settings | Right-click the tray icon → **Настройки** (search: `Ctrl+F`, close: `Esc`) |
 | Change screen or position | **Настройки → Окно и экран** |
 | Change hotkey, calculator or voice input | **Настройки → Ввод** |
+| Change voice input language | **Настройки → Локализация** |
 
 ## Developing the UI without a key
 
@@ -148,7 +151,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position) and **Ввод** (hotkey, calculator, voice input); other categories are still placeholders.
+- The settings window implements only **Окно и экран** (screen, position), **Ввод** (hotkey, calculator, voice input) and **Локализация** (voice input language); other categories are still placeholders.
 - Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).

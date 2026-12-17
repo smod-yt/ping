@@ -137,6 +137,24 @@
                 </label>
                 <p id="voice-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
               </section>
+              <section class="setting-group" data-cat="language" data-setting="voice_language">
+                <h2 class="setting-title">Язык голосового ввода</h2>
+                <p class="setting-hint">На каком языке распознавать речь при диктовке. По умолчанию используется системный язык.</p>
+                <div class="lang-picker">
+                  <input
+                    id="voice-lang-search"
+                    class="lang-search"
+                    type="search"
+                    placeholder="Поиск языка..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Поиск языка голосового ввода"
+                  />
+                  <div class="lang-list" id="voice-lang-list" role="radiogroup" aria-label="Язык голосового ввода"></div>
+                  <p id="voice-lang-empty" class="setting-error" hidden>Язык не найден.</p>
+                  <p id="voice-lang-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
+                </div>
+              </section>
             </div>
             <p class="empty" id="cat-empty"></p>
           </div>

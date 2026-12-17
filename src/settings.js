@@ -25,8 +25,11 @@ const CATEGORIES = {
   },
   language: {
     title: 'Локализация',
-    description: 'Язык интерфейса приложения.',
-    keywords: ['локализация', 'язык', 'язык интерфейса', 'перевод', 'русский', 'английский', 'english'],
+    description: 'Язык голосового ввода (распознавания речи).',
+    keywords: [
+      'локализация', 'язык', 'язык интерфейса', 'голосовой ввод', 'распознавание речи',
+      'диктовка', 'перевод', 'voice', 'language', 'speech', 'locale',
+    ],
   },
   providers: {
     title: 'Провайдеры и модели',
@@ -41,7 +44,135 @@ const SETTING_KEYWORDS = {
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space'],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
+  voice_language: ['язык', 'голосовой', 'голос', 'диктовка', 'речь', 'распознавание', 'speech', 'voice', 'language', 'locale', 'локализация'],
 };
+
+// Static BCP-47 tags for the Web Speech API; popular languages first. [code, label, extra search words]
+const VOICE_LANGUAGES = [
+  ['', 'Системный язык', 'system auto автоматически системный'],
+  ['ru-RU', 'Русский', 'russian'],
+  ['en-US', 'Английский (США)', 'english usa american'],
+  ['en-GB', 'Английский (Великобритания)', 'english british uk'],
+  ['zh-CN', 'Китайский (упрощённый)', 'chinese mandarin simplified'],
+  ['es-ES', 'Испанский (Испания)', 'spanish spain'],
+  ['es-MX', 'Испанский (Мексика)', 'spanish mexico'],
+  ['hi-IN', 'Хинди', 'hindi'],
+  ['ar-SA', 'Арабский', 'arabic'],
+  ['pt-BR', 'Португальский (Бразилия)', 'portuguese brazil'],
+  ['bn-BD', 'Бенгальский', 'bengali bangla бенгали'],
+  ['fr-FR', 'Французский', 'french'],
+  ['de-DE', 'Немецкий', 'german'],
+  ['ja-JP', 'Японский', 'japanese'],
+  ['ko-KR', 'Корейский', 'korean'],
+  ['it-IT', 'Итальянский', 'italian'],
+  ['tr-TR', 'Турецкий', 'turkish'],
+  ['uk-UA', 'Украинский', 'ukrainian'],
+  ['pl-PL', 'Польский', 'polish'],
+  ['vi-VN', 'Вьетнамский', 'vietnamese'],
+  ['id-ID', 'Индонезийский', 'indonesian'],
+  ['nl-NL', 'Нидерландский', 'dutch голландский'],
+  ['th-TH', 'Тайский', 'thai'],
+  ['fa-IR', 'Персидский', 'persian farsi фарси'],
+  ['ur-PK', 'Урду', 'urdu'],
+  ['kk-KZ', 'Казахский', 'kazakh'],
+  ['az-AZ', 'Азербайджанский', 'azerbaijani'],
+  ['pt-PT', 'Португальский (Португалия)', 'portuguese portugal'],
+  ['es-AR', 'Испанский (Аргентина)', 'spanish argentina'],
+  ['es-CO', 'Испанский (Колумбия)', 'spanish colombia'],
+  ['es-CL', 'Испанский (Чили)', 'spanish chile'],
+  ['es-PE', 'Испанский (Перу)', 'spanish peru'],
+  ['es-US', 'Испанский (США)', 'spanish usa'],
+  ['en-AU', 'Английский (Австралия)', 'english australia'],
+  ['en-CA', 'Английский (Канада)', 'english canada'],
+  ['en-IN', 'Английский (Индия)', 'english india'],
+  ['en-NZ', 'Английский (Новая Зеландия)', 'english new zealand'],
+  ['en-ZA', 'Английский (ЮАР)', 'english south africa'],
+  ['en-IE', 'Английский (Ирландия)', 'english ireland'],
+  ['en-SG', 'Английский (Сингапур)', 'english singapore'],
+  ['en-PH', 'Английский (Филиппины)', 'english philippines'],
+  ['en-NG', 'Английский (Нигерия)', 'english nigeria'],
+  ['en-KE', 'Английский (Кения)', 'english kenya'],
+  ['en-TZ', 'Английский (Танзания)', 'english tanzania'],
+  ['en-GH', 'Английский (Гана)', 'english ghana'],
+  ['fr-CA', 'Французский (Канада)', 'french canada'],
+  ['de-AT', 'Немецкий (Австрия)', 'german austria'],
+  ['de-CH', 'Немецкий (Швейцария)', 'german switzerland'],
+  ['it-CH', 'Итальянский (Швейцария)', 'italian switzerland'],
+  ['zh-TW', 'Китайский (традиционный)', 'chinese taiwan traditional'],
+  ['zh-HK', 'Китайский (Гонконг)', 'chinese hong kong'],
+  ['af-ZA', 'Африкаанс', 'afrikaans'],
+  ['am-ET', 'Амхарский', 'amharic'],
+  ['hy-AM', 'Армянский', 'armenian'],
+  ['sq-AL', 'Албанский', 'albanian'],
+  ['eu-ES', 'Баскский', 'basque'],
+  ['be-BY', 'Белорусский', 'belarusian'],
+  ['bg-BG', 'Болгарский', 'bulgarian'],
+  ['my-MM', 'Бирманский', 'burmese'],
+  ['bs-BA', 'Боснийский', 'bosnian'],
+  ['cy-GB', 'Валлийский', 'welsh'],
+  ['hu-HU', 'Венгерский', 'hungarian'],
+  ['gl-ES', 'Галисийский', 'galician'],
+  ['el-GR', 'Греческий', 'greek'],
+  ['ka-GE', 'Грузинский', 'georgian'],
+  ['da-DK', 'Датский', 'danish'],
+  ['zu-ZA', 'Зулу', 'zulu'],
+  ['he-IL', 'Иврит', 'hebrew'],
+  ['ga-IE', 'Ирландский', 'irish'],
+  ['is-IS', 'Исландский', 'icelandic'],
+  ['es-BO', 'Испанский (Боливия)', 'spanish bolivia'],
+  ['es-CR', 'Испанский (Коста-Рика)', 'spanish costa rica'],
+  ['es-DO', 'Испанский (Доминикана)', 'spanish dominican'],
+  ['es-EC', 'Испанский (Эквадор)', 'spanish ecuador'],
+  ['es-SV', 'Испанский (Сальвадор)', 'spanish el salvador'],
+  ['es-GT', 'Испанский (Гватемала)', 'spanish guatemala'],
+  ['es-HN', 'Испанский (Гондурас)', 'spanish honduras'],
+  ['es-NI', 'Испанский (Никарагуа)', 'spanish nicaragua'],
+  ['es-PA', 'Испанский (Панама)', 'spanish panama'],
+  ['es-PY', 'Испанский (Парагвай)', 'spanish paraguay'],
+  ['es-PR', 'Испанский (Пуэрто-Рико)', 'spanish puerto rico'],
+  ['es-UY', 'Испанский (Уругвай)', 'spanish uruguay'],
+  ['es-VE', 'Испанский (Венесуэла)', 'spanish venezuela'],
+  ['kn-IN', 'Каннада', 'kannada'],
+  ['ca-ES', 'Каталонский', 'catalan'],
+  ['km-KH', 'Кхмерский', 'khmer'],
+  ['lo-LA', 'Лаосский', 'lao'],
+  ['lv-LV', 'Латышский', 'latvian'],
+  ['lt-LT', 'Литовский', 'lithuanian'],
+  ['ms-MY', 'Малайский', 'malay малайзийский'],
+  ['ml-IN', 'Малаялам', 'malayalam'],
+  ['mr-IN', 'Маратхи', 'marathi'],
+  ['mk-MK', 'Македонский', 'macedonian'],
+  ['mt-MT', 'Мальтийский', 'maltese'],
+  ['mn-MN', 'Монгольский', 'mongolian'],
+  ['ne-NP', 'Непальский', 'nepali'],
+  ['nb-NO', 'Норвежский', 'norwegian'],
+  ['pa-IN', 'Панджаби', 'punjabi'],
+  ['ro-RO', 'Румынский', 'romanian'],
+  ['sr-RS', 'Сербский', 'serbian'],
+  ['si-LK', 'Сингальский', 'sinhala'],
+  ['sk-SK', 'Словацкий', 'slovak'],
+  ['sl-SI', 'Словенский', 'slovenian'],
+  ['sw-KE', 'Суахили (Кения)', 'swahili kenya'],
+  ['sw-TZ', 'Суахили (Танзания)', 'swahili tanzania'],
+  ['ta-IN', 'Тамильский (Индия)', 'tamil india'],
+  ['ta-MY', 'Тамильский (Малайзия)', 'tamil malaysia'],
+  ['ta-SG', 'Тамильский (Сингапур)', 'tamil singapore'],
+  ['ta-LK', 'Тамильский (Шри-Ланка)', 'tamil sri lanka'],
+  ['te-IN', 'Телугу', 'telugu'],
+  ['fil-PH', 'Филиппинский', 'filipino tagalog тагальский'],
+  ['fi-FI', 'Финский', 'finnish'],
+  ['cs-CZ', 'Чешский', 'czech'],
+  ['jv-ID', 'Яванский', 'javanese'],
+  ['et-EE', 'Эстонский', 'estonian'],
+  ['uz-UZ', 'Узбекский', 'uzbek'],
+  ['hr-HR', 'Хорватский', 'croatian'],
+  ['gu-IN', 'Гуджарати', 'gujarati'],
+  ['su-ID', 'Сунданский', 'sundanese'],
+];
+
+const VOICE_LANGUAGE_SEARCH = VOICE_LANGUAGES.map(([code, name, extra]) => `${name} ${code} ${extra}`)
+  .join(' ')
+  .toLowerCase();
 
 const SPEECH_SUPPORTED = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
@@ -72,6 +203,10 @@ const calculatorState = document.getElementById('calculator-state');
 const voiceToggle = document.getElementById('voice-toggle');
 const voiceState = document.getElementById('voice-state');
 const voiceUnavailable = document.getElementById('voice-unavailable');
+const langSearch = document.getElementById('voice-lang-search');
+const langList = document.getElementById('voice-lang-list');
+const langEmpty = document.getElementById('voice-lang-empty');
+const langUnavailable = document.getElementById('voice-lang-unavailable');
 const screenMap = document.getElementById('screen-map');
 const positionCurrent = document.getElementById('position-current');
 const monitorField = document.getElementById('monitor-field');
@@ -91,6 +226,7 @@ let state = {
   position: 'center-below',
   calculator: true,
   voiceInput: true,
+  voiceLanguage: '',
 };
 let monitors = [];
 let recording = false;
@@ -113,7 +249,9 @@ function matchesSetting(group, tokens) {
   const title = group.querySelector('.setting-title')?.textContent || '';
   const hint = group.querySelector('.setting-hint')?.textContent || '';
   const keywords = SETTING_KEYWORDS[group.dataset.setting] || [];
-  return matchesTokens([title, hint, ...keywords].join(' ').toLowerCase(), tokens);
+  let haystack = [title, hint, ...keywords].join(' ');
+  if (group.dataset.setting === 'voice_language') haystack += ' ' + VOICE_LANGUAGE_SEARCH;
+  return matchesTokens(haystack.toLowerCase(), tokens);
 }
 
 function groupsOf(id) {
@@ -218,12 +356,53 @@ function renderControls() {
   voiceToggle.checked = voiceOn;
   voiceState.textContent = !SPEECH_SUPPORTED ? 'Недоступно' : voiceOn ? 'Включён' : 'Выключен';
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
+  langSearch.disabled = !SPEECH_SUPPORTED;
+  langUnavailable.hidden = SPEECH_SUPPORTED;
+  renderVoiceLanguages();
+}
+
+function renderVoiceLanguages() {
+  const tokens = tokensOf(langSearch.value);
+  let shown = 0;
+  [...langList.children].forEach((option) => {
+    const input = option.querySelector('input');
+    input.disabled = !SPEECH_SUPPORTED;
+    input.checked = input.value === state.voiceLanguage;
+    const match = matchesTokens(option.dataset.search, tokens);
+    option.hidden = !match;
+    if (match) shown += 1;
+  });
+  langEmpty.hidden = shown > 0 || !tokens.length;
+}
+
+function addVoiceLanguage(code, name, extra) {
+  const label = document.createElement('label');
+  label.className = 'option lang-option';
+  label.dataset.search = `${name} ${code} ${extra}`.toLowerCase();
+  const radio = document.createElement('input');
+  radio.type = 'radio';
+  radio.name = 'voice-language';
+  radio.value = code;
+  const text = document.createElement('span');
+  text.textContent = name;
+  label.append(radio, text);
+  langList.append(label);
+}
+
+function buildVoiceLanguages() {
+  VOICE_LANGUAGES.forEach(([code, name, extra]) => addVoiceLanguage(code, name, extra));
+  langList.addEventListener('change', (e) => {
+    state.voiceLanguage = e.target.value;
+    saveInput();
+  });
+  langSearch.addEventListener('input', renderVoiceLanguages);
 }
 
 function saveInput() {
   invoke('set_input', {
     calculator: state.calculator,
     voiceInput: SPEECH_SUPPORTED && state.voiceInput,
+    voiceLanguage: state.voiceLanguage,
   }).catch((err) => console.error('Не удалось сохранить настройки ввода:', err));
 }
 
@@ -391,7 +570,11 @@ async function load() {
       position: settings.position,
       calculator: settings.calculator !== false,
       voiceInput: settings.voice_input !== false,
+      voiceLanguage: settings.voice_language || '',
     };
+    if (state.voiceLanguage && !VOICE_LANGUAGES.some(([code]) => code === state.voiceLanguage)) {
+      addVoiceLanguage(state.voiceLanguage, state.voiceLanguage, '');
+    }
     if (settings.version) versionEl.textContent = `v${settings.version}`;
   } catch (err) {
     console.error('Не удалось загрузить настройки:', err);
@@ -404,5 +587,6 @@ async function load() {
   renderControls();
 }
 
+buildVoiceLanguages();
 render();
 load();

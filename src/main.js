@@ -27,6 +27,7 @@ const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-ri
 
 let calculatorOn = true;
 let voiceInputOn = true;
+let voiceLanguage = '';
 
 function syncSettings() {
   invoke('get_settings')
@@ -34,6 +35,7 @@ function syncSettings() {
       panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position));
       calculatorOn = settings.calculator !== false;
       voiceInputOn = settings.voice_input !== false;
+      voiceLanguage = settings.voice_language || '';
       updateCalc();
       applyVoiceButton();
       syncProtected();
@@ -745,7 +747,7 @@ if (SpeechRecognition) {
     }
     const base = input.value.trim();
     const rec = new SpeechRecognition();
-    rec.lang = navigator.language || 'ru-RU';
+    rec.lang = voiceLanguage || navigator.language || 'ru-RU';
     rec.interimResults = true;
     rec.continuous = true;
     rec.onresult = (event) => {
