@@ -26,7 +26,7 @@ After `npm run build`, the installers are in `src-tauri/target/release/bundle/ns
 
 ### Updates
 
-To update, install a newer version over the existing one with the same installer type — your settings in `%APPDATA%\ping.desktop\config.json` are kept, and the tray autostart setting continues to work. If you build from source, pull the new code, then run `npm install` (if dependencies changed) and `npm run build` again.
+To update, install a newer version over the existing one with the same installer type — your settings in `%APPDATA%\ping.desktop\config.json` are kept, and the autostart setting continues to work. If you build from source, pull the new code, then run `npm install` (if dependencies changed) and `npm run build` again.
 
 ## Configuration
 
@@ -77,8 +77,8 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Локализация** you can choose the voice input language from a searchable list (popular languages first, plus many more). Other categories are not implemented yet.
-- **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled).
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you can choose the voice input language from a searchable list (popular languages first, plus many more). Other categories are not implemented yet.
+- **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Настройки → Запуск**.
 - **Выйти** — fully quits the app.
 
 Ping does not start with a visible window: it lives in the tray and waits for the hotkey.
@@ -96,6 +96,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
+- **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
 - **Lightweight** — native Rust backend, no bundler, no background work while idle.
 
@@ -138,6 +139,7 @@ Stack:
 | Open settings | Right-click the tray icon → **Настройки** (search: `Ctrl+F`, close: `Esc`) |
 | Change screen or position | **Настройки → Окно и экран** |
 | Change hotkey, calculator or voice input | **Настройки → Ввод** |
+| Enable or disable autostart | **Настройки → Запуск** (or tray → **Автозапуск**) |
 | Change voice input language | **Настройки → Локализация** |
 
 ## Developing the UI without a key
@@ -151,7 +153,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position), **Ввод** (hotkey, calculator, voice input) and **Локализация** (voice input language); other categories are still placeholders.
+- The settings window implements only **Окно и экран** (screen, position), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (voice input language); other categories are still placeholders.
 - Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).

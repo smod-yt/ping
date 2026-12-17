@@ -1,5 +1,6 @@
 const { invoke } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
+const { listen } = window.__TAURI__.event;
 
 const CATEGORIES = {
   window: {
@@ -16,6 +17,14 @@ const CATEGORIES = {
     keywords: [
       'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
       'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
+    ],
+  },
+  startup: {
+    title: 'Запуск',
+    description: 'Автозапуск приложения вместе с системой.',
+    keywords: [
+      'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
+      'startup', 'autostart', 'boot', 'launch',
     ],
   },
   appearance: {
@@ -45,6 +54,7 @@ const SETTING_KEYWORDS = {
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
   voice_language: ['язык', 'голосовой', 'голос', 'диктовка', 'речь', 'распознавание', 'speech', 'voice', 'language', 'locale', 'локализация'],
+  autostart: ['автозапуск', 'автозагрузка', 'запуск', 'старт', 'система', 'windows', 'трей', 'startup', 'autostart', 'boot', 'launch'],
 };
 
 // Static BCP-47 tags for the Web Speech API; popular languages first. [code, label, extra search words]
@@ -203,6 +213,9 @@ const calculatorState = document.getElementById('calculator-state');
 const voiceToggle = document.getElementById('voice-toggle');
 const voiceState = document.getElementById('voice-state');
 const voiceUnavailable = document.getElementById('voice-unavailable');
+const autostartToggle = document.getElementById('autostart-toggle');
+const autostartState = document.getElementById('autostart-state');
+const autostartError = document.getElementById('autostart-error');
 const langSearch = document.getElementById('voice-lang-search');
 const langList = document.getElementById('voice-lang-list');
 const langEmpty = document.getElementById('voice-lang-empty');
@@ -227,6 +240,7 @@ let state = {
   calculator: true,
   voiceInput: true,
   voiceLanguage: '',
+  autostart: false,
 };
 let monitors = [];
 let recording = false;
@@ -356,6 +370,8 @@ function renderControls() {
   voiceToggle.checked = voiceOn;
   voiceState.textContent = !SPEECH_SUPPORTED ? 'Недоступно' : voiceOn ? 'Включён' : 'Выключен';
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
+  autostartToggle.checked = state.autostart;
+  autostartState.textContent = state.autostart ? 'Включён' : 'Выключен';
   langSearch.disabled = !SPEECH_SUPPORTED;
   langUnavailable.hidden = SPEECH_SUPPORTED;
   renderVoiceLanguages();
@@ -535,6 +551,24 @@ voiceToggle.addEventListener('change', () => {
   saveInput();
 });
 
+autostartToggle.addEventListener('change', async () => {
+  autostartToggle.disabled = true;
+  autostartError.hidden = true;
+  try {
+    state.autostart = await invoke('set_autostart', { enabled: autostartToggle.checked });
+  } catch (err) {
+    autostartError.textContent = String(err);
+    autostartError.hidden = false;
+  }
+  autostartToggle.disabled = false;
+  renderControls();
+});
+
+listen('ping:autostart', (event) => {
+  state.autostart = event.payload === true;
+  renderControls();
+});
+
 hotkeyBtn.addEventListener('click', () => {
   if (recording) cancelRecording();
   else startRecording();
@@ -571,6 +605,7 @@ async function load() {
       calculator: settings.calculator !== false,
       voiceInput: settings.voice_input !== false,
       voiceLanguage: settings.voice_language || '',
+      autostart: settings.autostart === true,
     };
     if (state.voiceLanguage && !VOICE_LANGUAGES.some(([code]) => code === state.voiceLanguage)) {
       addVoiceLanguage(state.voiceLanguage, state.voiceLanguage, '');

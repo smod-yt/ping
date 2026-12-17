@@ -88,8 +88,12 @@ struct Settings {
     calculator: bool,
     voice_input: bool,
     voice_language: String,
+    autostart: bool,
     version: String,
 }
+
+#[derive(Default)]
+struct AutostartItem(Mutex<Option<MenuItem<tauri::Wry>>>);
 
 #[derive(Serialize)]
 struct MonitorInfo {
@@ -305,8 +309,38 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         calculator: cfg.calculator,
         voice_input: cfg.voice_input,
         voice_language: cfg.voice_language,
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
     })
+}
+
+fn autostart_label(on: bool) -> &'static str {
+    if on {
+        "✓ Автозапуск"
+    } else {
+        "Автозапуск"
+    }
+}
+
+fn apply_autostart(app: &AppHandle, enable: bool) -> Result<bool, String> {
+    let autostart = app.autolaunch();
+    let result = if enable {
+        autostart.enable()
+    } else {
+        autostart.disable()
+    };
+    let on = autostart.is_enabled().unwrap_or(false);
+    if let Some(item) = app.state::<AutostartItem>().0.lock().unwrap().as_ref() {
+        let _ = item.set_text(autostart_label(on));
+    }
+    let _ = app.emit("ping:autostart", on);
+    result.map_err(|e| format!("Не удалось изменить автозапуск: {e}"))?;
+    Ok(on)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    apply_autostart(&app, enabled)
 }
 
 #[tauri::command]
@@ -898,6 +932,7 @@ pub fn run() {
         .manage(Closing::default())
         .manage(HotkeyState::default())
         .manage(TopAnchor::default())
+        .manage(AutostartItem::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -944,13 +979,6 @@ pub fn run() {
             .build()?;
             let _ = toast.set_ignore_cursor_events(true);
             // Text checkmark instead of CheckMenuItem: native check state did not render in the Windows tray menu.
-            let autostart_label = |on: bool| {
-                if on {
-                    "✓ Автозапуск"
-                } else {
-                    "Автозапуск"
-                }
-            };
             let autostart_item = MenuItem::with_id(
                 app,
                 "autostart",
@@ -962,6 +990,7 @@ pub fn run() {
                 MenuItem::with_id(app, "settings", "Настройки", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&settings_item, &autostart_item, &quit])?;
+            *app.state::<AutostartItem>().0.lock().unwrap() = Some(autostart_item);
             let mut tray = TrayIconBuilder::new()
                 .tooltip("Ping")
                 .menu(&menu)
@@ -978,15 +1007,10 @@ pub fn run() {
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "settings" => open_settings(app),
                     "autostart" => {
-                        let autostart = app.autolaunch();
-                        if autostart.is_enabled().unwrap_or(false) {
-                            let _ = autostart.disable();
-                        } else {
-                            let _ = autostart.enable();
+                        let enabled = !app.autolaunch().is_enabled().unwrap_or(false);
+                        if let Err(err) = apply_autostart(app, enabled) {
+                            eprintln!("{err}");
                         }
-                        let _ = autostart_item.set_text(autostart_label(
-                            autostart.is_enabled().unwrap_or(false),
-                        ));
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -1023,6 +1047,7 @@ pub fn run() {
             hide_toast,
             set_height,
             get_settings,
+            set_autostart,
             set_input,
             set_placement,
             list_monitors,

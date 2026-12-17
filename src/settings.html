@@ -49,6 +49,13 @@
               </svg>
               <span>Ввод</span>
             </button>
+            <button class="cat" data-cat="startup" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4v8" />
+                <path d="M7.5 6.5a7 7 0 1 0 9 0" />
+              </svg>
+              <span>Запуск</span>
+            </button>
             <button class="cat" data-cat="appearance" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
@@ -136,6 +143,16 @@
                   <span class="switch-text" id="voice-state">Включён</span>
                 </label>
                 <p id="voice-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
+              </section>
+              <section class="setting-group" data-cat="startup" data-setting="autostart">
+                <h2 class="setting-title">Автозапуск</h2>
+                <p class="setting-hint">Запускать Ping автоматически при входе в Windows. Приложение стартует свёрнутым в трей.</p>
+                <label class="switch">
+                  <input type="checkbox" id="autostart-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="autostart-state">Выключен</span>
+                </label>
+                <p id="autostart-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group" data-cat="language" data-setting="voice_language">
                 <h2 class="setting-title">Язык голосового ввода</h2>
