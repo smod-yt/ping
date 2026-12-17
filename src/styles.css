@@ -701,6 +701,10 @@ body {
     box-shadow 0.15s ease;
 }
 
+.icon-btn[hidden] {
+  display: none;
+}
+
 .icon-btn:focus-visible {
   outline: 1px solid var(--accent-solid);
   outline-offset: 2px;
