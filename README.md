@@ -1,0 +1,134 @@
+# Ping
+
+**English** · [Русский](README.ru.md)
+
+Ping is a lightweight assistant for Windows: press the global hotkey (Ctrl+Space by default), type or dictate a question, and get an answer from a model via [OpenRouter](https://openrouter.ai) right on top of whatever you are doing. The compact window grows upward as the answer streams; history is not saved between sessions.
+
+![Ping — lightweight desktop assistant in Rust](docs/Ping%20Banner%20EN.png)
+
+![Ping usage example](docs/Ping%20Chat%20EN.png)
+
+## Installation
+
+Release builds are distributed as Windows installers (`Ping_<version>_x64-setup.exe` for NSIS or `Ping_<version>_x64_en-US.msi` for MSI). Run the installer and follow the wizard. Ping is installed for the current user; Windows 10/11 and the WebView2 runtime are required (WebView2 is included in Windows 11).
+
+### Build from source
+
+Requirements: Windows, Rust (MSVC toolchain) with Visual Studio C++ Build Tools, Node.js 18+, WebView2.
+
+```powershell
+npm install
+npm run dev      # development
+npm run build    # release build + installer in src-tauri/target/release/bundle
+```
+
+After `npm run build`, the installers are in `src-tauri/target/release/bundle/nsis/` and `src-tauri/target/release/bundle/msi/`, and the standalone executable is `src-tauri/target/release/ping.exe`.
+
+### Updates
+
+To update, install a newer version over the existing one with the same installer type — your settings in `%APPDATA%\ping.desktop\config.json` are kept, and the tray autostart setting continues to work. If you build from source, pull the new code, then run `npm install` (if dependencies changed) and `npm run build` again.
+
+## Configuration
+
+On first launch Ping creates:
+
+```
+%APPDATA%\ping.desktop\config.json
+```
+
+Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://openrouter.ai/keys)) and a model ID from [openrouter.ai/models](https://openrouter.ai/models):
+
+```json
+{
+  "api_key": "sk-or-v1-...",
+  "model": "openai/gpt-4o-mini",
+  "hotkey": "Ctrl+Space",
+  "system_prompt": ""
+}
+```
+
+- `api_key`, `model` — OpenRouter key and model ID (required).
+- `hotkey` — global combination such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Read at startup; an invalid value falls back to `Ctrl+Space`. Restart Ping after changing it.
+- `system_prompt` — optional system message; empty by default and not sent when empty.
+- `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
+- `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
+
+The config is re-read on every request; no restart is needed after editing (except for `hotkey`). The key is stored locally only and is sent only to `openrouter.ai`.
+
+### Choosing a model
+
+- If your key has a `$0` limit, paid models return `403 Key limit exceeded` — use models with the `:free` suffix or `openrouter/free` (the router picks an available free model itself).
+- Free models are often queued or rate-limited with 429 at the provider. If the model doesn't respond within 90 seconds, Ping shows an error; if it's silent for more than 4 seconds, a "Думает…" hint appears.
+- Reasoning models stream their reasoning in `delta.reasoning` — Ping shows it as a collapsible block above the answer.
+
+### Autostart
+
+Right-click the Ping icon in the system tray and choose **Автозапуск** (a checkmark ✓ means enabled). The same menu has **Выйти** to fully quit the app. Ping does not start with a visible window: it lives in the tray and waits for the hotkey.
+
+## Features
+
+- **Global hotkey** — `Ctrl+Space` (configurable) shows or hides the window from anywhere. Each opening starts a new session.
+- **Streaming answers** — the window grows upward with the answer, up to 72% of the monitor height, then scrolls internally.
+- **Follow-up questions** — within one session the whole conversation is sent with each request. Closing the window resets the session; history is never written to disk.
+- **Markdown and code** — answers are rendered as GFM (headings, lists, checklists, tables, quotes, links, inline code, code blocks) and sanitized. Code blocks are syntax-highlighted with automatic language detection, show the language name and a copy button; the full answer has a **Копировать ответ** button. Links open in the system browser. Images in Markdown are not displayed (CSP forbids external images).
+- **Calculator** — type an arithmetic expression (`2+2*2`, parentheses, `^`, `**`, `%`) and the result appears inline in orange (`= 6`). `Enter` does not send such input to the model; with the caret in the field and no selection, `Ctrl+C` copies the result.
+
+  ![Inline calculator](docs/calc.png)
+
+- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
+- **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
+- **Tray** — double-click opens the input window; right-click opens the menu with autostart and quit.
+- **Lightweight** — native Rust backend, no bundler, no background work while idle.
+
+The interface text is currently Russian; localization is planned.
+
+## Protection against accidental closing
+
+Ping asks for confirmation before closing if you have an unsent draft, are dictating, or an answer is still being generated. The first close attempt (`Esc`, clicking outside, or the hotkey) does not close the window — a small toast **«Повторите действие, чтобы закрыть»** appears above it for a while. Repeat any close action during that time (second `Esc`, second click outside, hotkey again) to force close. While voice input is active, clicking outside does not close the window at all.
+
+A draft that is only a valid math expression, or an idle window with no text, closes without confirmation. The prompt hides and the confirmation resets when you type, send, start or stop voice input, close, or when the window stops being protected.
+
+## Warning: fullscreen games
+
+When you play a game in **exclusive fullscreen** and switch to another window, the monitor may briefly go black or flicker — the same thing happens when you invoke Ping over such a game, because Ping is an always-on-top window and Windows performs a fullscreen display-mode switch. This is Windows behavior, not something Ping can avoid.
+
+**Workaround:** run the game in **Windowed** or **Borderless Windowed** mode — invoking Ping then appears without the black-screen flicker.
+
+## Resource consumption and stack
+
+Ping is designed to stay out of the way: while hidden in the background it is one Rust process with near-zero CPU usage and no polling or network activity; its working set is around 5-10 MB in the background. Conversation history lives only in memory.
+
+Stack:
+
+- **Backend:** Rust, Tauri v2 (tray, global shortcut, opener, autostart plugins), `reqwest` with rustls and `tokio` for HTTP/SSE streaming; network requests to OpenRouter are made from Rust.
+- **Frontend:** vanilla HTML/CSS/JavaScript, no bundler or frameworks; vendored `marked` (GFM), `DOMPurify` (sanitization) and `highlight.js` (syntax highlighting).
+- **Platform:** Windows WebView2, config in a plain JSON file under `%APPDATA%`.
+
+## Controls
+
+| Action | Control |
+| --- | --- |
+| Show/hide window | `Ctrl+Space` (or your configured `hotkey`) |
+| Send | `Enter` |
+| Line break | `Shift+Enter` |
+| Stop recording and send | `Enter` while dictating |
+| Stop recording | `Space` while dictating |
+| Close | `Esc`, click outside, or the hotkey |
+| Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
+| Open tray menu | Right-click the tray icon |
+
+## Developing the UI without a key
+
+```powershell
+$env:PING_MOCK="1"; npm run dev
+```
+
+Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-tauri/src/lib.rs`).
+
+## What's not done yet
+
+- The `+` menu (attachments, screenshots, audio recording) and the settings UI — no settings or attachments UI.
+- Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
+- Other providers besides OpenRouter.
+- Optional local conversation saving (off by default; history is not saved now).
+- Cross-platform support (macOS/Linux); Windows is the primary target.
