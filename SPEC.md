@@ -25,8 +25,8 @@ Included in the product:
 - follow-up within a single session: the entire conversation is sent in the request;
 - generation cancellation, window closing on `Esc`/click outside (with confirmation for unsaved draft/voice/generation), show/hide animations;
 - tray with "Settings", "Autostart" and "Quit" items;
-- settings window with search (focused by `Ctrl+F`) and categories sidebar: "Window & screen", "Appearance", "Localization", "Providers & models" — categories only for now, the settings themselves are not implemented;
-- voice input via the Web Speech API (if WebView2 supports it, otherwise the button is hidden);
+- settings window with search (focused by `Ctrl+F`) and categories sidebar: "Окно и экран", "Ввод", "Внешний вид", "Локализация", "Провайдеры и модели"; implemented sections: window screen/position, input hotkey/calculator/voice input, voice input language; other categories are placeholders for now;
+- voice input via the Web Speech API (if WebView2 supports it, otherwise the button is hidden), with the recognition language configured in settings;
 - config at `%APPDATA%\ping.desktop\config.json`, re-read on every request (except `hotkey`);
 - `PING_MOCK=1` mode for developing the UI without a key.
 
@@ -74,6 +74,8 @@ Future-update constraints:
 - `cancel()` — cancels the current generation (increments the token).
 - `hide_window()` — force-closes: starts the closing animation with a token and a fallback hide after 400 ms (used when closure is confirmed or not protected).
 - `finish_hide(token)` — confirms the animation finished and hides the window if the token is current.
+- `get_settings()` — returns current settings: hotkey, screen, monitor, position, calculator, voice input and voice input language, version.
+- `set_input(calculator: boolean, voice_input: boolean, voice_language: string)` — saves input settings (including the BCP 47 voice language code; empty means system language) and emits `ping:settings`.
 - `set_listening(on: boolean)` — don't close the window on focus loss during voice input.
 - `set_protected(on: boolean)` — closing requires confirmation (typed non-math draft, active voice input, or running generation); focus loss and the hotkey then emit `ping:confirm` instead of closing.
 - `set_height(height: number)` — changes the window height while keeping the bottom edge in place; clamped from `56 px` to `72%` of the monitor height.
@@ -103,20 +105,22 @@ The file `%APPDATA%\ping.desktop\config.json` is created on first launch:
   "api_key": "",
   "model": "",
   "hotkey": "Ctrl+Space",
-  "system_prompt": "You are Ping, a concise desktop assistant..."
+  "system_prompt": "You are Ping, a concise desktop assistant...",
+  "voice_language": ""
 }
 ```
 
 - `OPENROUTER_API_KEY` and `PING_MODEL` override the corresponding fields.
 - `hotkey` is read only at startup; an invalid value falls back to `Ctrl+Space`.
 - If `system_prompt` is empty — it is not sent.
+- `voice_language` is the speech recognition language as a BCP 47 code (e.g. `ru-RU`, `en-US`); an empty value (default) uses `navigator.language` from WebView2 (normally the Windows interface language), falling back to `ru-RU`. The setting is optional so existing config files remain valid.
 - `PING_MOCK` (any value) enables `mock_stream` instead of OpenRouter.
-- Fields planned for future updates (language, fonts/colors, animation/effects level, provider and its keys, etc.) are not in the config yet; when added, they must be optional with defaults so existing config files remain valid.
+- Fields planned for future updates (UI localization language, fonts/colors, animation/effects level, provider and its keys, etc.) are not in the config yet; when added, they must be optional with defaults so existing config files remain valid.
 
 ## 5. Behavior and states
 
 - Startup: window hidden, app lives in the tray, global hotkey registered. Tray: "Настройки", "Autostart" with a text checkmark `✓`, and "Quit".
-- Settings window: opened (or focused if already open) from the tray "Настройки" item as a separate frameless centered 820×560 window built lazily; closes with `×` or `Esc`. Top bar has a draggable title and search field (`Ctrl+F` focuses it). Left sidebar has categories: "Окно и экран" (screen choice + window position), "Внешний вид" (colors, sizes, fonts), "Локализация" (UI language), "Провайдеры и модели". Right side shows the selected category's title, description and a placeholder; no settings controls exist yet. Search filters categories by title, description and keywords and shows "Ничего не найдено" when nothing matches.
+- Settings window: opened (or focused if already open) from the tray "Настройки" item as a separate frameless centered 820×560 window built lazily; closes with `×` or `Esc`. Top bar has a draggable title and search field (`Ctrl+F` focuses it). Left sidebar has categories: "Окно и экран" (screen choice + window position), "Ввод" (hotkey, calculator, voice input), "Внешний вид" (colors, sizes, fonts), "Локализация" (voice input language: searchable list of popular and additional languages, placeholder for UI localization), "Провайдеры и модели". Search filters categories and individual settings by title, description and keywords and shows "Ничего не найдено" when nothing matches. Implemented categories show their controls; unimplemented ones show a placeholder.
 - Opening: horizontally centered, bottom edge at ~78% of the primary monitor height; session reset, focus in the input field.
 - Input: placeholder "What do you want to ask?", after the first message — "Clarify details...". The send button turns into "stop" during generation and calls `cancel()`.
 - Calculator: if the whole input is a valid arithmetic expression (`+ - * / % ^ **`, parentheses, unary signs, decimal `.` or `,`), the result is evaluated locally and shown in the input field in `--accent-solid` right after the expression (` = N`); pressing `Enter`/send does not send such input to the model. Plain numbers and invalid expressions are treated as normal text. With the input focused and no selection, `Ctrl+C` copies the result and the window stays open; with a selection, normal copying applies.
@@ -126,7 +130,7 @@ The file `%APPDATA%\ping.desktop\config.json` is created on first launch:
 - Code blocks: each block is one card with a top panel (language name on the left, "Копировать" button on the right) and highlighted code below. The language comes from the fence info string; for unlabeled blocks it is detected automatically (`highlight.js`), showing "Текст" when detection fails. Highlighted HTML is sanitized by `DOMPurify`. A copy button under a completed answer copies its raw Markdown text; copy buttons briefly show "Скопировано".
 - Errors: shown as text in the content area; silence timeout — 90 s; empty response — error; non-SSE 200 response from OpenRouter with a JSON error — error.
 - Closing: `Esc`, click outside (focus loss), pressing the hotkey again. Cancels generation; during voice input, focus loss does not close the window. While protected — non-empty draft that is not a valid arithmetic expression, active voice input, or a running generation — the first close attempt does not close: a toast `Повторите действие, чтобы закрыть` animates in a separate transparent, click-through, non-focusable always-on-top window centered directly above the main window for 2.5 s (the main window height does not change), and repeating any close action during that time (second `Esc`, second click outside, hotkey again) force-closes; the toast follows the main window's top edge if the answer grows upward. After focus loss while protected the window returns focus to itself so the next outside click fires focus loss again. The toast hides and arming resets when typing, sending, starting/stopping voice, resetting, closing, or when the session stops being protected. A draft that is a valid math expression and idle state close without confirmation.
-- Voice: Web Speech API, `interimResults`, language from `navigator.language`; `Space` stops recording, `Enter` stops and sends; sending or hiding the window stops recording; if the API is unavailable the button is hidden.
+- Voice: Web Speech API, `interimResults`, language from `voice_language` or, when empty, `navigator.language` (fallback `ru-RU`); `Space` stops recording, `Enter` stops and sends; sending or hiding the window stops recording; if the API is unavailable the button is hidden.
 - Stream: events from a stale generation are ignored/not sent; cancellation must not result in rendering an old response.
 
 ## 6. Security and data
