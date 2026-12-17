@@ -65,7 +65,7 @@
               <span>Провайдеры и модели</span>
             </button>
           </nav>
-          <div class="side-foot">v0.1.0 • Лёгкий помощник</div>
+          <div class="side-foot" id="version">v0.1.0</div>
         </aside>
         <main class="settings-main">
           <div class="cat-head">
@@ -73,6 +73,42 @@
             <p id="cat-desc"></p>
           </div>
           <div class="cat-body">
+            <div id="window-settings" class="setting-groups" hidden>
+              <section class="setting-group">
+                <h2 class="setting-title">Экран вызова</h2>
+                <p class="setting-hint">На каком мониторе открывать окно.</p>
+                <div class="options options-grid" role="radiogroup" aria-label="Экран вызова">
+                  <label class="option"><input type="radio" name="screen" value="primary" /><span>Основной</span></label>
+                  <label class="option"><input type="radio" name="screen" value="active" /><span>Активный</span></label>
+                  <label class="option"><input type="radio" name="screen" value="cursor" /><span>Под курсором</span></label>
+                  <label class="option"><input type="radio" name="screen" value="custom" /><span>Выбранный</span></label>
+                </div>
+                <label class="field" id="monitor-field" hidden>
+                  <span>Монитор</span>
+                  <select id="monitor-select"></select>
+                </label>
+              </section>
+              <section class="setting-group">
+                <h2 class="setting-title">Положение окна</h2>
+                <p class="setting-hint">От верхних позиций окно растёт вниз, от нижних — вверх; уведомление появляется с противоположной стороны от края.</p>
+                <div class="options options-grid" role="radiogroup" aria-label="Положение окна">
+                  <label class="option"><input type="radio" name="position" value="center-below" /><span>Чуть ниже центра</span></label>
+                  <label class="option"><input type="radio" name="position" value="center-above" /><span>Чуть выше центра</span></label>
+                  <label class="option"><input type="radio" name="position" value="top-center" /><span>По центру вверху</span></label>
+                  <label class="option"><input type="radio" name="position" value="bottom-center" /><span>По центру внизу</span></label>
+                  <label class="option"><input type="radio" name="position" value="top-left" /><span>Левый верхний угол</span></label>
+                  <label class="option"><input type="radio" name="position" value="top-right" /><span>Правый верхний угол</span></label>
+                  <label class="option"><input type="radio" name="position" value="bottom-left" /><span>Левый нижний угол</span></label>
+                  <label class="option"><input type="radio" name="position" value="bottom-right" /><span>Правый нижний угол</span></label>
+                </div>
+              </section>
+              <section class="setting-group">
+                <h2 class="setting-title">Горячая клавиша</h2>
+                <p class="setting-hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>
+                <button id="hotkey-btn" class="hotkey" type="button"><span id="hotkey-value">Ctrl+Space</span></button>
+                <p id="hotkey-error" class="setting-error" role="alert" hidden></p>
+              </section>
+            </div>
             <p class="empty" id="cat-empty"></p>
           </div>
         </main>

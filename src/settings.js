@@ -1,12 +1,14 @@
+const { invoke } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
 
 const CATEGORIES = {
   window: {
     title: 'Окно и экран',
-    description: 'Экран вызова окна и его положение на экране.',
+    description: 'Экран вызова, положение окна на экране и горячая клавиша.',
     keywords: [
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
+      'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
     ],
   },
   appearance: {
@@ -35,8 +37,21 @@ const search = document.getElementById('search');
 const catTitle = document.getElementById('cat-title');
 const catDesc = document.getElementById('cat-desc');
 const catEmpty = document.getElementById('cat-empty');
+const windowSettings = document.getElementById('window-settings');
+const monitorField = document.getElementById('monitor-field');
+const monitorSelect = document.getElementById('monitor-select');
+const hotkeyBtn = document.getElementById('hotkey-btn');
+const hotkeyValue = document.getElementById('hotkey-value');
+const hotkeyError = document.getElementById('hotkey-error');
+const versionEl = document.getElementById('version');
+const screenRadios = [...document.querySelectorAll('input[name="screen"]')];
+const positionRadios = [...document.querySelectorAll('input[name="position"]')];
 
 let activeId = 'window';
+let state = { hotkey: 'Ctrl+Space', screen: 'primary', monitor: '', position: 'center-below' };
+let monitors = [];
+let recording = false;
+let suspendReady = Promise.resolve();
 
 function matches(id, query) {
   const cat = CATEGORIES[id];
@@ -67,14 +82,141 @@ function render() {
   if (cat && visible.length) {
     catTitle.textContent = cat.title;
     catDesc.textContent = cat.description;
-    catEmpty.hidden = false;
+    const hasControls = activeId === 'window';
+    windowSettings.hidden = !hasControls;
+    catEmpty.hidden = hasControls;
     catEmpty.textContent = EMPTY_TEXT;
   } else {
     catTitle.textContent = NOT_FOUND_TITLE;
     catDesc.textContent = NOT_FOUND_DESC;
+    windowSettings.hidden = true;
     catEmpty.hidden = true;
   }
 }
+
+function formatHotkey(value) {
+  return value
+    .split('+')
+    .map((part) => (part === 'Super' ? 'Win' : part))
+    .join(' + ');
+}
+
+function renderHotkey() {
+  if (recording) return;
+  hotkeyBtn.classList.remove('recording');
+  hotkeyBtn.setAttribute('aria-pressed', 'false');
+  hotkeyValue.textContent = formatHotkey(state.hotkey);
+}
+
+function showHotkeyError(message) {
+  hotkeyError.hidden = !message;
+  hotkeyError.textContent = message || '';
+}
+
+function renderControls() {
+  screenRadios.forEach((radio) => {
+    radio.checked = radio.value === state.screen;
+  });
+  positionRadios.forEach((radio) => {
+    radio.checked = radio.value === state.position;
+  });
+  monitorField.hidden = state.screen !== 'custom';
+  monitorSelect.innerHTML = '';
+  monitors.forEach((monitor, index) => {
+    const option = document.createElement('option');
+    option.value = monitor.id;
+    option.textContent = `Экран ${index + 1} — ${monitor.width}×${monitor.height}${monitor.primary ? ' (основной)' : ''}`;
+    monitorSelect.append(option);
+  });
+  if (!monitors.some((monitor) => monitor.id === state.monitor) && monitors.length) {
+    state.monitor = monitors[0].id;
+  }
+  monitorSelect.value = state.monitor;
+  renderHotkey();
+}
+
+function savePlacement() {
+  invoke('set_placement', {
+    screen: state.screen,
+    monitor: state.monitor,
+    position: state.position,
+  }).catch((err) => console.error('Не удалось сохранить положение окна:', err));
+}
+
+function codeToKey(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  return code;
+}
+
+async function startRecording() {
+  if (recording) return;
+  recording = true;
+  showHotkeyError('');
+  hotkeyBtn.classList.add('recording');
+  hotkeyBtn.setAttribute('aria-pressed', 'true');
+  hotkeyValue.textContent = 'Нажмите комбинацию клавиш…';
+  suspendReady = invoke('suspend_hotkey').catch(() => {});
+}
+
+function cancelRecording() {
+  if (!recording) return;
+  recording = false;
+  renderHotkey();
+  invoke('restore_hotkey').catch(() => {});
+}
+
+async function recordKey(e) {
+  if (!recording) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+  if (e.key === 'Escape' || e.code === 'Escape') {
+    cancelRecording();
+    return;
+  }
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  const key = codeToKey(e.code);
+  if (!key) return;
+  if (!mods.length && !/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key)) {
+    showHotkeyError('Добавьте Ctrl, Alt, Shift или Win');
+    return;
+  }
+  const combo = [...mods, key].join('+');
+  recording = false;
+  hotkeyValue.textContent = 'Сохранение…';
+  await suspendReady;
+  try {
+    state.hotkey = await invoke('set_hotkey', { hotkey: combo });
+    hotkeyBtn.classList.remove('recording');
+    hotkeyBtn.setAttribute('aria-pressed', 'false');
+    renderHotkey();
+  } catch (err) {
+    hotkeyBtn.classList.remove('recording');
+    hotkeyBtn.setAttribute('aria-pressed', 'false');
+    renderHotkey();
+    showHotkeyError(String(err));
+  }
+}
+
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (recording) recordKey(e);
+  },
+  true,
+);
+window.addEventListener(
+  'keyup',
+  (e) => {
+    if (recording) e.preventDefault();
+  },
+  true,
+);
 
 buttons.forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -85,9 +227,43 @@ buttons.forEach((btn) => {
 
 search.addEventListener('input', render);
 
+screenRadios.forEach((radio) => {
+  radio.addEventListener('change', () => {
+    state.screen = radio.value;
+    if (state.screen === 'custom' && !state.monitor && monitors.length) {
+      state.monitor = monitors[0].id;
+    }
+    renderControls();
+    savePlacement();
+  });
+});
+
+positionRadios.forEach((radio) => {
+  radio.addEventListener('change', () => {
+    state.position = radio.value;
+    renderControls();
+    savePlacement();
+  });
+});
+
+monitorSelect.addEventListener('change', () => {
+  state.monitor = monitorSelect.value;
+  savePlacement();
+});
+
+hotkeyBtn.addEventListener('click', () => {
+  if (recording) cancelRecording();
+  else startRecording();
+});
+
+window.addEventListener('blur', () => {
+  if (recording) cancelRecording();
+});
+
 document.getElementById('close').addEventListener('click', () => getCurrentWindow().close());
 
 window.addEventListener('keydown', (e) => {
+  if (recording) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     getCurrentWindow().close();
@@ -100,4 +276,26 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+async function load() {
+  try {
+    const settings = await invoke('get_settings');
+    state = {
+      hotkey: settings.hotkey,
+      screen: settings.screen,
+      monitor: settings.monitor,
+      position: settings.position,
+    };
+    if (settings.version) versionEl.textContent = `v${settings.version}`;
+  } catch (err) {
+    console.error('Не удалось загрузить настройки:', err);
+  }
+  try {
+    monitors = await invoke('list_monitors');
+  } catch (err) {
+    console.error('Не удалось получить список мониторов:', err);
+  }
+  renderControls();
+}
+
 render();
+load();

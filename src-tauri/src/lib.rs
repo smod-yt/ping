@@ -1,7 +1,10 @@
 use std::{
     fs,
     path::PathBuf,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
 
@@ -11,18 +14,27 @@ use serde_json::{json, Value};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Window,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Window,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const WIDTH: f64 = 640.0;
 const BAR: f64 = 56.0;
+const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
 const TOAST_H: f64 = 56.0;
 const MAX_HEIGHT_RATIO: f64 = 0.72;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 const HINT_DELAY: Duration = Duration::from_secs(4);
+
+fn default_screen() -> String {
+    "primary".into()
+}
+
+fn default_position() -> String {
+    "center-below".into()
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
@@ -30,6 +42,12 @@ struct Config {
     model: String,
     hotkey: String,
     system_prompt: String,
+    #[serde(default = "default_screen")]
+    screen: String,
+    #[serde(default)]
+    monitor: String,
+    #[serde(default = "default_position")]
+    position: String,
 }
 
 impl Default for Config {
@@ -39,8 +57,55 @@ impl Default for Config {
             model: String::new(),
             hotkey: "Ctrl+Space".into(),
             system_prompt: String::new(),
+            screen: default_screen(),
+            monitor: String::new(),
+            position: default_position(),
         }
     }
+}
+
+#[derive(Serialize)]
+struct Settings {
+    hotkey: String,
+    screen: String,
+    monitor: String,
+    position: String,
+    version: String,
+}
+
+#[derive(Serialize)]
+struct MonitorInfo {
+    id: String,
+    width: u32,
+    height: u32,
+    primary: bool,
+}
+
+#[derive(Default)]
+struct HotkeyState {
+    current: Mutex<String>,
+    suspended: AtomicBool,
+}
+
+// Whether the window is anchored by its top edge (grows downward) or bottom edge (grows upward).
+#[derive(Default)]
+struct TopAnchor(AtomicBool);
+
+fn normalize_screen(value: &str) -> String {
+    match value {
+        "active" | "cursor" | "custom" => value,
+        _ => "primary",
+    }
+    .into()
+}
+
+fn normalize_position(value: &str) -> String {
+    match value {
+        "center-above" | "top-center" | "bottom-center" | "top-left" | "top-right"
+        | "bottom-left" | "bottom-right" => value,
+        _ => "center-below",
+    }
+    .into()
 }
 
 #[derive(Default)]
@@ -63,16 +128,25 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("config.json"))
 }
 
-fn load_config(app: &AppHandle) -> Result<Config, String> {
+fn read_config_file(app: &AppHandle) -> Result<Config, String> {
     let path = config_path(app)?;
-    let mut cfg = if path.exists() {
+    if path.exists() {
         serde_json::from_str::<Config>(&fs::read_to_string(&path).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("{}: {e}", path.display()))?
+            .map_err(|e| format!("{}: {e}", path.display()))
     } else {
         let cfg = Config::default();
         fs::write(&path, serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
-        cfg
-    };
+        Ok(cfg)
+    }
+}
+
+fn save_config_file(app: &AppHandle, cfg: &Config) -> Result<(), String> {
+    let path = config_path(app)?;
+    fs::write(&path, serde_json::to_string_pretty(cfg).unwrap()).map_err(|e| e.to_string())
+}
+
+fn load_config(app: &AppHandle) -> Result<Config, String> {
+    let mut cfg = read_config_file(app)?;
     if let Ok(key) = std::env::var("OPENROUTER_API_KEY") {
         if !key.trim().is_empty() {
             cfg.api_key = key;
@@ -84,6 +158,231 @@ fn load_config(app: &AppHandle) -> Result<Config, String> {
         }
     }
     Ok(cfg)
+}
+
+fn monitor_id(monitor: &Monitor) -> String {
+    match monitor.name() {
+        Some(name) if !name.is_empty() => name.clone(),
+        _ => {
+            let pos = monitor.position();
+            let size = monitor.size();
+            format!("{},{},{},{}", pos.x, pos.y, size.width, size.height)
+        }
+    }
+}
+
+// Monitor of the foreground window (the app the user is looking at when invoking Ping).
+#[cfg(windows)]
+fn foreground_monitor_rect() -> Option<(i32, i32, i32, i32)> {
+    #[allow(dead_code)]
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+    #[allow(dead_code)]
+    #[repr(C)]
+    struct MonitorInfo {
+        cb_size: u32,
+        rc_monitor: Rect,
+        rc_work: Rect,
+        flags: u32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn MonitorFromWindow(hwnd: *mut std::ffi::c_void, flags: u32) -> *mut std::ffi::c_void;
+        fn GetMonitorInfoW(monitor: *mut std::ffi::c_void, info: *mut MonitorInfo) -> i32;
+    }
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_null() {
+            return None;
+        }
+        let mut info = MonitorInfo {
+            cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+            rc_monitor: Rect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            rc_work: Rect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            flags: 0,
+        };
+        if GetMonitorInfoW(monitor, &mut info) == 0 {
+            return None;
+        }
+        let rect = info.rc_monitor;
+        Some((rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top))
+    }
+}
+
+fn active_monitor(available: &[Monitor]) -> Option<Monitor> {
+    #[cfg(windows)]
+    if let Some((x, y, w, h)) = foreground_monitor_rect() {
+        if let Some(m) = available.iter().find(|m| {
+            let p = m.position();
+            let s = m.size();
+            p.x == x && p.y == y && s.width as i32 == w && s.height as i32 == h
+        }) {
+            return Some(m.clone());
+        }
+        let cx = x as f64 + w as f64 / 2.0;
+        let cy = y as f64 + h as f64 / 2.0;
+        if let Some(m) = available.iter().find(|m| {
+            let p = m.position();
+            let s = m.size();
+            cx >= p.x as f64
+                && cx < p.x as f64 + s.width as f64
+                && cy >= p.y as f64
+                && cy < p.y as f64 + s.height as f64
+        }) {
+            return Some(m.clone());
+        }
+    }
+    let _ = available;
+    None
+}
+
+fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor> {
+    let primary = window.primary_monitor().ok().flatten();
+    let available = window.available_monitors().unwrap_or_default();
+    match cfg.screen.as_str() {
+        "cursor" => {
+            if let Ok(pos) = window.cursor_position() {
+                if let Ok(Some(monitor)) = window.monitor_from_point(pos.x, pos.y) {
+                    return Some(monitor);
+                }
+            }
+            primary
+        }
+        "custom" => available
+            .iter()
+            .find(|m| monitor_id(m) == cfg.monitor)
+            .cloned()
+            .or(primary),
+        "active" => active_monitor(&available).or(primary),
+        _ => primary.or_else(|| available.into_iter().next()),
+    }
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> Result<Settings, String> {
+    let cfg = read_config_file(&app)?;
+    Ok(Settings {
+        hotkey: app.state::<HotkeyState>().current.lock().unwrap().clone(),
+        screen: normalize_screen(&cfg.screen),
+        monitor: cfg.monitor,
+        position: normalize_position(&cfg.position),
+        version: app.package_info().version.to_string(),
+    })
+}
+
+#[tauri::command]
+fn set_placement(
+    app: AppHandle,
+    screen: String,
+    monitor: String,
+    position: String,
+) -> Result<(), String> {
+    let mut cfg = read_config_file(&app)?;
+    cfg.screen = normalize_screen(&screen);
+    cfg.monitor = monitor;
+    cfg.position = normalize_position(&position);
+    save_config_file(&app, &cfg)
+}
+
+#[tauri::command]
+fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(Vec::new());
+    };
+    let primary_id = window
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| monitor_id(&m));
+    let mut monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    monitors.sort_by_key(|m| (m.position().x, m.position().y));
+    Ok(monitors
+        .iter()
+        .map(|m| {
+            let id = monitor_id(m);
+            MonitorInfo {
+                primary: primary_id.as_deref() == Some(id.as_str()),
+                id,
+                width: m.size().width,
+                height: m.size().height,
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
+    let text = hotkey.trim().to_string();
+    let shortcut: Shortcut = text
+        .parse()
+        .map_err(|_| "Не удалось распознать комбинацию клавиш".to_string())?;
+    let state = app.state::<HotkeyState>();
+    let old_text = state.current.lock().unwrap().clone();
+    let old: Option<Shortcut> = old_text.parse().ok();
+    let suspended = state.suspended.load(Ordering::SeqCst);
+    if !suspended {
+        if let Some(old) = old {
+            let _ = app.global_shortcut().unregister(old);
+        }
+    }
+    if let Err(err) = app.global_shortcut().register(shortcut) {
+        if let Some(old) = old {
+            let _ = app.global_shortcut().register(old);
+        }
+        state.suspended.store(false, Ordering::SeqCst);
+        return Err(format!("Не удалось назначить комбинацию: {err}"));
+    }
+    state.suspended.store(false, Ordering::SeqCst);
+    *state.current.lock().unwrap() = text.clone();
+    let mut cfg = read_config_file(&app)?;
+    cfg.hotkey = text.clone();
+    save_config_file(&app, &cfg)?;
+    Ok(text)
+}
+
+#[tauri::command]
+async fn suspend_hotkey(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<HotkeyState>();
+    let text = state.current.lock().unwrap().clone();
+    if let Ok(shortcut) = text.parse::<Shortcut>() {
+        let _ = app.global_shortcut().unregister(shortcut);
+    }
+    state.suspended.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[tauri::command]
+async fn restore_hotkey(app: AppHandle) {
+    restore_current_hotkey(&app);
+}
+
+fn restore_current_hotkey(app: &AppHandle) {
+    let state = app.state::<HotkeyState>();
+    if !state.suspended.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let text = state.current.lock().unwrap().clone();
+    if let Ok(shortcut) = text.parse::<Shortcut>() {
+        let _ = app.global_shortcut().register(shortcut);
+    }
 }
 
 fn current_gen(app: &AppHandle) -> u64 {
@@ -220,18 +519,33 @@ fn set_protected(app: AppHandle, on: bool) {
 
 #[tauri::command]
 fn set_height(window: Window, height: f64) -> Result<(), String> {
+    let app = window.app_handle();
+    let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.outer_size().map_err(|e| e.to_string())?;
-    let max = window
-        .current_monitor()
-        .ok()
-        .flatten()
+    let monitor = window.current_monitor().ok().flatten();
+    let max = monitor
+        .as_ref()
         .map(|monitor| monitor.size().height as f64 * MAX_HEIGHT_RATIO)
         .unwrap_or(1080.0 * MAX_HEIGHT_RATIO);
     let min = BAR * scale;
-    let height = (height * scale).round().clamp(min, max.max(min)) as u32;
-    let y = pos.y + size.height as i32 - height as i32;
+    let mut height = (height * scale).round().clamp(min, max.max(min));
+    // Keep growth inside the monitor when anchored to the top or bottom edge.
+    if let Some(monitor) = &monitor {
+        let room = if top_anchor {
+            monitor.position().y as f64 + monitor.size().height as f64 - pos.y as f64
+        } else {
+            pos.y as f64 + size.height as f64 - monitor.position().y as f64
+        };
+        height = height.min(room).max(min);
+    }
+    let height = height as u32;
+    let y = if top_anchor {
+        pos.y
+    } else {
+        pos.y + size.height as i32 - height as i32
+    };
 
     window
         .set_size(PhysicalSize::new(size.width, height))
@@ -239,7 +553,7 @@ fn set_height(window: Window, height: f64) -> Result<(), String> {
     window
         .set_position(PhysicalPosition::new(pos.x, y))
         .map_err(|e| e.to_string())?;
-    place_toast(window.app_handle());
+    place_toast(app);
     Ok(())
 }
 
@@ -284,7 +598,12 @@ fn place_toast(app: &AppHandle) {
         return;
     };
     let x = mp.x + (ms.width as i32 - ts.width as i32) / 2;
-    let y = mp.y - ts.height as i32;
+    let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
+    let y = if top_anchor {
+        mp.y + ms.height as i32
+    } else {
+        mp.y - ts.height as i32
+    };
     let _ = toast.set_position(PhysicalPosition::new(x, y));
 }
 
@@ -305,17 +624,39 @@ fn hide_toast(app: AppHandle) {
 }
 
 fn place_window(window: &tauri::WebviewWindow) {
-    let Ok(Some(monitor)) = window.primary_monitor() else {
+    let app = window.app_handle();
+    let cfg = read_config_file(app).unwrap_or_default();
+    let Some(monitor) = select_monitor(window, &cfg) else {
         return;
     };
+    let position = normalize_position(&cfg.position);
     let scale = monitor.scale_factor();
     let screen = monitor.size();
     let origin = monitor.position();
+    let work = monitor.work_area();
     let width = (WIDTH * scale).round() as u32;
     let height = (BAR * scale).round() as u32;
-    let x = origin.x + (screen.width as i32 - width as i32) / 2;
-    let y = origin.y + (screen.height as f64 * 0.78).round() as i32 - height as i32;
-
+    let margin = (EDGE_MARGIN * scale).round() as i32;
+    let top_anchor = matches!(
+        position.as_str(),
+        "center-above" | "top-center" | "top-left" | "top-right"
+    );
+    let x = match position.as_str() {
+        "top-left" | "bottom-left" => work.position.x + margin,
+        "top-right" | "bottom-right" => {
+            work.position.x + work.size.width as i32 - width as i32 - margin
+        }
+        _ => origin.x + (screen.width as i32 - width as i32) / 2,
+    };
+    let y = match position.as_str() {
+        "center-above" => origin.y + (screen.height as f64 * 0.22).round() as i32,
+        "top-center" | "top-left" | "top-right" => work.position.y + margin,
+        "center-below" => {
+            origin.y + (screen.height as f64 * 0.78).round() as i32 - height as i32
+        }
+        _ => work.position.y + work.size.height as i32 - height as i32 - margin,
+    };
+    app.state::<TopAnchor>().0.store(top_anchor, Ordering::SeqCst);
     let _ = window.set_size(PhysicalSize::new(width, height));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
@@ -512,6 +853,8 @@ pub fn run() {
         .manage(Listening::default())
         .manage(Protected::default())
         .manage(Closing::default())
+        .manage(HotkeyState::default())
+        .manage(TopAnchor::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -529,12 +872,15 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle();
             let cfg = load_config(&handle).unwrap_or_default();
-            let shortcut: Shortcut = cfg
-                .hotkey
-                .parse()
-                .unwrap_or_else(|_| "Ctrl+Space".parse().unwrap());
+            let hotkey = if cfg.hotkey.trim().parse::<Shortcut>().is_ok() {
+                cfg.hotkey.trim().to_string()
+            } else {
+                "Ctrl+Space".to_string()
+            };
+            *handle.state::<HotkeyState>().current.lock().unwrap() = hotkey.clone();
+            let shortcut: Shortcut = hotkey.parse().unwrap();
             if let Err(err) = app.global_shortcut().register(shortcut) {
-                eprintln!("Не удалось зарегистрировать {}: {err}", cfg.hotkey);
+                eprintln!("Не удалось зарегистрировать {hotkey}: {err}");
             }
             let toast = tauri::WebviewWindowBuilder::new(
                 app,
@@ -609,15 +955,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() != "main" {
-                return;
-            }
-            if let tauri::WindowEvent::Focused(false) = event {
-                let app = window.app_handle();
-                if app.state::<Listening>().0.load(Ordering::SeqCst) {
-                    return;
+            match (window.label(), event) {
+                ("main", tauri::WindowEvent::Focused(false)) => {
+                    let app = window.app_handle();
+                    if app.state::<Listening>().0.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    request_close(app);
                 }
-                request_close(app);
+                ("settings", tauri::WindowEvent::Destroyed) => {
+                    restore_current_hotkey(window.app_handle());
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -629,7 +978,13 @@ pub fn run() {
             set_protected,
             show_toast,
             hide_toast,
-            set_height
+            set_height,
+            get_settings,
+            set_placement,
+            list_monitors,
+            set_hotkey,
+            suspend_hotkey,
+            restore_hotkey
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ping");
