@@ -38,6 +38,10 @@ fn default_position() -> String {
     "center-below".into()
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
     api_key: String,
@@ -50,6 +54,10 @@ struct Config {
     monitor: String,
     #[serde(default = "default_position")]
     position: String,
+    #[serde(default = "default_true")]
+    calculator: bool,
+    #[serde(default = "default_true")]
+    voice_input: bool,
 }
 
 impl Default for Config {
@@ -62,6 +70,8 @@ impl Default for Config {
             screen: default_screen(),
             monitor: String::new(),
             position: default_position(),
+            calculator: true,
+            voice_input: true,
         }
     }
 }
@@ -72,6 +82,8 @@ struct Settings {
     screen: String,
     monitor: String,
     position: String,
+    calculator: bool,
+    voice_input: bool,
     version: String,
 }
 
@@ -286,8 +298,20 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         screen: normalize_screen(&cfg.screen),
         monitor: cfg.monitor,
         position: normalize_position(&cfg.position),
+        calculator: cfg.calculator,
+        voice_input: cfg.voice_input,
         version: app.package_info().version.to_string(),
     })
+}
+
+#[tauri::command]
+fn set_input(app: AppHandle, calculator: bool, voice_input: bool) -> Result<(), String> {
+    let mut cfg = read_config_file(&app)?;
+    cfg.calculator = calculator;
+    cfg.voice_input = voice_input;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -988,6 +1012,7 @@ pub fn run() {
             hide_toast,
             set_height,
             get_settings,
+            set_input,
             set_placement,
             list_monitors,
             set_hotkey,

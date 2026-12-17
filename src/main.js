@@ -25,9 +25,19 @@ const IDLE_PLACEHOLDER = 'Что хотите спросить?';
 const FOLLOW_UP_PLACEHOLDER = 'Уточнить детали...';
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
 
-function syncAnchor() {
+let calculatorOn = true;
+let voiceInputOn = true;
+
+function syncSettings() {
   invoke('get_settings')
-    .then((settings) => panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position)))
+    .then((settings) => {
+      panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position));
+      calculatorOn = settings.calculator !== false;
+      voiceInputOn = settings.voice_input !== false;
+      updateCalc();
+      applyVoiceButton();
+      syncProtected();
+    })
     .catch(() => {});
 }
 
@@ -148,6 +158,7 @@ function evaluateExpression(src) {
 }
 
 function calcFor(value) {
+  if (!calculatorOn) return null;
   const trimmed = value.trim();
   if (
     !trimmed ||
@@ -548,7 +559,7 @@ function reset() {
   panel.classList.remove('no-anim');
   requestAnimationFrame(() => panel.classList.add('visible'));
 
-  syncAnchor();
+  syncSettings();
   syncProtected();
   syncHeight();
   input.focus();
@@ -685,6 +696,7 @@ listen('ping:error', (event) => {
 });
 
 listen('ping:reset', reset);
+listen('ping:settings', syncSettings);
 
 listen('ping:closing', (event) => {
   stopListening();
@@ -718,8 +730,13 @@ function stopListening() {
   setListening(false);
 }
 
+function applyVoiceButton() {
+  const available = Boolean(SpeechRecognition) && voiceInputOn;
+  if (!available) stopListening();
+  micBtn.hidden = !available;
+}
+
 if (SpeechRecognition) {
-  micBtn.hidden = false;
   micBtn.addEventListener('click', () => {
     if (recognition) {
       stopListening();

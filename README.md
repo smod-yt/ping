@@ -46,16 +46,20 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "system_prompt": "",
   "screen": "primary",
   "monitor": "",
-  "position": "center-below"
+  "position": "center-below",
+  "calculator": true,
+  "voice_input": true
 }
 ```
 
 - `api_key`, `model` — OpenRouter key and model ID (required).
-- `hotkey` — global combination such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Easy to change in **Настройки → Окно и экран** by pressing the keys; the new combination takes effect immediately. When editing the file, restart Ping; an invalid value falls back to `Ctrl+Space`.
+- `hotkey` — global combination such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Easy to change in **Настройки → Ввод** by pressing the keys; the new combination takes effect immediately. When editing the file, restart Ping; an invalid value falls back to `Ctrl+Space`.
 - `system_prompt` — optional system message; empty by default and not sent when empty.
 - `screen` — which monitor opens the window: `primary` (default), `active` (monitor of the active window), `cursor` (under the mouse pointer) or `custom` (a specific monitor).
 - `monitor` — identifier of the monitor for `screen: "custom"`; chosen in settings, empty means primary.
 - `position` — where the window appears: `center-below` (default, slightly below center), `center-above`, `top-center`, `bottom-center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`. Top positions grow downward with the input bar staying at the top and the chat growing below it; bottom positions grow upward with the input bar staying at the bottom.
+- `calculator` — inline calculator mode, `true` by default.
+- `voice_input` — microphone button for voice input, `true` by default. It is unavailable if WebView2 doesn't support the Web Speech API.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
@@ -71,7 +75,7 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the global hotkey (press the keys instead of typing). Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. Other categories are not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled).
 - **Выйти** — fully quits the app.
 
@@ -84,11 +88,11 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 - **Streaming answers** — the window grows with the answer, up to 72% of the monitor height, then scrolls internally.
 - **Follow-up questions** — within one session the whole conversation is sent with each request. Closing the window resets the session; history is never written to disk.
 - **Markdown and code** — answers are rendered as GFM (headings, lists, checklists, tables, quotes, links, inline code, code blocks) and sanitized. Code blocks are syntax-highlighted with automatic language detection, show the language name and a copy button; the full answer has a **Копировать ответ** button. Links open in the system browser. Images in Markdown are not displayed (CSP forbids external images).
-- **Calculator** — type an arithmetic expression (`2+2*2`, parentheses, `^`, `**`, `%`) and the result appears inline in orange (`= 6`). `Enter` does not send such input to the model; with the caret in the field and no selection, `Ctrl+C` copies the result.
+- **Calculator** — type an arithmetic expression (`2+2*2`, parentheses, `^`, `**`, `%`) and the result appears inline in orange (`= 6`). `Enter` does not send such input to the model; with the caret in the field and no selection, `Ctrl+C` copies the result. Can be turned off in **Настройки → Ввод** — then expressions are sent as regular text.
 
   ![Inline calculator](docs/calc.png)
 
-- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
+- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
 - **Lightweight** — native Rust backend, no bundler, no background work while idle.
@@ -99,7 +103,7 @@ The interface text is currently Russian; localization is planned.
 
 Ping asks for confirmation before closing if you have an unsent draft, are dictating, or an answer is still being generated. The first close attempt (`Esc`, clicking outside, or the hotkey) does not close the window — a small toast **«Повторите действие, чтобы закрыть»** appears next to it for a while (above for bottom positions, below for top positions). Repeat any close action during that time (second `Esc`, second click outside, hotkey again) to force close. While voice input is active, clicking outside does not close the window at all.
 
-A draft that is only a valid math expression, or an idle window with no text, closes without confirmation. The prompt hides and the confirmation resets when you type, send, start or stop voice input, close, or when the window stops being protected.
+When calculator mode is enabled, a draft that is only a valid math expression, or an idle window with no text, closes without confirmation. The prompt hides and the confirmation resets when you type, send, start or stop voice input, close, or when the window stops being protected.
 
 ## Warning: fullscreen games
 
@@ -130,7 +134,8 @@ Stack:
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Open tray menu | Right-click the tray icon |
 | Open settings | Right-click the tray icon → **Настройки** (search: `Ctrl+F`, close: `Esc`) |
-| Change screen, position or hotkey | **Настройки → Окно и экран** |
+| Change screen or position | **Настройки → Окно и экран** |
+| Change hotkey, calculator or voice input | **Настройки → Ввод** |
 
 ## Developing the UI without a key
 
@@ -143,7 +148,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position, hotkey); other categories are still placeholders.
+- The settings window implements only **Окно и экран** (screen, position) and **Ввод** (hotkey, calculator, voice input); other categories are still placeholders.
 - Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).

@@ -4,11 +4,18 @@ const { getCurrentWindow } = window.__TAURI__.window;
 const CATEGORIES = {
   window: {
     title: 'Окно и экран',
-    description: 'Экран вызова, положение окна на экране и горячая клавиша.',
+    description: 'Экран вызова и положение окна на экране.',
     keywords: [
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
-      'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
+    ],
+  },
+  input: {
+    title: 'Ввод',
+    description: 'Горячая клавиша, режим калькулятора и голосовой ввод.',
+    keywords: [
+      'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
+      'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
     ],
   },
   appearance: {
@@ -32,7 +39,11 @@ const SETTING_KEYWORDS = {
   screen: ['экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'выбранный', 'вызов'],
   position: ['положение', 'позиция', 'центр', 'верх', 'низ', 'угол', 'схема', 'окно'],
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space'],
+  calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
+  voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
 };
+
+const SPEECH_SUPPORTED = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 const EMPTY_TEXT = 'Настройки этого раздела пока не добавлены.';
 const NOT_FOUND_TITLE = 'Ничего не найдено';
@@ -55,7 +66,12 @@ const search = document.getElementById('search');
 const catTitle = document.getElementById('cat-title');
 const catDesc = document.getElementById('cat-desc');
 const catEmpty = document.getElementById('cat-empty');
-const windowSettings = document.getElementById('window-settings');
+const settingGroupsContainer = document.getElementById('setting-groups');
+const calculatorToggle = document.getElementById('calculator-toggle');
+const calculatorState = document.getElementById('calculator-state');
+const voiceToggle = document.getElementById('voice-toggle');
+const voiceState = document.getElementById('voice-state');
+const voiceUnavailable = document.getElementById('voice-unavailable');
 const screenMap = document.getElementById('screen-map');
 const positionCurrent = document.getElementById('position-current');
 const monitorField = document.getElementById('monitor-field');
@@ -68,7 +84,14 @@ const screenRadios = [...document.querySelectorAll('input[name="screen"]')];
 const positionRadios = [...document.querySelectorAll('input[name="position"]')];
 
 let activeId = 'window';
-let state = { hotkey: 'Ctrl+Space', screen: 'primary', monitor: '', position: 'center-below' };
+let state = {
+  hotkey: 'Ctrl+Space',
+  screen: 'primary',
+  monitor: '',
+  position: 'center-below',
+  calculator: true,
+  voiceInput: true,
+};
 let monitors = [];
 let recording = false;
 let suspendReady = Promise.resolve();
@@ -135,13 +158,13 @@ function render() {
       group.hidden = !shown.includes(group);
     });
     const hasControls = shown.length > 0;
-    windowSettings.hidden = !hasControls;
+    settingGroupsContainer.hidden = !hasControls;
     catEmpty.hidden = hasControls;
     catEmpty.textContent = EMPTY_TEXT;
   } else {
     catTitle.textContent = NOT_FOUND_TITLE;
     catDesc.textContent = NOT_FOUND_DESC;
-    windowSettings.hidden = true;
+    settingGroupsContainer.hidden = true;
     catEmpty.hidden = true;
   }
 }
@@ -188,6 +211,20 @@ function renderControls() {
   }
   monitorSelect.value = state.monitor;
   renderHotkey();
+  calculatorToggle.checked = state.calculator;
+  calculatorState.textContent = state.calculator ? 'Включён' : 'Выключен';
+  voiceToggle.disabled = !SPEECH_SUPPORTED;
+  const voiceOn = SPEECH_SUPPORTED && state.voiceInput;
+  voiceToggle.checked = voiceOn;
+  voiceState.textContent = !SPEECH_SUPPORTED ? 'Недоступно' : voiceOn ? 'Включён' : 'Выключен';
+  voiceUnavailable.hidden = SPEECH_SUPPORTED;
+}
+
+function saveInput() {
+  invoke('set_input', {
+    calculator: state.calculator,
+    voiceInput: SPEECH_SUPPORTED && state.voiceInput,
+  }).catch((err) => console.error('Не удалось сохранить настройки ввода:', err));
 }
 
 function savePlacement() {
@@ -306,6 +343,19 @@ monitorSelect.addEventListener('change', () => {
   savePlacement();
 });
 
+calculatorToggle.addEventListener('change', () => {
+  state.calculator = calculatorToggle.checked;
+  renderControls();
+  saveInput();
+});
+
+voiceToggle.addEventListener('change', () => {
+  if (!SPEECH_SUPPORTED) return;
+  state.voiceInput = voiceToggle.checked;
+  renderControls();
+  saveInput();
+});
+
 hotkeyBtn.addEventListener('click', () => {
   if (recording) cancelRecording();
   else startRecording();
@@ -339,6 +389,8 @@ async function load() {
       screen: settings.screen,
       monitor: settings.monitor,
       position: settings.position,
+      calculator: settings.calculator !== false,
+      voiceInput: settings.voice_input !== false,
     };
     if (settings.version) versionEl.textContent = `v${settings.version}`;
   } catch (err) {

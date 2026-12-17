@@ -42,6 +42,13 @@
               </svg>
               <span>Окно и экран</span>
             </button>
+            <button class="cat" data-cat="input" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6" />
+              </svg>
+              <span>Ввод</span>
+            </button>
             <button class="cat" data-cat="appearance" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
@@ -73,7 +80,7 @@
             <p id="cat-desc"></p>
           </div>
           <div class="cat-body">
-            <div id="window-settings" class="setting-groups" hidden>
+            <div id="setting-groups" class="setting-groups" hidden>
               <section class="setting-group" data-cat="window" data-setting="screen">
                 <h2 class="setting-title">Экран вызова</h2>
                 <p class="setting-hint">На каком мониторе открывать окно.</p>
@@ -105,11 +112,30 @@
                   <div class="position-picked"><span>Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
                 </div>
               </section>
-              <section class="setting-group" data-cat="window" data-setting="hotkey">
+              <section class="setting-group" data-cat="input" data-setting="hotkey">
                 <h2 class="setting-title">Горячая клавиша</h2>
                 <p class="setting-hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>
                 <button id="hotkey-btn" class="hotkey" type="button"><span id="hotkey-value">Ctrl+Space</span></button>
                 <p id="hotkey-error" class="setting-error" role="alert" hidden></p>
+              </section>
+              <section class="setting-group" data-cat="input" data-setting="calculator">
+                <h2 class="setting-title">Режим калькулятора</h2>
+                <p class="setting-hint">Показывать результат арифметических выражений прямо в поле ввода и не отправлять их модели.</p>
+                <label class="switch">
+                  <input type="checkbox" id="calculator-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="calculator-state">Включён</span>
+                </label>
+              </section>
+              <section class="setting-group" data-cat="input" data-setting="voice">
+                <h2 class="setting-title">Голосовой ввод</h2>
+                <p class="setting-hint">Кнопка микрофона в поле ввода для диктовки через Web Speech API. Если выключен, остаётся только кнопка отправки.</p>
+                <label class="switch">
+                  <input type="checkbox" id="voice-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="voice-state">Включён</span>
+                </label>
+                <p id="voice-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
               </section>
             </div>
             <p class="empty" id="cat-empty"></p>
