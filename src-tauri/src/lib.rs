@@ -24,6 +24,8 @@ const BAR: f64 = 56.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
 const TOAST_H: f64 = 56.0;
+const SETTINGS_ICON_SIZE: u32 = 128;
+const SETTINGS_ICON: &[u8] = include_bytes!("../icons/settings-logo.rgba");
 const MAX_HEIGHT_RATIO: f64 = 0.72;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 const HINT_DELAY: Duration = Duration::from_secs(4);
@@ -680,7 +682,7 @@ fn open_settings(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    let result = tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         app,
         "settings",
         tauri::WebviewUrl::App("settings.html".into()),
@@ -691,8 +693,14 @@ fn open_settings(app: &AppHandle) {
     .decorations(false)
     .transparent(true)
     .shadow(false)
-    .center()
-    .build();
+    .center();
+    let result = builder
+        .icon(tauri::image::Image::new(
+            SETTINGS_ICON,
+            SETTINGS_ICON_SIZE,
+            SETTINGS_ICON_SIZE,
+        ))
+        .and_then(|builder| builder.build());
     if let Err(err) = result {
         eprintln!("Не удалось открыть настройки: {err}");
     }

@@ -91,15 +91,18 @@
               <section class="setting-group">
                 <h2 class="setting-title">Положение окна</h2>
                 <p class="setting-hint">От верхних позиций окно растёт вниз, от нижних — вверх; уведомление появляется с противоположной стороны от края.</p>
-                <div class="options options-grid" role="radiogroup" aria-label="Положение окна">
-                  <label class="option"><input type="radio" name="position" value="center-below" /><span>Чуть ниже центра</span></label>
-                  <label class="option"><input type="radio" name="position" value="center-above" /><span>Чуть выше центра</span></label>
-                  <label class="option"><input type="radio" name="position" value="top-center" /><span>По центру вверху</span></label>
-                  <label class="option"><input type="radio" name="position" value="bottom-center" /><span>По центру внизу</span></label>
-                  <label class="option"><input type="radio" name="position" value="top-left" /><span>Левый верхний угол</span></label>
-                  <label class="option"><input type="radio" name="position" value="top-right" /><span>Правый верхний угол</span></label>
-                  <label class="option"><input type="radio" name="position" value="bottom-left" /><span>Левый нижний угол</span></label>
-                  <label class="option"><input type="radio" name="position" value="bottom-right" /><span>Правый нижний угол</span></label>
+                <div class="position-picker">
+                  <div class="screen-map" id="screen-map" data-position="center-below" role="radiogroup" aria-label="Положение окна">
+                    <label class="pos pos-top-left" title="Левый верхний угол"><input type="radio" name="position" value="top-left" aria-label="Левый верхний угол" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-top-center" title="По центру вверху"><input type="radio" name="position" value="top-center" aria-label="По центру вверху" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-top-right" title="Правый верхний угол"><input type="radio" name="position" value="top-right" aria-label="Правый верхний угол" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-center-above" title="Чуть выше центра"><input type="radio" name="position" value="center-above" aria-label="Чуть выше центра" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-center-below" title="Чуть ниже центра"><input type="radio" name="position" value="center-below" aria-label="Чуть ниже центра" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-left" title="Левый нижний угол"><input type="radio" name="position" value="bottom-left" aria-label="Левый нижний угол" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-center" title="По центру внизу"><input type="radio" name="position" value="bottom-center" aria-label="По центру внизу" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-right" title="Правый нижний угол"><input type="radio" name="position" value="bottom-right" aria-label="Правый нижний угол" /><span class="pos-pill"></span></label>
+                  </div>
+                  <div class="position-picked"><span>Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
                 </div>
               </section>
               <section class="setting-group">

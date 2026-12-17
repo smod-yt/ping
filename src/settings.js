@@ -32,12 +32,25 @@ const EMPTY_TEXT = 'Настройки этого раздела пока не �
 const NOT_FOUND_TITLE = 'Ничего не найдено';
 const NOT_FOUND_DESC = 'Попробуйте изменить поисковый запрос.';
 
+const POSITIONS = {
+  'center-below': 'Чуть ниже центра',
+  'center-above': 'Чуть выше центра',
+  'top-center': 'По центру вверху',
+  'bottom-center': 'По центру внизу',
+  'top-left': 'Левый верхний угол',
+  'top-right': 'Правый верхний угол',
+  'bottom-left': 'Левый нижний угол',
+  'bottom-right': 'Правый нижний угол',
+};
+
 const buttons = [...document.querySelectorAll('.cat')];
 const search = document.getElementById('search');
 const catTitle = document.getElementById('cat-title');
 const catDesc = document.getElementById('cat-desc');
 const catEmpty = document.getElementById('cat-empty');
 const windowSettings = document.getElementById('window-settings');
+const screenMap = document.getElementById('screen-map');
+const positionCurrent = document.getElementById('position-current');
 const monitorField = document.getElementById('monitor-field');
 const monitorSelect = document.getElementById('monitor-select');
 const hotkeyBtn = document.getElementById('hotkey-btn');
@@ -120,6 +133,9 @@ function renderControls() {
   positionRadios.forEach((radio) => {
     radio.checked = radio.value === state.position;
   });
+  const position = POSITIONS[state.position] ? state.position : 'center-below';
+  screenMap.dataset.position = position;
+  positionCurrent.textContent = POSITIONS[position];
   monitorField.hidden = state.screen !== 'custom';
   monitorSelect.innerHTML = '';
   monitors.forEach((monitor, index) => {
