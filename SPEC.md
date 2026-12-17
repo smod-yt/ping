@@ -24,7 +24,8 @@ Included in the product:
 - copying the full answer and code blocks to the clipboard;
 - follow-up within a single session: the entire conversation is sent in the request;
 - generation cancellation, window closing on `Esc`/click outside (with confirmation for unsaved draft/voice/generation), show/hide animations;
-- tray with "Autostart" and "Quit" items;
+- tray with "Settings", "Autostart" and "Quit" items;
+- settings window with search (focused by `Ctrl+F`) and categories sidebar: "Window & screen", "Appearance", "Localization", "Providers & models" — categories only for now, the settings themselves are not implemented;
 - voice input via the Web Speech API (if WebView2 supports it, otherwise the button is hidden);
 - config at `%APPDATA%\ping.desktop\config.json`, re-read on every request (except `hotkey`);
 - `PING_MOCK=1` mode for developing the UI without a key.
@@ -33,7 +34,7 @@ Planned for future updates (not implemented yet, do not treat as existing):
 
 - `+` menu and attachments: files, photos, video, audio, documents, and screenshots (full screen or a selected area) sent to the model through the configured provider API.
 - audio recording as an attachment (distinct from voice dictation via the Web Speech API).
-- settings UI: UI customization (fonts, colors), animation amount (more / less / none), visual effects (smooth appearance/disappearance, blur, etc.), localization language, provider/API configuration.
+- settings inside the existing settings window: window screen/position (primary, active, under cursor, manual; center, above/below center, corners), UI customization (fonts, colors, sizes), animation amount (more / less / none), visual effects (smooth appearance/disappearance, blur, etc.), localization language, provider/API configuration.
 - localization through JSON files: each file stores a language code (e.g. `"En-en"` / `"Ru-ru"`), a language name (`"English"` / `"Русский"`), and translations as key-value pairs; currently UI text and errors are Russian-only.
 - integration with third-party APIs besides OpenRouter (OpenAI, Anthropic/Claude, OpenCode, etc.); currently only OpenRouter is supported.
 - optional local conversation saving: a separate button, off by default — nothing is saved anywhere unless the user explicitly saves the dialogue.
@@ -50,9 +51,10 @@ Not included (not yet implemented, do not treat as existing):
 - `src/main.js` — session state, DOM, stream rendering, Markdown, voice input, handling Tauri events.
 - `src/index.html`, `src/styles.css` — markup and styles.
 - `src/toast.html`, `src/toast.js` — separate transparent click-through notification window (`toast`), shown above the main window.
+- `src/settings.html`, `src/settings.js`, `src/settings.css` — separate settings window (`settings`): category sidebar, search, category description placeholder; no settings controls yet.
 - `src/vendor/marked.umd.js`, `src/vendor/purify.min.js`, `src/vendor/highlight.min.js` — vendored libraries, not edited.
 - `src-tauri/tauri.conf.json` — 640 px window, no decorations, `alwaysOnTop`, `skipTaskbar`, `visible: false`, CSP.
-- `src-tauri/capabilities/default.json` — frontend permissions for `main` and `toast` windows.
+- `src-tauri/capabilities/default.json` — frontend permissions for `main`, `toast` and `settings` windows (including `core:window:allow-close` and `core:window:allow-start-dragging` for the settings window).
 
 Request flow: JS `invoke('ask', { messages })` → Rust `ask` → `stream_chat` (or `mock_stream`) → `ping:*` events → JS updates the DOM and window height.
 
@@ -113,7 +115,8 @@ The file `%APPDATA%\ping.desktop\config.json` is created on first launch:
 
 ## 5. Behavior and states
 
-- Startup: window hidden, app lives in the tray, global hotkey registered. Tray: "Autostart" with a text checkmark `✓` and "Quit".
+- Startup: window hidden, app lives in the tray, global hotkey registered. Tray: "Настройки", "Autostart" with a text checkmark `✓`, and "Quit".
+- Settings window: opened (or focused if already open) from the tray "Настройки" item as a separate frameless centered 820×560 window built lazily; closes with `×` or `Esc`. Top bar has a draggable title and search field (`Ctrl+F` focuses it). Left sidebar has categories: "Окно и экран" (screen choice + window position), "Внешний вид" (colors, sizes, fonts), "Локализация" (UI language), "Провайдеры и модели". Right side shows the selected category's title, description and a placeholder; no settings controls exist yet. Search filters categories by title, description and keywords and shows "Ничего не найдено" when nothing matches.
 - Opening: horizontally centered, bottom edge at ~78% of the primary monitor height; session reset, focus in the input field.
 - Input: placeholder "What do you want to ask?", after the first message — "Clarify details...". The send button turns into "stop" during generation and calls `cancel()`.
 - Calculator: if the whole input is a valid arithmetic expression (`+ - * / % ^ **`, parentheses, unary signs, decimal `.` or `,`), the result is evaluated locally and shown in the input field in `--accent-solid` right after the expression (` = N`); pressing `Enter`/send does not send such input to the model. Plain numbers and invalid expressions are treated as normal text. With the input focused and no selection, `Ctrl+C` copies the result and the window stays open; with a selection, normal copying applies.
