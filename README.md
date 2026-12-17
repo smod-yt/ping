@@ -55,7 +55,7 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `system_prompt` — optional system message; empty by default and not sent when empty.
 - `screen` — which monitor opens the window: `primary` (default), `active` (monitor of the active window), `cursor` (under the mouse pointer) or `custom` (a specific monitor).
 - `monitor` — identifier of the monitor for `screen: "custom"`; chosen in settings, empty means primary.
-- `position` — where the window appears: `center-below` (default, slightly below center), `center-above`, `top-center`, `bottom-center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`. Top positions grow downward, bottom positions grow upward.
+- `position` — where the window appears: `center-below` (default, slightly below center), `center-above`, `top-center`, `bottom-center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`. Top positions grow downward with the input bar staying at the top and the chat growing below it; bottom positions grow upward with the input bar staying at the bottom.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
@@ -80,7 +80,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 ## Features
 
 - **Global hotkey** — `Ctrl+Space` (configurable in settings) shows or hides the window from anywhere. Each opening starts a new session.
-- **Screen and position** — the window can open on the primary monitor, the monitor with the active window, the monitor under the cursor, or a chosen monitor, and at a chosen position (slightly above/below center, top/bottom center, corners). Top positions grow downward, bottom positions grow upward; the close confirmation toast appears on the opposite side of the window.
+- **Screen and position** — the window can open on the primary monitor, the monitor with the active window, the monitor under the cursor, or a chosen monitor, and at a chosen position (slightly above/below center, top/bottom center, corners). Top positions grow downward with the input bar staying at the top, bottom positions grow upward with the input bar staying at the bottom; the close confirmation toast appears on the opposite side of the window.
 - **Streaming answers** — the window grows with the answer, up to 72% of the monitor height, then scrolls internally.
 - **Follow-up questions** — within one session the whole conversation is sent with each request. Closing the window resets the session; history is never written to disk.
 - **Markdown and code** — answers are rendered as GFM (headings, lists, checklists, tables, quotes, links, inline code, code blocks) and sanitized. Code blocks are syntax-highlighted with automatic language detection, show the language name and a copy button; the full answer has a **Копировать ответ** button. Links open in the system browser. Images in Markdown are not displayed (CSP forbids external images).

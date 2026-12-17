@@ -23,6 +23,13 @@ const COPY_ICON =
 
 const IDLE_PLACEHOLDER = 'Что хотите спросить?';
 const FOLLOW_UP_PLACEHOLDER = 'Уточнить детали...';
+const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
+
+function syncAnchor() {
+  invoke('get_settings')
+    .then((settings) => panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position)))
+    .catch(() => {});
+}
 
 const pingEl = document.createElement('span');
 pingEl.className = 'ping';
@@ -541,6 +548,7 @@ function reset() {
   panel.classList.remove('no-anim');
   requestAnimationFrame(() => panel.classList.add('visible'));
 
+  syncAnchor();
   syncProtected();
   syncHeight();
   input.focus();

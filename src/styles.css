@@ -615,6 +615,21 @@ body {
   border-top-color: var(--border-subtle);
 }
 
+.panel.top-anchor .bar {
+  order: -1;
+  margin-top: 0;
+  border-top: 0;
+  border-bottom: 1px solid transparent;
+}
+
+.panel.top-anchor .content:not([hidden]) + .bar {
+  border-bottom-color: var(--border-subtle);
+}
+
+.panel.top-anchor .content {
+  padding: 6px 20px 18px;
+}
+
 .input-wrap {
   position: relative;
   flex: 1 1 auto;
