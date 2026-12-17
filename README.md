@@ -71,7 +71,7 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search and categories (**Окно и экран**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the global hotkey (press the keys instead of typing). Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the global hotkey (press the keys instead of typing). Other categories are not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled).
 - **Выйти** — fully quits the app.
 

@@ -254,6 +254,10 @@
   display: none;
 }
 
+.setting-group[hidden] {
+  display: none;
+}
+
 .setting-group {
   display: flex;
   flex-direction: column;

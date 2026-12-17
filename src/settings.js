@@ -28,6 +28,12 @@ const CATEGORIES = {
   },
 };
 
+const SETTING_KEYWORDS = {
+  screen: ['экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'выбранный', 'вызов'],
+  position: ['положение', 'позиция', 'центр', 'верх', 'низ', 'угол', 'схема', 'окно'],
+  hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space'],
+};
+
 const EMPTY_TEXT = 'Настройки этого раздела пока не добавлены.';
 const NOT_FOUND_TITLE = 'Ничего не найдено';
 const NOT_FOUND_DESC = 'Попробуйте изменить поисковый запрос.';
@@ -44,6 +50,7 @@ const POSITIONS = {
 };
 
 const buttons = [...document.querySelectorAll('.cat')];
+const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
 const search = document.getElementById('search');
 const catTitle = document.getElementById('cat-title');
 const catDesc = document.getElementById('cat-desc');
@@ -66,19 +73,47 @@ let monitors = [];
 let recording = false;
 let suspendReady = Promise.resolve();
 
-function matches(id, query) {
+function tokensOf(query) {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function matchesTokens(haystack, tokens) {
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function matchesCategory(id, tokens) {
   const cat = CATEGORIES[id];
-  const haystack = [cat.title, cat.description, ...cat.keywords].join(' ').toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((token) => haystack.includes(token));
+  return matchesTokens([cat.title, cat.description, ...cat.keywords].join(' ').toLowerCase(), tokens);
+}
+
+function matchesSetting(group, tokens) {
+  const title = group.querySelector('.setting-title')?.textContent || '';
+  const hint = group.querySelector('.setting-hint')?.textContent || '';
+  const keywords = SETTING_KEYWORDS[group.dataset.setting] || [];
+  return matchesTokens([title, hint, ...keywords].join(' ').toLowerCase(), tokens);
+}
+
+function groupsOf(id) {
+  return settingGroups.filter((group) => group.dataset.cat === id);
 }
 
 function render() {
   const query = search.value.trim();
-  const visible = buttons.filter((btn) => matches(btn.dataset.cat, query));
+  const tokens = tokensOf(query);
+  const matchedGroups = new Map();
+  const visible = buttons.filter((btn) => {
+    const id = btn.dataset.cat;
+    const own = groupsOf(id);
+    const catMatch = matchesCategory(id, tokens);
+    if (!tokens.length) {
+      matchedGroups.set(id, own);
+      return true;
+    }
+    const settingsMatch = own.filter((group) => matchesSetting(group, tokens));
+    const matched = catMatch && !settingsMatch.length ? own : settingsMatch;
+    matchedGroups.set(id, matched);
+    return catMatch || matched.length > 0;
+  });
   if (visible.length && !visible.some((btn) => btn.dataset.cat === activeId)) {
     activeId = visible[0].dataset.cat;
   }
@@ -95,7 +130,11 @@ function render() {
   if (cat && visible.length) {
     catTitle.textContent = cat.title;
     catDesc.textContent = cat.description;
-    const hasControls = activeId === 'window';
+    const shown = matchedGroups.get(activeId) || [];
+    settingGroups.forEach((group) => {
+      group.hidden = !shown.includes(group);
+    });
+    const hasControls = shown.length > 0;
     windowSettings.hidden = !hasControls;
     catEmpty.hidden = hasControls;
     catEmpty.textContent = EMPTY_TEXT;

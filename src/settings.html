@@ -74,7 +74,7 @@
           </div>
           <div class="cat-body">
             <div id="window-settings" class="setting-groups" hidden>
-              <section class="setting-group">
+              <section class="setting-group" data-cat="window" data-setting="screen">
                 <h2 class="setting-title">Экран вызова</h2>
                 <p class="setting-hint">На каком мониторе открывать окно.</p>
                 <div class="options options-grid" role="radiogroup" aria-label="Экран вызова">
@@ -88,7 +88,7 @@
                   <select id="monitor-select"></select>
                 </label>
               </section>
-              <section class="setting-group">
+              <section class="setting-group" data-cat="window" data-setting="position">
                 <h2 class="setting-title">Положение окна</h2>
                 <p class="setting-hint">От верхних позиций окно растёт вниз, от нижних — вверх; уведомление появляется с противоположной стороны от края.</p>
                 <div class="position-picker">
@@ -105,7 +105,7 @@
                   <div class="position-picked"><span>Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
                 </div>
               </section>
-              <section class="setting-group">
+              <section class="setting-group" data-cat="window" data-setting="hotkey">
                 <h2 class="setting-title">Горячая клавиша</h2>
                 <p class="setting-hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>
                 <button id="hotkey-btn" class="hotkey" type="button"><span id="hotkey-value">Ctrl+Space</span></button>
