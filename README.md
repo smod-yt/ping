@@ -61,9 +61,15 @@ The config is re-read on every request; no restart is needed after editing (exce
 - Free models are often queued or rate-limited with 429 at the provider. If the model doesn't respond within 90 seconds, Ping shows an error; if it's silent for more than 4 seconds, a "Думает…" hint appears.
 - Reasoning models stream their reasoning in `delta.reasoning` — Ping shows it as a collapsible block above the answer.
 
-### Autostart
+### Tray menu
 
-Right-click the Ping icon in the system tray and choose **Автозапуск** (a checkmark ✓ means enabled). The same menu has **Выйти** to fully quit the app. Ping does not start with a visible window: it lives in the tray and waits for the hotkey.
+Right-click the Ping icon in the system tray:
+
+- **Настройки** — opens the settings window with search and categories (**Окно и экран**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). Settings themselves are not implemented yet.
+- **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled).
+- **Выйти** — fully quits the app.
+
+Ping does not start with a visible window: it lives in the tray and waits for the hotkey.
 
 ## Features
 
@@ -77,7 +83,7 @@ Right-click the Ping icon in the system tray and choose **Автозапуск**
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
-- **Tray** — double-click opens the input window; right-click opens the menu with autostart and quit.
+- **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
 - **Lightweight** — native Rust backend, no bundler, no background work while idle.
 
 The interface text is currently Russian; localization is planned.
@@ -116,6 +122,7 @@ Stack:
 | Close | `Esc`, click outside, or the hotkey |
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Open tray menu | Right-click the tray icon |
+| Open settings | Right-click the tray icon → **Настройки** (search: `Ctrl+F`, close: `Esc`) |
 
 ## Developing the UI without a key
 
@@ -127,7 +134,8 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 
 ## What's not done yet
 
-- The `+` menu (attachments, screenshots, audio recording) and the settings UI — no settings or attachments UI.
+- The `+` menu (attachments, screenshots, audio recording) — not implemented.
+- The settings window currently has only categories and search — the settings themselves are not implemented yet.
 - Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).

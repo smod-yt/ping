@@ -332,6 +332,31 @@ fn toggle(app: &AppHandle) {
     }
 }
 
+fn open_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let result = tauri::WebviewWindowBuilder::new(
+        app,
+        "settings",
+        tauri::WebviewUrl::App("settings.html".into()),
+    )
+    .title("Ping — Настройки")
+    .inner_size(820.0, 560.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .center()
+    .build();
+    if let Err(err) = result {
+        eprintln!("Не удалось открыть настройки: {err}");
+    }
+}
+
 // Double-click always opens for input, but keeps an already open session.
 fn open_for_input(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
@@ -544,8 +569,10 @@ pub fn run() {
                 true,
                 None::<&str>,
             )?;
+            let settings_item =
+                MenuItem::with_id(app, "settings", "Настройки", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&autostart_item, &quit])?;
+            let menu = Menu::with_items(app, &[&settings_item, &autostart_item, &quit])?;
             let mut tray = TrayIconBuilder::new()
                 .tooltip("Ping")
                 .menu(&menu)
@@ -560,6 +587,7 @@ pub fn run() {
                     }
                 })
                 .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "settings" => open_settings(app),
                     "autostart" => {
                         let autostart = app.autolaunch();
                         if autostart.is_enabled().unwrap_or(false) {
