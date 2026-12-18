@@ -246,6 +246,7 @@
         "open_folder": "Open themes folder",
         "replace_text": "The file “{id}.json” is already added as “{name}”. Replace it with the new content?",
         "replace_title": "Replace theme?",
+        "reset": "Reset theme",
         "save": "Save",
         "saved": "Theme “{name}” saved.",
         "spacing_section": "Spacing",

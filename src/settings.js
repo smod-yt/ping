@@ -313,6 +313,8 @@ const createThemeTemplate = document.getElementById('create-theme-template');
 const themeMenu = document.getElementById('theme-menu');
 const themeEditor = document.getElementById('theme-editor');
 const themeEditorReadonly = document.getElementById('theme-editor-readonly');
+const themeEditorToolbar = document.getElementById('theme-editor-toolbar');
+const themeResetBtn = document.getElementById('theme-reset');
 const themeEditorForm = document.getElementById('theme-editor-form');
 const themeEditorError = document.getElementById('theme-editor-error');
 const themeEditorWarnings = document.getElementById('theme-editor-warnings');
@@ -1777,6 +1779,7 @@ function renderThemeEditor() {
   }
   themeEditorReadonly.hidden = editable;
   themeEditor.hidden = !editable;
+  themeEditorToolbar.hidden = !editable || !sameId(entry.id, 'builtin:custom');
   themeChangeBar.hidden = !editable || !themeDirty;
   if (!editable) {
     themeEditorForm.innerHTML = '';
@@ -1950,6 +1953,19 @@ async function discardThemeDraft() {
   renderThemeEditor();
 }
 
+function resetCustomThemeDraft() {
+  if (!themeDraft || !sameId(editorThemeId, 'builtin:custom')) return;
+  const dark = themes.find((theme) => sameId(theme.id, 'builtin:dark'));
+  if (!dark) return;
+  const draft = themeDraftFromEntry(dark);
+  draft.name = 'Custom';
+  themeDraft = draft;
+  showThemeEditorError('');
+  buildThemeEditorForm();
+  renderThemeDraftWarnings(dark.warnings || [], dark.missing || []);
+  syncThemeDirtyState();
+}
+
 async function resolveUnsavedTheme() {
   if (!themeDirty) return true;
   const entry = themes.find((theme) => sameId(theme.id, state.theme));
@@ -2059,6 +2075,7 @@ function setupThemeControls() {
   createThemeTemplate.addEventListener('click', createThemeTemplateFlow);
   themeSaveBtn.addEventListener('click', () => saveThemeDraft());
   themeDiscardBtn.addEventListener('click', () => discardThemeDraft());
+  themeResetBtn.addEventListener('click', resetCustomThemeDraft);
   themeEditorForm.addEventListener('input', handleThemeEditorInput);
   themeEditorForm.addEventListener('change', handleThemeEditorInput);
   document.addEventListener('mousedown', (e) => {

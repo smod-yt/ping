@@ -2228,8 +2228,25 @@
 .theme-change-bar[hidden],
 #theme-editor[hidden],
 #theme-editor-warnings[hidden],
+.theme-editor-toolbar[hidden],
 .theme-editor-readonly[hidden] {
   display: none;
+}
+
+#theme-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 620px;
+}
+
+#theme-editor[hidden] {
+  display: none;
+}
+
+.theme-editor-toolbar {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .theme-change-actions {

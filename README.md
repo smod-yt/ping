@@ -165,7 +165,7 @@ A theme file has a required `name` and optional sections `colors`, `fonts`, `win
 
 Use **Настройки → Внешний вид** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete user themes from the actions menu. Built-in Dark and Light can be forked but not edited or deleted directly; Custom can be edited in the file or in settings; deleting the selected user theme returns to the default dark theme.
 
-Below the theme list, **Настройки темы** provides real-time controls for Custom and user themes: color pickers with hex fields, interface/code fonts and sizes, collapsed/expanded window widths, minimum height, max height ratio and main spacing. Every change is previewed immediately in all Ping windows (including the notification window), and an unsaved-changes bar appears with **Сохранить** / **Отклонить** buttons. Saving writes the theme back to its JSONC file; discarding restores the saved look. Switching to another theme or closing settings with unsaved changes asks to save, discard or cancel. Dark and Light show a read-only message with a hint to fork them.
+Below the theme list, **Настройки темы** provides real-time controls for Custom and user themes: color pickers with hex fields, interface/code fonts and sizes, collapsed/expanded window widths, minimum height, max height ratio and main spacing. Every change is previewed immediately in all Ping windows (including the notification window), and an unsaved-changes bar appears with **Сохранить** / **Отклонить** buttons. Saving writes the theme back to its JSONC file; discarding restores the saved look. Switching to another theme or closing settings with unsaved changes asks to save, discard or cancel. For Custom there is also a **Сбросить тему** button that returns all fields to the default Dark values (then **Сохранить** applies them or **Отклонить** restores the previous state). Dark and Light show a read-only message with a hint to fork them.
 
 ### Choosing a model
 
@@ -252,6 +252,7 @@ Stack:
 | Fork, edit or delete a theme | **Настройки → Внешний вид** → actions menu (⋮) on the theme |
 | Create a theme template | **Настройки → Внешний вид** → **Создать шаблон темы** |
 | Edit Custom or a user theme live | **Настройки → Внешний вид** → **Настройки темы** → **Сохранить** / **Отклонить** |
+| Reset the Custom theme | **Настройки → Внешний вид** → **Настройки темы** → **Сбросить тему** |
 
 ## Developing the UI without a key
 
