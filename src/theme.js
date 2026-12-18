@@ -54,7 +54,9 @@ const Theme = (() => {
     const canvasRgb = parseHex(colors.bg_canvas);
     if (canvasRgb) {
       const luminance = (0.2126 * canvasRgb.r + 0.7152 * canvasRgb.g + 0.0722 * canvasRgb.b) / 255;
-      root.style.colorScheme = luminance > 0.5 ? 'light' : 'dark';
+      const scheme = luminance > 0.5 ? 'light' : 'dark';
+      root.style.colorScheme = scheme;
+      root.dataset.scheme = scheme;
     }
     const fonts = theme.fonts || {};
     if (typeof fonts.ui === 'string') root.style.setProperty('--font-ui', fonts.ui);

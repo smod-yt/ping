@@ -2466,7 +2466,13 @@ fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
         new_id = format!("{base_id}-{suffix}");
         suffix += 1;
     }
-    let name = format!("{} fork", source.name);
+    let source_name = match source.id.as_str() {
+        BUILTIN_THEME_DARK_ID => tr(&app, "settings.theme.builtin_dark", &[]),
+        BUILTIN_THEME_LIGHT_ID => tr(&app, "settings.theme.builtin_light", &[]),
+        BUILTIN_THEME_CUSTOM_ID => tr(&app, "settings.theme.builtin_custom", &[]),
+        _ => source.name.clone(),
+    };
+    let name = format!("{} fork", source_name);
     let content = serialize_theme_jsonc(&name, &source.data);
     let target = dir.join(format!("{new_id}.json"));
     if target.parent() != Some(dir.as_path()) {

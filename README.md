@@ -110,7 +110,7 @@ Built-in languages cannot be deleted or edited directly — fork them first. Del
 
 ### Theme files
 
-Ping ships with read-only built-in themes Dark and Light, plus a built-in editable **Custom** theme stored as `custom.json` in:
+Ping ships with read-only built-in themes Dark and Light, plus a built-in editable **Custom** theme stored as `custom.json` in (built-in theme names are shown in the interface language: in Russian — Тёмная, Светлая and Пользовательская):
 
 ```
 %APPDATA%\ping.desktop\themes
@@ -196,7 +196,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Настройки → Локализация** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
-- **Interface themes** — Dark and Light are built in, plus an editable built-in Custom theme; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Настройки → Внешний вид** (previewed in all windows with Save/Discard) or directly in their JSONC file. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
+- **Interface themes** — Dark and Light are built in, plus an editable built-in Custom theme; built-in names are localized; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Настройки → Внешний вид** (previewed in all windows with Save/Discard) or directly in their JSONC file. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.

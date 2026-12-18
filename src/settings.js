@@ -398,7 +398,7 @@ function matchesSetting(group, tokens) {
     haystack += ' ' + languages.map((lang) => `${lang.name} ${lang.code}`).join(' ');
   }
   if (group.dataset.setting === 'theme') {
-    haystack += ' ' + themes.map((theme) => `${theme.name} ${theme.id}`).join(' ');
+    haystack += ' ' + themes.map((theme) => `${themeDisplayName(theme)} ${theme.name} ${theme.id}`).join(' ');
   }
   return matchesTokens(haystack.toLowerCase(), tokens);
 }
@@ -837,6 +837,17 @@ function showUiLangStatus(message) {
 function clearUiLangMessages() {
   showUiLangError('');
   showUiLangStatus('');
+}
+
+const BUILTIN_THEME_NAME_KEYS = {
+  'builtin:dark': 'settings.theme.builtin_dark',
+  'builtin:light': 'settings.theme.builtin_light',
+  'builtin:custom': 'settings.theme.builtin_custom',
+};
+
+function themeDisplayName(entry) {
+  const key = BUILTIN_THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
+  return key ? t(key) : entry?.name || '';
 }
 
 const MORE_ICON =
@@ -1330,7 +1341,7 @@ async function deleteThemeFlow(entry) {
   clearThemeMessages();
   const ok = await askConfirm({
     title: t('settings.theme.delete_title'),
-    text: t('settings.theme.delete_text', { name: entry.name, id: entry.id }),
+    text: t('settings.theme.delete_text', { name: themeDisplayName(entry), id: entry.id }),
     acceptLabel: t('common.delete'),
   });
   if (!ok) return;
@@ -1391,7 +1402,8 @@ function addThemeOption(entry) {
   radio.setAttribute('aria-hidden', 'true');
   const nameEl = document.createElement('span');
   nameEl.className = 'ui-lang-name';
-  nameEl.textContent = entry.name;
+  const displayName = themeDisplayName(entry);
+  nameEl.textContent = displayName;
   choice.append(radio, nameEl);
   if (!entry.builtin) {
     const idEl = document.createElement('span');
@@ -1439,7 +1451,7 @@ function addThemeOption(entry) {
   actions.type = 'button';
   actions.className = 'ui-lang-action';
   actions.title = t('settings.theme.menu_aria');
-  actions.setAttribute('aria-label', `${t('settings.theme.menu_aria')}: ${entry.name}`);
+  actions.setAttribute('aria-label', `${t('settings.theme.menu_aria')}: ${displayName}`);
   actions.setAttribute('aria-haspopup', 'menu');
   actions.innerHTML = MORE_ICON;
   actions.addEventListener('click', (e) => {
@@ -1925,7 +1937,7 @@ async function saveThemeDraft() {
     });
     resetThemeEditorState();
     await refreshThemesAndSettings();
-    showThemeStatus(t('settings.theme.saved', { name: info.name || name }));
+    showThemeStatus(t('settings.theme.saved', { name: themeDisplayName({ id: info.id, name: info.name || name }) }));
     return true;
   } catch (err) {
     showThemeEditorError(String(err));
@@ -1971,7 +1983,7 @@ async function resolveUnsavedTheme() {
   const entry = themes.find((theme) => sameId(theme.id, state.theme));
   const choice = await askUnsaved({
     title: t('settings.theme.unsaved_title'),
-    text: t('settings.theme.unsaved_text', { name: entry?.name || '' }),
+    text: t('settings.theme.unsaved_text', { name: entry ? themeDisplayName(entry) : '' }),
     acceptLabel: t('settings.theme.save'),
     secondaryLabel: t('settings.theme.unsaved_discard'),
   });
@@ -2046,7 +2058,7 @@ async function handleDroppedThemeFiles(files) {
         title: t('settings.theme.replace_title'),
         text: t('settings.theme.replace_text', {
           id: existing.id,
-          name: existing.name,
+          name: themeDisplayName(existing),
         }),
         acceptLabel: t('common.replace'),
       });
@@ -2064,7 +2076,7 @@ async function handleDroppedThemeFiles(files) {
       return;
     }
   }
-  if (added) showThemeStatus(t('settings.theme.added', { name: added.name }));
+  if (added) showThemeStatus(t('settings.theme.added', { name: themeDisplayName(added) }));
   await refreshThemesAndSettings();
 }
 
