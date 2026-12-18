@@ -843,6 +843,14 @@ const BUILTIN_THEME_NAME_KEYS = {
   'builtin:dark': 'settings.theme.builtin_dark',
   'builtin:light': 'settings.theme.builtin_light',
   'builtin:custom': 'settings.theme.builtin_custom',
+  'builtin:ocean-dark': 'settings.theme.builtin_ocean_dark',
+  'builtin:ocean-light': 'settings.theme.builtin_ocean_light',
+  'builtin:violet-dark': 'settings.theme.builtin_violet_dark',
+  'builtin:violet-light': 'settings.theme.builtin_violet_light',
+  'builtin:amber-dark': 'settings.theme.builtin_amber_dark',
+  'builtin:amber-light': 'settings.theme.builtin_amber_light',
+  'builtin:mono-dark': 'settings.theme.builtin_mono_dark',
+  'builtin:mono-light': 'settings.theme.builtin_mono_light',
 };
 
 function themeDisplayName(entry) {
@@ -860,7 +868,7 @@ function sameId(a, b) {
 }
 
 function isThemeEditable(id) {
-  return !sameId(id, 'builtin:dark') && !sameId(id, 'builtin:light');
+  return sameId(id, 'builtin:custom') || !String(id || '').toLowerCase().startsWith('builtin:');
 }
 
 function askConfirm({ title, text, acceptLabel }) {

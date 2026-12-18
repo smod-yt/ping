@@ -1,0 +1,38 @@
+{
+  "name": "Ocean Dark",
+  "colors": {
+    "bg_canvas": "#0a0d12",
+    "bg_surface": "#121822",
+    "bg_surface_elevated": "#192230",
+    "bg_code": "#0c1017",
+    "accent_solid": "#38bdf8",
+    "accent_end": "#2563eb",
+    "border_subtle": "#94c5ff17",
+    "text_primary": "#eff6ff",
+    "text_secondary": "#9fb2c8",
+    "text_muted": "#5e718a"
+  },
+  "fonts": {
+    "ui": "Inter",
+    "code": "JetBrains Mono, Fira Code",
+    "ui_size": 15,
+    "code_size": 13
+  },
+  "window": {
+    "collapsed_width": 640,
+    "collapsed_min_width": 360,
+    "collapsed_max_width": 960,
+    "expanded_width": 640,
+    "expanded_min_width": 360,
+    "expanded_max_width": 960,
+    "min_height": 56,
+    "max_height_ratio": 0.72
+  },
+  "spacing": {
+    "content_padding_x": 20,
+    "content_padding_y": 18,
+    "content_gap": 14,
+    "bar_padding_x": 10,
+    "bar_padding_y": 8
+  }
+}

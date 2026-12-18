@@ -1,0 +1,38 @@
+{
+  "name": "Amber Light",
+  "colors": {
+    "bg_canvas": "#fcf9ee",
+    "bg_surface": "#ffffff",
+    "bg_surface_elevated": "#efe6c4",
+    "bg_code": "#f5f0e1",
+    "accent_solid": "#b45309",
+    "accent_end": "#92400e",
+    "border_subtle": "#211b0917",
+    "text_primary": "#211b09",
+    "text_secondary": "#6b5e36",
+    "text_muted": "#7a6d46"
+  },
+  "fonts": {
+    "ui": "Inter",
+    "code": "JetBrains Mono, Fira Code",
+    "ui_size": 15,
+    "code_size": 13
+  },
+  "window": {
+    "collapsed_width": 640,
+    "collapsed_min_width": 360,
+    "collapsed_max_width": 960,
+    "expanded_width": 640,
+    "expanded_min_width": 360,
+    "expanded_max_width": 960,
+    "min_height": 56,
+    "max_height_ratio": 0.72
+  },
+  "spacing": {
+    "content_padding_x": 20,
+    "content_padding_y": 18,
+    "content_gap": 14,
+    "bar_padding_x": 10,
+    "bar_padding_y": 8
+  }
+}

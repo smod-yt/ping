@@ -8,14 +8,18 @@ Rules for AI agents in this repository. Read before making changes:
 
 Communicate with the user in their language (Russian by default). The interface is localized: built-in `ru-RU` and `en-US` dictionaries live in `src/locales/` as JSONC, user locales are JSONC files in `%APPDATA%\ping.desktop\languages`. Every new or changed user-visible string or error must get a key in BOTH built-in files — with English text in `en-US.json` and Russian text in `ru-RU.json` — in the same change; keep the key sets identical. Render translations as plain text (`textContent`/attributes, never `innerHTML`). The translation template is generated dynamically from the built-in `en-US` keys/values, so new keys automatically appear in it; keep it that way and verify it includes all current keys.
 
+The interface is themed too: colors, fonts, window sizes and spacing come from built-in JSONC themes in `src/themes/`, the editable built-in Custom theme in `%APPDATA%\ping.desktop\themes\custom.json`, and user themes in `%APPDATA%\ping.desktop\themes`. Use existing CSS color tokens from `DESIGN_SYSTEM.md` first; if a new or changed UI element genuinely needs its own unique color not covered by the standard colors, add that color key automatically to ALL built-in themes in `src/themes/` (adapted values for dark and light themes), together with the Rust/JS key lists (`THEME_COLOR_KEYS`, `ThemeColors`, `COLOR_VARS`), theme editor fields and labels in BOTH built-in locale files (`settings.theme.fields.*` and token names), in the same change; keep color key sets identical across all built-in themes. Built-in theme display names are localized in both built-in locale files (and `BUILTIN_THEME_NAME_KEYS` in `src/settings.js`); user theme names are plain text rendered via `textContent`. The theme template is generated dynamically from the default built-in dark theme keys/values, so new color keys automatically appear in it; keep it that way and verify it includes all current keys.
+
 ## Project
 
 Ping is a lightweight desktop assistant for Windows (cross-platform support is planned): global hotkey → input bar → streaming response from a model provider (currently OpenRouter). Stack: Rust + Tauri v2, frontend in vanilla HTML/CSS/JS with no bundler or frameworks.
 
-- `src-tauri/src/lib.rs` — commands, events, window, tray, config, provider request (currently OpenRouter), SSE stream, localization storage/validation/fork/template.
+- `src-tauri/src/lib.rs` — commands, events, window, tray, config, provider request (currently OpenRouter), SSE stream, localization and theme storage/validation/fork/template.
 - `src/main.js`, `src/settings.js`, `src/toast.js` — UI logic for the main, settings and toast windows.
 - `src/i18n.js` — shared frontend localization loader (`I18n.load/apply/t`).
 - `src/locales/en-US.json`, `src/locales/ru-RU.json` — built-in JSONC dictionaries; keep both files' key sets in sync.
+- `src/theme.js` — shared frontend theme applier (`Theme.load/apply`: CSS variables, accent gradient/glow/contrast, color scheme, fonts, spacing).
+- `src/themes/*.json` — built-in JSONC themes (Dark, Light, Ocean/Violet/Amber/Mono Dark/Light); keep all color keys identical across them and their names localized via `settings.theme.builtin_*`.
 - `src/index.html`, `src/settings.html`, `src/toast.html`, `src/styles.css`, `src/settings.css` — markup and styles.
 - `src/vendor/` — `marked` and `DOMPurify`; do not edit manually.
 - `src-tauri/tauri.conf.json`, `capabilities/` — window, CSP, permissions.
@@ -47,6 +51,7 @@ Minimum verification after changes:
 
 - changed Rust — `cargo check --manifest-path src-tauri/Cargo.toml`;
 - changed JS — `node --check src/main.js`;
+- changed themes — JSONC parses, all built-in themes have the same color keys and no contrast warnings (verify in `PING_MOCK=1` where possible);
 - changed UI behavior — verify the scenario in `PING_MOCK=1` where possible;
 - after finishing any code change — run `npm run build`, confirm it succeeds, then launch `.\src-tauri\target\release\ping.exe`, check it starts without crashing, and close it. A failed build blocks the commit.
 
@@ -56,11 +61,12 @@ Minimum verification after changes:
 - Follow the contracts in `SPEC.md`: Tauri command/event names, config format, error texts, and window behavior. When changing a contract, update both sides (Rust and JS), but do not edit `SPEC.md` yourself unless explicitly asked.
 - Don't edit `SPEC.md` unless the user explicitly asks to update `SPEC.md` in the current message (for example, in a separate prompt). This applies to ordinary dialogue, ideas, and implementation tasks alike. If a task changes a contract, inform the user in the final response that `SPEC.md` needs an update. If explicitly asked to record an idea, put it only in the `Planned` section and never present plans as existing behavior.
 - Localization rules: add new/changed strings to both `src/locales/en-US.json` (English) and `src/locales/ru-RU.json` (Russian) as JSONC with the same keys; don't hardcode user-visible text in HTML/JS/Rust (internal logs aside). Missing keys in user files fall back to built-in English; validation allows missing/unknown keys, sanitizes markup while reading, and renders via `textContent`. Never accept arbitrary file paths from the frontend: language IDs are single safe file names inside `%APPDATA%\ping.desktop\languages`. The template command must keep deriving all keys from built-in `en-US` (prefilled values) so new features automatically appear in the template.
+- Theme rules: colors/fonts/sizes/spacing come from the built-in themes in `src/themes/` and user JSONC files in `%APPDATA%\ping.desktop\themes`; use existing color tokens before inventing new ones. If an element needs a unique color outside the standard tokens, add it to all built-in themes (Rust/JS key lists + theme editor fields + both locale files) in the same change, keeping built-in theme color key sets identical; never accept arbitrary paths from the frontend (theme IDs are single safe file names inside the themes folder; `custom` is reserved). Built-in theme names must stay localized in both built-in locale files, and the theme template must keep deriving all keys/values from the default built-in dark theme so new color keys automatically appear in it. Built-in themes are read-only except Custom. Don't hardcode theme-specific colors in CSS when a token exists; derive accent contrast/glow from the validated accent colors.
 - Update `README.md` automatically in the same task when user-visible behavior, controls, launch, config fields, or the ready/not-ready feature list change. Describe only what works now, in README style (concise, user-facing, no internal contract details), and don't duplicate plans from `SPEC.md`. Leave README alone for purely internal changes.
 - `SPEC.md` §2 lists planned future updates (attachments, remaining settings, other providers, optional local saving, cross-platform). Don't implement them unasked; when implementing one, follow the future-update constraints in `SPEC.md` §3, keep old `config.json` readable (new fields must be optional with defaults), and keep local saving off unless the user explicitly saves.
 - When adding UI strings for a feature, write both built-in translations at once (`en-US` and `ru-RU`) and make sure the translation template includes the new keys (it is generated from `en-US` automatically).
 - Preserve security: don't log or commit `api_key` or any future provider keys (they live only in the user's `%APPDATA%\ping.desktop\config.json` or environment variables), don't weaken CSP, sanitize Markdown via `DOMPurify`, open external links only through `opener` and only for `http:`, `https:`, `mailto:`.
-- Build UI according to `DESIGN_SYSTEM.md`. Don't implement sections described there but not yet existing (`+` menu, attachments, settings, audio recording) unless the task asks for it.
+- Build UI according to `DESIGN_SYSTEM.md`. Don't implement sections described there but not yet existing (`+` menu, attachments, audio recording) unless the task asks for it.
 - Don't touch `node_modules/`, `src-tauri/target/`, `src-tauri/gen/`, or others' uncommitted changes.
 - Comments — only for "why" when it's not obvious from the code; in the language of the surrounding code.
 
@@ -73,6 +79,7 @@ Minimum verification after changes:
 - errors and generation cancellation are handled, stale streams are not rendered in the UI;
 - user-visible changes are reflected in `README.md`; `SPEC.md` is edited only on an explicit user request in the current message;
 - new/changed UI strings exist in both built-in locales with English and Russian values and appear in the generated template;
+- new/changed UI colors use existing tokens or were added to all built-in themes with dark/light variants, editor fields and both built-in locales, and appear in the generated theme template; built-in theme names are localized and built-in themes have no contrast warnings;
 - the final response states what was changed, what was verified, and what remains unverified.
 
 ## Git and auto-commits

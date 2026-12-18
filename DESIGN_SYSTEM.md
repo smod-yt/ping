@@ -22,6 +22,7 @@ UI and design system specification for **Ping**, a lightweight desktop assistant
 | `--accent-gradient` | `linear-gradient(180deg, #FF6B1A 0%, #E6480B 100%)` | Primary brand accent (accent controls, brand mark) |
 | `--accent-solid` | `#FF6214` | Solid warm orange fallback, focus highlights, links, signal dot, inline calculation result |
 | `--accent-glow` | `rgba(255, 102, 26, 0.25)` | Soft outer glow for active accent state and signal pulse |
+| `--accent-contrast` | `#ffffff` or `#0d0c0b` | Readable icon/text color on accent gradients, derived from the theme's accent colors |
 | `--glass-highlight-top` | `rgba(255, 255, 255, 0.14)` | Subtle top inner edge specular highlight (Liquid Glass rim) |
 | `--glass-highlight-bottom` | `rgba(255, 255, 255, 0.05)` | Subtle bottom inner edge reflection |
 | `--border-subtle` | `rgba(255, 255, 255, 0.07)` | Hairline borders and dividers |

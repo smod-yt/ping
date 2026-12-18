@@ -35,9 +35,37 @@ const BUILTIN_EN_ID: &str = "builtin:en-US";
 const MAX_LOCALE_BYTES: usize = 512 * 1024;
 const BUILTIN_THEME_DARK: &str = include_str!("../../src/themes/dark.json");
 const BUILTIN_THEME_LIGHT: &str = include_str!("../../src/themes/light.json");
+const BUILTIN_THEME_OCEAN_DARK: &str = include_str!("../../src/themes/ocean-dark.json");
+const BUILTIN_THEME_OCEAN_LIGHT: &str = include_str!("../../src/themes/ocean-light.json");
+const BUILTIN_THEME_VIOLET_DARK: &str = include_str!("../../src/themes/violet-dark.json");
+const BUILTIN_THEME_VIOLET_LIGHT: &str = include_str!("../../src/themes/violet-light.json");
+const BUILTIN_THEME_AMBER_DARK: &str = include_str!("../../src/themes/amber-dark.json");
+const BUILTIN_THEME_AMBER_LIGHT: &str = include_str!("../../src/themes/amber-light.json");
+const BUILTIN_THEME_MONO_DARK: &str = include_str!("../../src/themes/mono-dark.json");
+const BUILTIN_THEME_MONO_LIGHT: &str = include_str!("../../src/themes/mono-light.json");
 const BUILTIN_THEME_DARK_ID: &str = "builtin:dark";
 const BUILTIN_THEME_LIGHT_ID: &str = "builtin:light";
+const BUILTIN_THEME_OCEAN_DARK_ID: &str = "builtin:ocean-dark";
+const BUILTIN_THEME_OCEAN_LIGHT_ID: &str = "builtin:ocean-light";
+const BUILTIN_THEME_VIOLET_DARK_ID: &str = "builtin:violet-dark";
+const BUILTIN_THEME_VIOLET_LIGHT_ID: &str = "builtin:violet-light";
+const BUILTIN_THEME_AMBER_DARK_ID: &str = "builtin:amber-dark";
+const BUILTIN_THEME_AMBER_LIGHT_ID: &str = "builtin:amber-light";
+const BUILTIN_THEME_MONO_DARK_ID: &str = "builtin:mono-dark";
+const BUILTIN_THEME_MONO_LIGHT_ID: &str = "builtin:mono-light";
 const BUILTIN_THEME_CUSTOM_ID: &str = "builtin:custom";
+const BUILTIN_THEME_FILES: [(&str, &str); 10] = [
+    (BUILTIN_THEME_DARK_ID, BUILTIN_THEME_DARK),
+    (BUILTIN_THEME_LIGHT_ID, BUILTIN_THEME_LIGHT),
+    (BUILTIN_THEME_OCEAN_DARK_ID, BUILTIN_THEME_OCEAN_DARK),
+    (BUILTIN_THEME_OCEAN_LIGHT_ID, BUILTIN_THEME_OCEAN_LIGHT),
+    (BUILTIN_THEME_VIOLET_DARK_ID, BUILTIN_THEME_VIOLET_DARK),
+    (BUILTIN_THEME_VIOLET_LIGHT_ID, BUILTIN_THEME_VIOLET_LIGHT),
+    (BUILTIN_THEME_AMBER_DARK_ID, BUILTIN_THEME_AMBER_DARK),
+    (BUILTIN_THEME_AMBER_LIGHT_ID, BUILTIN_THEME_AMBER_LIGHT),
+    (BUILTIN_THEME_MONO_DARK_ID, BUILTIN_THEME_MONO_DARK),
+    (BUILTIN_THEME_MONO_LIGHT_ID, BUILTIN_THEME_MONO_LIGHT),
+];
 const CUSTOM_THEME_FILE_ID: &str = "custom";
 const MAX_THEME_BYTES: usize = 256 * 1024;
 const FALLBACK_UI_FONT: &str = "system-ui, -apple-system, \"Segoe UI\", sans-serif";
@@ -1867,14 +1895,42 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
     }
 }
 
-fn builtin_theme_dark_entry() -> ThemeEntry {
-    let (name, data) = parse_theme_raw(BUILTIN_THEME_DARK).expect("valid built-in dark theme");
-    make_theme_entry(BUILTIN_THEME_DARK_ID.into(), name, true, data, None)
+fn builtin_theme_entry(id: &str, raw: &str) -> ThemeEntry {
+    let (name, data) = parse_theme_raw(raw).expect("valid built-in theme");
+    make_theme_entry(id.into(), name, true, data, None)
 }
 
-fn builtin_theme_light_entry() -> ThemeEntry {
-    let (name, data) = parse_theme_raw(BUILTIN_THEME_LIGHT).expect("valid built-in light theme");
-    make_theme_entry(BUILTIN_THEME_LIGHT_ID.into(), name, true, data, None)
+fn builtin_theme_dark_entry() -> ThemeEntry {
+    builtin_theme_entry(BUILTIN_THEME_DARK_ID, BUILTIN_THEME_DARK)
+}
+
+fn is_builtin_theme_id(id: &str) -> bool {
+    let id = id.trim();
+    id.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
+        || id.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
+        || BUILTIN_THEME_FILES.iter().any(|(builtin_id, _)| {
+            id.eq_ignore_ascii_case(builtin_id)
+                || builtin_id
+                    .strip_prefix("builtin:")
+                    .map_or(false, |slug| id.eq_ignore_ascii_case(slug))
+        })
+}
+
+fn builtin_theme_name_key(id: &str) -> Option<&'static str> {
+    match id {
+        BUILTIN_THEME_DARK_ID => Some("settings.theme.builtin_dark"),
+        BUILTIN_THEME_LIGHT_ID => Some("settings.theme.builtin_light"),
+        BUILTIN_THEME_OCEAN_DARK_ID => Some("settings.theme.builtin_ocean_dark"),
+        BUILTIN_THEME_OCEAN_LIGHT_ID => Some("settings.theme.builtin_ocean_light"),
+        BUILTIN_THEME_VIOLET_DARK_ID => Some("settings.theme.builtin_violet_dark"),
+        BUILTIN_THEME_VIOLET_LIGHT_ID => Some("settings.theme.builtin_violet_light"),
+        BUILTIN_THEME_AMBER_DARK_ID => Some("settings.theme.builtin_amber_dark"),
+        BUILTIN_THEME_AMBER_LIGHT_ID => Some("settings.theme.builtin_amber_light"),
+        BUILTIN_THEME_MONO_DARK_ID => Some("settings.theme.builtin_mono_dark"),
+        BUILTIN_THEME_MONO_LIGHT_ID => Some("settings.theme.builtin_mono_light"),
+        BUILTIN_THEME_CUSTOM_ID => Some("settings.theme.builtin_custom"),
+        _ => None,
+    }
 }
 
 fn themes_dir_path(app: &AppHandle) -> Option<PathBuf> {
@@ -1994,11 +2050,11 @@ fn read_custom_theme_entries(app: &AppHandle) -> Result<Vec<ThemeEntry>, String>
 }
 
 fn available_theme_entries(app: &AppHandle) -> Vec<ThemeEntry> {
-    let mut list = vec![
-        builtin_theme_dark_entry(),
-        builtin_theme_light_entry(),
-        builtin_theme_custom_entry(app),
-    ];
+    let mut list: Vec<ThemeEntry> = BUILTIN_THEME_FILES
+        .iter()
+        .map(|(id, raw)| builtin_theme_entry(id, raw))
+        .collect();
+    list.push(builtin_theme_custom_entry(app));
     if let Ok(custom) = read_custom_theme_entries(app) {
         list.extend(custom);
     }
@@ -2017,25 +2073,11 @@ fn resolve_theme_preference(app: &AppHandle, pref: &str) -> Option<ThemeEntry> {
     {
         return Some(entry.clone());
     }
-    if wanted.eq_ignore_ascii_case("dark") {
-        return entries
-            .iter()
-            .find(|entry| entry.id == BUILTIN_THEME_DARK_ID)
-            .cloned();
-    }
-    if wanted.eq_ignore_ascii_case("light") {
-        return entries
-            .iter()
-            .find(|entry| entry.id == BUILTIN_THEME_LIGHT_ID)
-            .cloned();
-    }
-    if wanted.eq_ignore_ascii_case("custom") {
-        return entries
-            .iter()
-            .find(|entry| entry.id == BUILTIN_THEME_CUSTOM_ID)
-            .cloned();
-    }
-    None
+    let builtin = format!("builtin:{wanted}");
+    entries
+        .iter()
+        .find(|entry| entry.id.eq_ignore_ascii_case(&builtin))
+        .cloned()
 }
 
 fn theme_preference_id(app: &AppHandle, pref: &str) -> String {
@@ -2294,11 +2336,7 @@ fn save_theme(app: AppHandle, id: String, content: String) -> Result<ThemeInfo, 
                 dir.join(format!("{CUSTOM_THEME_FILE_ID}.json")),
             )
         } else {
-            if wanted.eq_ignore_ascii_case(BUILTIN_THEME_DARK_ID)
-                || wanted.eq_ignore_ascii_case(BUILTIN_THEME_LIGHT_ID)
-                || wanted.eq_ignore_ascii_case("dark")
-                || wanted.eq_ignore_ascii_case("light")
-            {
+            if is_builtin_theme_id(wanted) {
                 return Err(tr(&app, "error.theme_builtin_edit", &[]));
             }
             let custom = read_custom_theme_entries(&app)
@@ -2411,13 +2449,7 @@ fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
         .into_iter()
         .find(|entry| entry.id.eq_ignore_ascii_case(wanted));
     let Some(entry) = entry else {
-        if wanted.eq_ignore_ascii_case(BUILTIN_THEME_DARK_ID)
-            || wanted.eq_ignore_ascii_case(BUILTIN_THEME_LIGHT_ID)
-            || wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
-            || wanted.eq_ignore_ascii_case("dark")
-            || wanted.eq_ignore_ascii_case("light")
-            || wanted.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
-        {
+        if is_builtin_theme_id(wanted) {
             return Err(tr(&app, "error.theme_builtin_delete", &[]));
         }
         return Err(tr(&app, "error.theme_not_found", &[("id", wanted)]));
@@ -2466,12 +2498,9 @@ fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
         new_id = format!("{base_id}-{suffix}");
         suffix += 1;
     }
-    let source_name = match source.id.as_str() {
-        BUILTIN_THEME_DARK_ID => tr(&app, "settings.theme.builtin_dark", &[]),
-        BUILTIN_THEME_LIGHT_ID => tr(&app, "settings.theme.builtin_light", &[]),
-        BUILTIN_THEME_CUSTOM_ID => tr(&app, "settings.theme.builtin_custom", &[]),
-        _ => source.name.clone(),
-    };
+    let source_name = builtin_theme_name_key(&source.id)
+        .map(|key| tr(&app, key, &[]))
+        .unwrap_or_else(|| source.name.clone());
     let name = format!("{} fork", source_name);
     let content = serialize_theme_jsonc(&name, &source.data);
     let target = dir.join(format!("{new_id}.json"));
@@ -2521,10 +2550,9 @@ fn edit_theme(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap();
     let wanted = id.trim();
-    if wanted.eq_ignore_ascii_case(BUILTIN_THEME_DARK_ID)
-        || wanted.eq_ignore_ascii_case(BUILTIN_THEME_LIGHT_ID)
-        || wanted.eq_ignore_ascii_case("dark")
-        || wanted.eq_ignore_ascii_case("light")
+    if is_builtin_theme_id(wanted)
+        && !wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
+        && !wanted.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
     {
         return Err(tr(&app, "error.theme_builtin_edit", &[]));
     }
