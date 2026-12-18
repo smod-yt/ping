@@ -406,18 +406,39 @@
               <section class="setting-group" data-cat="language" data-setting="voice_language">
                 <h2 class="setting-title">Язык голосового ввода</h2>
                 <p class="setting-hint">На каком языке распознавать речь при диктовке. По умолчанию используется системный язык.</p>
-                <div class="lang-picker">
-                  <input
-                    id="voice-lang-search"
-                    class="lang-search"
-                    type="search"
-                    placeholder="Поиск языка..."
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label="Поиск языка голосового ввода"
-                  />
-                  <div class="lang-list" id="voice-lang-list" role="radiogroup" aria-label="Язык голосового ввода"></div>
-                  <p id="voice-lang-empty" class="setting-error" hidden>Язык не найден.</p>
+                <div class="lang-picker" id="voice-lang-picker">
+                  <div class="lang-combo">
+                    <input
+                      id="voice-lang-input"
+                      class="lang-input"
+                      type="text"
+                      placeholder="Начните вводить язык..."
+                      autocomplete="off"
+                      spellcheck="false"
+                      role="combobox"
+                      aria-label="Язык голосового ввода"
+                      aria-autocomplete="list"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-controls="voice-lang-list"
+                    />
+                    <button
+                      id="voice-lang-toggle"
+                      class="lang-toggle"
+                      type="button"
+                      tabindex="-1"
+                      aria-label="Открыть список языков"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    </button>
+                    <div class="lang-dropdown" id="voice-lang-dropdown" hidden>
+                      <div class="lang-list" id="voice-lang-list" role="listbox" aria-label="Языки голосового ввода"></div>
+                      <p id="voice-lang-empty" class="lang-none" hidden>Язык не найден.</p>
+                    </div>
+                  </div>
+                  <p id="voice-lang-error" class="setting-error" role="alert" hidden></p>
                   <p id="voice-lang-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
                 </div>
               </section>

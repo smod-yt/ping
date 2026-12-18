@@ -229,9 +229,13 @@ const voiceUnavailable = document.getElementById('voice-unavailable');
 const autostartToggle = document.getElementById('autostart-toggle');
 const autostartState = document.getElementById('autostart-state');
 const autostartError = document.getElementById('autostart-error');
-const langSearch = document.getElementById('voice-lang-search');
+const langPicker = document.getElementById('voice-lang-picker');
+const langInput = document.getElementById('voice-lang-input');
+const langToggle = document.getElementById('voice-lang-toggle');
+const langDropdown = document.getElementById('voice-lang-dropdown');
 const langList = document.getElementById('voice-lang-list');
 const langEmpty = document.getElementById('voice-lang-empty');
+const langError = document.getElementById('voice-lang-error');
 const langUnavailable = document.getElementById('voice-lang-unavailable');
 const screenMap = document.getElementById('screen-map');
 const positionCurrent = document.getElementById('position-current');
@@ -271,6 +275,11 @@ let suspendReady = Promise.resolve();
 let cpDragging = false;
 let cpPointerId = null;
 let cpRaw = 2;
+let voiceLanguageOptions = [];
+let langOpen = false;
+let langQuery = '';
+let langActive = null;
+let langScrollDragging = false;
 
 function tokensOf(query) {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -399,46 +408,275 @@ function renderControls() {
   renderCloseProtection();
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? 'Включён' : 'Выключен';
-  langSearch.disabled = !SPEECH_SUPPORTED;
+  langInput.disabled = !SPEECH_SUPPORTED;
+  langToggle.disabled = !SPEECH_SUPPORTED;
   langUnavailable.hidden = SPEECH_SUPPORTED;
+  if (!SPEECH_SUPPORTED) closeLangDropdown();
+  if (document.activeElement !== langInput) syncVoiceLanguageInput();
   renderVoiceLanguages();
 }
 
+function voiceLanguageByCode(code) {
+  return voiceLanguageOptions.find((lang) => lang.code === code) || null;
+}
+
+function visibleVoiceLanguages() {
+  return voiceLanguageOptions.filter((lang) => !lang.el.hidden);
+}
+
+function syncVoiceLanguageInput() {
+  const selected = voiceLanguageByCode(state.voiceLanguage);
+  langInput.value = selected ? selected.name : '';
+}
+
+function showLangError(message) {
+  langError.hidden = !message;
+  langError.textContent = message || '';
+}
+
 function renderVoiceLanguages() {
-  const tokens = tokensOf(langSearch.value);
+  const tokens = tokensOf(langQuery);
   let shown = 0;
-  [...langList.children].forEach((option) => {
-    const input = option.querySelector('input');
-    input.disabled = !SPEECH_SUPPORTED;
-    input.checked = input.value === state.voiceLanguage;
-    const match = matchesTokens(option.dataset.search, tokens);
-    option.hidden = !match;
+  voiceLanguageOptions.forEach((lang) => {
+    const match = matchesTokens(lang.search, tokens);
+    lang.el.hidden = !match;
+    lang.el.setAttribute('aria-selected', String(lang.code === state.voiceLanguage));
     if (match) shown += 1;
   });
-  langEmpty.hidden = shown > 0 || !tokens.length;
+  langEmpty.hidden = shown > 0;
+  if (langActive && langActive.el.hidden) setActiveVoiceLanguage(null);
+}
+
+function scrollVoiceLanguageIntoView(el) {
+  const top = el.offsetTop;
+  const bottom = top + el.offsetHeight;
+  if (top < langList.scrollTop) langList.scrollTop = top;
+  else if (bottom > langList.scrollTop + langList.clientHeight) {
+    langList.scrollTop = bottom - langList.clientHeight;
+  }
+}
+
+function setActiveVoiceLanguage(lang) {
+  langActive = lang;
+  voiceLanguageOptions.forEach((option) => {
+    option.el.classList.toggle('active', option === lang);
+  });
+  if (lang) {
+    langInput.setAttribute('aria-activedescendant', lang.el.id);
+    scrollVoiceLanguageIntoView(lang.el);
+  } else {
+    langInput.removeAttribute('aria-activedescendant');
+  }
+}
+
+function showLangDropdown() {
+  if (langOpen || !SPEECH_SUPPORTED) return;
+  langOpen = true;
+  langPicker.classList.add('open');
+  langInput.setAttribute('aria-expanded', 'true');
+  langToggle.setAttribute('aria-label', 'Скрыть список языков');
+  langDropdown.hidden = false;
+}
+
+function openLangDropdown() {
+  if (!SPEECH_SUPPORTED) return;
+  langQuery = '';
+  setActiveVoiceLanguage(null);
+  showLangDropdown();
+  renderVoiceLanguages();
+  const selected = voiceLanguageByCode(state.voiceLanguage);
+  if (selected) scrollVoiceLanguageIntoView(selected.el);
+}
+
+function closeLangDropdown() {
+  if (!langOpen) return;
+  langOpen = false;
+  langQuery = '';
+  langPicker.classList.remove('open');
+  langInput.setAttribute('aria-expanded', 'false');
+  langToggle.setAttribute('aria-label', 'Открыть список языков');
+  langDropdown.hidden = true;
+  setActiveVoiceLanguage(null);
+  renderVoiceLanguages();
 }
 
 function addVoiceLanguage(code, name, extra) {
-  const label = document.createElement('label');
-  label.className = 'option lang-option';
-  label.dataset.search = `${name} ${code} ${extra}`.toLowerCase();
-  const radio = document.createElement('input');
-  radio.type = 'radio';
-  radio.name = 'voice-language';
-  radio.value = code;
+  const option = document.createElement('div');
+  option.className = 'lang-option';
+  option.id = `voice-lang-opt-${voiceLanguageOptions.length}`;
+  option.setAttribute('role', 'option');
+  option.setAttribute('aria-selected', 'false');
+  option.dataset.code = code;
+  const search = `${name} ${code} ${extra}`.toLowerCase();
+  option.dataset.search = search;
   const text = document.createElement('span');
+  text.className = 'lang-name';
   text.textContent = name;
-  label.append(radio, text);
-  langList.append(label);
+  option.append(text);
+  if (code) {
+    const codeText = document.createElement('span');
+    codeText.className = 'lang-code';
+    codeText.textContent = code;
+    option.append(codeText);
+  }
+  langList.append(option);
+  voiceLanguageOptions.push({ code, name, search, el: option });
+}
+
+function findVoiceLanguage(value) {
+  const raw = value.trim().toLowerCase();
+  if (!raw) return null;
+  return (
+    voiceLanguageOptions.find(
+      (lang) => lang.name.toLowerCase() === raw || (lang.code && lang.code.toLowerCase() === raw),
+    ) || null
+  );
+}
+
+function selectVoiceLanguage(code) {
+  const lang = voiceLanguageByCode(code);
+  if (!lang) return false;
+  const changed = code !== state.voiceLanguage;
+  state.voiceLanguage = code;
+  syncVoiceLanguageInput();
+  showLangError('');
+  closeLangDropdown();
+  renderVoiceLanguages();
+  if (changed) saveInput();
+  return true;
+}
+
+function commitVoiceLanguageInput() {
+  const raw = langInput.value.trim();
+  if (!raw) {
+    showLangError('Поле не может быть пустым. Выберите язык из списка.');
+    syncVoiceLanguageInput();
+    closeLangDropdown();
+    return;
+  }
+  const visible = visibleVoiceLanguages();
+  const lang = findVoiceLanguage(raw) || (visible.length === 1 ? visible[0] : null);
+  if (lang) {
+    selectVoiceLanguage(lang.code);
+    return;
+  }
+  showLangError('Язык не найден. Выберите язык из списка.');
+  syncVoiceLanguageInput();
+  closeLangDropdown();
 }
 
 function buildVoiceLanguages() {
   VOICE_LANGUAGES.forEach(([code, name, extra]) => addVoiceLanguage(code, name, extra));
-  langList.addEventListener('change', (e) => {
-    state.voiceLanguage = e.target.value;
-    saveInput();
+  langInput.addEventListener('focus', () => {
+    if (langOpen) return;
+    langInput.select();
+    openLangDropdown();
   });
-  langSearch.addEventListener('input', renderVoiceLanguages);
+  langInput.addEventListener('input', () => {
+    showLangError('');
+    showLangDropdown();
+    langQuery = langInput.value;
+    setActiveVoiceLanguage(null);
+    renderVoiceLanguages();
+  });
+  langInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!langOpen) openLangDropdown();
+      const items = visibleVoiceLanguages();
+      if (!items.length) return;
+      const current = items.indexOf(langActive);
+      const next =
+        e.key === 'ArrowDown'
+          ? current < 0
+            ? 0
+            : (current + 1) % items.length
+          : current < 0
+            ? items.length - 1
+            : (current - 1 + items.length) % items.length;
+      setActiveVoiceLanguage(items[next]);
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (!langOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (langActive) {
+        selectVoiceLanguage(langActive.code);
+        return;
+      }
+      const raw = langInput.value.trim();
+      const lang = raw ? findVoiceLanguage(raw) : null;
+      if (lang) {
+        selectVoiceLanguage(lang.code);
+        return;
+      }
+      if (raw) {
+        const visible = visibleVoiceLanguages();
+        if (visible.length === 1) {
+          selectVoiceLanguage(visible[0].code);
+          return;
+        }
+        showLangError('Язык не найден. Выберите язык из списка.');
+      } else {
+        showLangError('Поле не может быть пустым. Выберите язык из списка.');
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!langOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeLangDropdown();
+      syncVoiceLanguageInput();
+      showLangError('');
+      return;
+    }
+    if (e.key === 'Tab') {
+      closeLangDropdown();
+    }
+  });
+  langInput.addEventListener('blur', () => {
+    if (langScrollDragging) {
+      setTimeout(() => {
+        if (langScrollDragging || document.activeElement === langInput) return;
+        commitVoiceLanguageInput();
+      });
+      return;
+    }
+    if (langOpen || langInput.value !== (voiceLanguageByCode(state.voiceLanguage)?.name || '')) {
+      commitVoiceLanguageInput();
+    }
+  });
+  langList.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.lang-option')) {
+      e.preventDefault();
+      return;
+    }
+    langScrollDragging = true;
+  });
+  window.addEventListener('mouseup', () => {
+    if (!langScrollDragging) return;
+    langScrollDragging = false;
+    if (langOpen) langInput.focus({ preventScroll: true });
+  });
+  langList.addEventListener('click', (e) => {
+    const option = e.target.closest('.lang-option');
+    if (!option || option.hidden) return;
+    const lang = voiceLanguageOptions.find((item) => item.el === option);
+    if (lang) selectVoiceLanguage(lang.code);
+  });
+  langToggle.addEventListener('mousedown', (e) => e.preventDefault());
+  langToggle.addEventListener('click', () => {
+    if (!SPEECH_SUPPORTED) return;
+    if (langOpen) {
+      closeLangDropdown();
+      syncVoiceLanguageInput();
+      return;
+    }
+    if (document.activeElement !== langInput) langInput.focus({ preventScroll: true });
+    else openLangDropdown();
+  });
 }
 
 function saveInput() {
