@@ -51,7 +51,8 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "voice_input": true,
   "voice_language": "",
   "close_protection": 3,
-  "ui_language": ""
+  "ui_language": "",
+  "theme": ""
 }
 ```
 
@@ -66,6 +67,7 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `voice_language` — speech recognition language as a BCP 47 code (for example `ru-RU` or `en-US`); empty uses the system language. Can be chosen in **Настройки → Локализация**.
 - `close_protection` — accidental-close protection level from `1` to `4` (default `3`): `1` off, `2` while typing or dictating, `3` also during generation, `4` also while a finished answer is shown. Each level includes the previous ones. Can be changed with the slider in **Настройки → Окно и экран**.
 - `ui_language` — interface language ID: `builtin:ru-RU` or `builtin:en-US` for the built-in languages, or the file name without `.json` for a user language file (for example `de-DE` or `ru-RU-fork`); empty (default) uses the system language, falling back to English if there is no translation for it. Old values with a language code such as `ru-RU` are still recognized. Chosen in **Настройки → Локализация**.
+- `theme` — interface theme ID: `builtin:dark` or `builtin:light` for the built-in themes, or the file name without `.json` for a user theme file (for example `my-theme`); empty (default) uses the built-in dark theme. Chosen in **Настройки → Внешний вид**.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
@@ -106,6 +108,61 @@ Text values are sanitized when read (HTML/script markup is stripped) and always 
 
 Built-in languages cannot be deleted or edited directly — fork them first. Deleting the currently selected language switches the interface back to the system language (or English fallback).
 
+### Theme files
+
+Ping ships with two built-in themes — Dark and Light — that are always available and have no files in the themes folder. Custom themes are JSONC files in:
+
+```
+%APPDATA%\ping.desktop\themes
+```
+
+A theme file has a required `name` and optional sections `colors`, `fonts`, `window` and `spacing`; missing fields fall back to the built-in dark theme. Only hex colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and plain comma-separated font names are accepted — no CSS, `eval` or arbitrary code is loaded. Example:
+
+```jsonc
+{
+  "name": "My theme",
+  "colors": {
+    "bg_canvas": "#0d0c0b",
+    "bg_surface": "#161412",
+    "bg_surface_elevated": "#1e1b18",
+    "bg_code": "#11100e",
+    "accent_solid": "#ff6214",
+    "accent_end": "#e6480b",
+    "border_subtle": "#ffffff12",
+    "text_primary": "#f5f3f0",
+    "text_secondary": "#a39e98",
+    "text_muted": "#69645e"
+  },
+  "fonts": {
+    "ui": "Inter",
+    "code": "JetBrains Mono, Fira Code",
+    "ui_size": 15,
+    "code_size": 13
+  },
+  "window": {
+    "collapsed_width": 640,
+    "collapsed_min_width": 360,
+    "collapsed_max_width": 960,
+    "expanded_width": 640,
+    "expanded_min_width": 360,
+    "expanded_max_width": 960,
+    "min_height": 56,
+    "max_height_ratio": 0.72
+  },
+  "spacing": {
+    "content_padding_x": 20,
+    "content_padding_y": 18,
+    "content_gap": 14,
+    "bar_padding_x": 10,
+    "bar_padding_y": 8
+  }
+}
+```
+
+`window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically. `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
+
+Use **Настройки → Внешний вид** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete custom themes from the actions menu. Built-in themes can be forked but not edited or deleted directly; deleting the selected theme returns to the default dark theme.
+
 ### Choosing a model
 
 - If your key has a `$0` limit, paid models return `403 Key limit exceeded` — use models with the `:free` suffix or `openrouter/free` (the router picks an available free model itself).
@@ -116,7 +173,7 @@ Built-in languages cannot be deleted or edited directly — fork them first. Del
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Внешний вид** you choose a theme (Dark, Light or a custom JSONC file), drag and drop theme files, open the themes folder, create a theme template, edit/fork/delete custom themes from their actions menu, and see legibility warnings for low-contrast or invisible text. In **Локализация** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). **Провайдеры и модели** is not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Настройки → Запуск**.
 - **Выйти** — fully quits the app.
 
@@ -135,6 +192,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Настройки → Локализация** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
+- **Interface themes** — Dark and Light are built in; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. Themes can be added, forked, edited and removed in **Настройки → Внешний вид**. See [Theme files](#theme-files) for the format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
@@ -185,6 +243,10 @@ Stack:
 | Fork, edit or delete a language | **Настройки → Локализация** → actions menu (⋮) on the language |
 | Create a translation template | **Настройки → Локализация** → **Создать шаблон перевода** |
 | Change voice input language | **Настройки → Локализация** → **Язык голосового ввода** |
+| Change theme | **Настройки → Внешний вид** → **Тема** |
+| Add a theme | **Настройки → Внешний вид** → drag a JSONC file onto the drop area |
+| Fork, edit or delete a theme | **Настройки → Внешний вид** → actions menu (⋮) on the theme |
+| Create a theme template | **Настройки → Внешний вид** → **Создать шаблон темы** |
 
 ## Developing the UI without a key
 
@@ -197,7 +259,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position, close protection), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (interface language and files, voice input language); other categories are still placeholders.
+- The settings window implements **Окно и экран** (screen, position, close protection), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart), **Внешний вид** (themes and files) and **Локализация** (interface language and files, voice input language); **Провайдеры и модели** is still a placeholder.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).
 - Cross-platform support (macOS/Linux); Windows is the primary target.

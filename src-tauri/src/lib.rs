@@ -3,7 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         Mutex, OnceLock,
     },
     time::Duration,
@@ -21,14 +21,11 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
-const WIDTH: f64 = 640.0;
-const BAR: f64 = 56.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
 const TOAST_H: f64 = 56.0;
 const SETTINGS_ICON_SIZE: u32 = 128;
 const SETTINGS_ICON: &[u8] = include_bytes!("../icons/settings-logo.rgba");
-const MAX_HEIGHT_RATIO: f64 = 0.72;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 const HINT_DELAY: Duration = Duration::from_secs(4);
 const BUILTIN_EN: &str = include_str!("../../src/locales/en-US.json");
@@ -36,6 +33,13 @@ const BUILTIN_RU: &str = include_str!("../../src/locales/ru-RU.json");
 const BUILTIN_RU_ID: &str = "builtin:ru-RU";
 const BUILTIN_EN_ID: &str = "builtin:en-US";
 const MAX_LOCALE_BYTES: usize = 512 * 1024;
+const BUILTIN_THEME_DARK: &str = include_str!("../../src/themes/dark.json");
+const BUILTIN_THEME_LIGHT: &str = include_str!("../../src/themes/light.json");
+const BUILTIN_THEME_DARK_ID: &str = "builtin:dark";
+const BUILTIN_THEME_LIGHT_ID: &str = "builtin:light";
+const MAX_THEME_BYTES: usize = 256 * 1024;
+const FALLBACK_UI_FONT: &str = "system-ui, -apple-system, \"Segoe UI\", sans-serif";
+const FALLBACK_CODE_FONT: &str = "ui-monospace, Consolas, monospace";
 
 fn default_screen() -> String {
     "primary".into()
@@ -79,6 +83,8 @@ struct Config {
     close_protection: u8,
     #[serde(default)]
     ui_language: String,
+    #[serde(default)]
+    theme: String,
 }
 
 impl Default for Config {
@@ -96,6 +102,7 @@ impl Default for Config {
             voice_language: String::new(),
             close_protection: default_close_protection(),
             ui_language: String::new(),
+            theme: String::new(),
         }
     }
 }
@@ -111,6 +118,7 @@ struct Settings {
     voice_language: String,
     close_protection: u8,
     ui_language: String,
+    theme: String,
     autostart: bool,
     version: String,
 }
@@ -160,6 +168,133 @@ struct ParsedLocale {
     missing: Vec<String>,
 }
 
+const THEME_COLOR_KEYS: [&str; 10] = [
+    "bg_canvas",
+    "bg_surface",
+    "bg_surface_elevated",
+    "bg_code",
+    "accent_solid",
+    "accent_end",
+    "border_subtle",
+    "text_primary",
+    "text_secondary",
+    "text_muted",
+];
+const THEME_WINDOW_KEYS: [&str; 8] = [
+    "collapsed_width",
+    "collapsed_min_width",
+    "collapsed_max_width",
+    "expanded_width",
+    "expanded_min_width",
+    "expanded_max_width",
+    "min_height",
+    "max_height_ratio",
+];
+const THEME_SPACING_KEYS: [&str; 5] = [
+    "content_padding_x",
+    "content_padding_y",
+    "content_gap",
+    "bar_padding_x",
+    "bar_padding_y",
+];
+
+#[derive(Clone, Default)]
+struct ThemeData {
+    colors: BTreeMap<String, String>,
+    ui_font: Option<String>,
+    code_font: Option<String>,
+    ui_size: Option<f64>,
+    code_size: Option<f64>,
+    window: BTreeMap<String, f64>,
+    spacing: BTreeMap<String, f64>,
+}
+
+#[derive(Clone, Serialize)]
+struct ThemeColors {
+    bg_canvas: String,
+    bg_surface: String,
+    bg_surface_elevated: String,
+    bg_code: String,
+    accent_solid: String,
+    accent_end: String,
+    border_subtle: String,
+    text_primary: String,
+    text_secondary: String,
+    text_muted: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ThemeFonts {
+    ui: String,
+    code: String,
+    ui_size: f64,
+    code_size: f64,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct ThemeWindow {
+    collapsed_width: f64,
+    collapsed_min_width: f64,
+    collapsed_max_width: f64,
+    expanded_width: f64,
+    expanded_min_width: f64,
+    expanded_max_width: f64,
+    min_height: f64,
+    max_height_ratio: f64,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct ThemeSpacing {
+    content_padding_x: f64,
+    content_padding_y: f64,
+    content_gap: f64,
+    bar_padding_x: f64,
+    bar_padding_y: f64,
+}
+
+#[derive(Clone, Serialize)]
+struct ThemeWarning {
+    kind: String,
+    text_token: String,
+    background: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ResolvedTheme {
+    id: String,
+    name: String,
+    builtin: bool,
+    colors: ThemeColors,
+    fonts: ThemeFonts,
+    window: ThemeWindow,
+    spacing: ThemeSpacing,
+    missing: Vec<String>,
+    warnings: Vec<ThemeWarning>,
+}
+
+#[derive(Serialize, Clone)]
+struct ThemeInfo {
+    id: String,
+    name: String,
+    builtin: bool,
+    missing: Vec<String>,
+    warnings: Vec<ThemeWarning>,
+}
+
+#[derive(Clone)]
+struct ThemeEntry {
+    id: String,
+    name: String,
+    builtin: bool,
+    data: ThemeData,
+    missing: Vec<String>,
+    warnings: Vec<ThemeWarning>,
+    path: Option<PathBuf>,
+}
+
+#[derive(Default)]
+struct ThemeCache(Mutex<Option<ResolvedTheme>>);
+
 #[derive(Default)]
 struct LangStoreLock(Mutex<()>);
 
@@ -193,6 +328,10 @@ struct HotkeyState {
 // Whether the window is anchored by its top edge (grows downward) or bottom edge (grows upward).
 #[derive(Default)]
 struct TopAnchor(AtomicBool);
+
+// 0 = left-aligned, 1 = centered, 2 = right-aligned.
+#[derive(Default)]
+struct HorizontalAnchor(AtomicU8);
 
 fn normalize_screen(value: &str) -> String {
     match value {
@@ -584,7 +723,7 @@ fn is_reserved_windows_name(name: &str) -> bool {
     false
 }
 
-fn sanitize_file_id(input: &str) -> String {
+fn sanitize_file_id_with(input: &str, fallback: &str) -> String {
     let base = input.rsplit(['/', '\\']).next().unwrap_or(input).trim();
     let stem = if base.to_ascii_lowercase().ends_with(".json") {
         &base[..base.len() - 5]
@@ -601,7 +740,7 @@ fn sanitize_file_id(input: &str) -> String {
     }
     let mut id = out.trim_matches([' ', '.']).to_string();
     if id.is_empty() {
-        id = "language".into();
+        id = fallback.into();
     }
     if is_reserved_windows_name(&id) {
         id = format!("_{id}");
@@ -615,9 +754,13 @@ fn sanitize_file_id(input: &str) -> String {
             .to_string();
     }
     if id.is_empty() {
-        id = "language".into();
+        id = fallback.into();
     }
     id
+}
+
+fn sanitize_file_id(input: &str) -> String {
+    sanitize_file_id_with(input, "language")
 }
 
 fn is_safe_id(id: &str) -> bool {
@@ -1242,6 +1385,974 @@ fn open_languages_folder(app: AppHandle) -> Result<(), String> {
         .map_err(|err| tr(&app, "error.lang_folder", &[("err", &err.to_string())]))
 }
 
+fn theme_field_err(key: &'static str, field: &str) -> LangErr {
+    LangErr {
+        key,
+        args: vec![("field".into(), field.into())],
+    }
+}
+
+fn normalize_hex_color(input: &str) -> Option<String> {
+    let hex = input.trim().strip_prefix('#')?;
+    if !matches!(hex.len(), 3 | 4 | 6 | 8) || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("#{}", hex.to_ascii_lowercase()))
+}
+
+fn normalize_font_stack(input: &str) -> Option<String> {
+    let mut out = Vec::new();
+    for raw in input.split(',') {
+        let part = raw.trim();
+        if part.is_empty() {
+            return None;
+        }
+        let unquoted = if part.len() >= 2
+            && ((part.starts_with('"') && part.ends_with('"'))
+                || (part.starts_with('\'') && part.ends_with('\'')))
+        {
+            part[1..part.len() - 1].trim()
+        } else {
+            part
+        };
+        if unquoted.is_empty() || unquoted.chars().count() > 64 {
+            return None;
+        }
+        if !unquoted
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+        {
+            return None;
+        }
+        let lower = unquoted.to_ascii_lowercase();
+        let generic = matches!(
+            lower.as_str(),
+            "serif"
+                | "sans-serif"
+                | "monospace"
+                | "cursive"
+                | "fantasy"
+                | "system-ui"
+                | "ui-sans-serif"
+                | "ui-monospace"
+                | "ui-serif"
+                | "ui-rounded"
+                | "-apple-system"
+                | "blinkmacsystemfont"
+        );
+        if generic {
+            out.push(unquoted.to_string());
+        } else {
+            out.push(format!("\"{unquoted}\""));
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out.join(", "))
+    }
+}
+
+fn parse_theme_raw(raw: &str) -> Result<(String, ThemeData), LangErr> {
+    if raw.len() > MAX_THEME_BYTES {
+        return Err(lang_err("error.theme_too_large"));
+    }
+    let text = raw.trim_start_matches('\u{feff}');
+    let value: Value = json5::from_str(text).map_err(|_| lang_err("error.theme_json"))?;
+    let Some(obj) = value.as_object() else {
+        return Err(lang_err("error.theme_fields"));
+    };
+    let Some(name_raw) = obj.get("name").and_then(Value::as_str) else {
+        return Err(lang_err("error.theme_name"));
+    };
+    let name = sanitize_text(name_raw).trim().to_string();
+    if name.is_empty() {
+        return Err(lang_err("error.theme_name"));
+    }
+    let mut data = ThemeData::default();
+
+    if let Some(value) = obj.get("colors") {
+        let Some(map) = value.as_object() else {
+            return Err(lang_err("error.theme_fields"));
+        };
+        for key in THEME_COLOR_KEYS {
+            let Some(value) = map.get(key) else {
+                continue;
+            };
+            match value {
+                Value::String(text) if text.trim().is_empty() => {}
+                Value::String(text) => {
+                    let hex = normalize_hex_color(text)
+                        .ok_or_else(|| theme_field_err("error.theme_color", &format!("colors.{key}")))?;
+                    data.colors.insert(key.to_string(), hex);
+                }
+                _ => {
+                    return Err(theme_field_err(
+                        "error.theme_color",
+                        &format!("colors.{key}"),
+                    ))
+                }
+            }
+        }
+    }
+
+    if let Some(value) = obj.get("fonts") {
+        let Some(map) = value.as_object() else {
+            return Err(lang_err("error.theme_fields"));
+        };
+        for (key, value) in map {
+            match key.as_str() {
+                "ui" | "code" => {
+                    let stack = match value {
+                        Value::String(text) if text.trim().is_empty() => continue,
+                        Value::String(text) => normalize_font_stack(&sanitize_text(text))
+                            .ok_or_else(|| theme_field_err("error.theme_font", &format!("fonts.{key}")))?,
+                        _ => {
+                            return Err(theme_field_err(
+                                "error.theme_font",
+                                &format!("fonts.{key}"),
+                            ))
+                        }
+                    };
+                    if key == "ui" {
+                        data.ui_font = Some(stack);
+                    } else {
+                        data.code_font = Some(stack);
+                    }
+                }
+                "ui_size" | "code_size" => {
+                    let num = value.as_f64().filter(|n| n.is_finite()).ok_or_else(|| {
+                        theme_field_err("error.theme_number", &format!("fonts.{key}"))
+                    })?;
+                    let (min, max) = if key == "ui_size" {
+                        (10.0, 32.0)
+                    } else {
+                        (9.0, 28.0)
+                    };
+                    if !(min..=max).contains(&num) {
+                        return Err(theme_field_err(
+                            "error.theme_number",
+                            &format!("fonts.{key}"),
+                        ));
+                    }
+                    if key == "ui_size" {
+                        data.ui_size = Some(num);
+                    } else {
+                        data.code_size = Some(num);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if let Some(value) = obj.get("window") {
+        let Some(map) = value.as_object() else {
+            return Err(lang_err("error.theme_fields"));
+        };
+        for key in THEME_WINDOW_KEYS {
+            let Some(value) = map.get(key) else {
+                continue;
+            };
+            let num = value.as_f64().filter(|n| n.is_finite()).ok_or_else(|| {
+                theme_field_err("error.theme_number", &format!("window.{key}"))
+            })?;
+            let range = match key {
+                "max_height_ratio" => 0.3..=1.0,
+                "min_height" => 48.0..=400.0,
+                _ => 200.0..=3000.0,
+            };
+            if !range.contains(&num) {
+                return Err(theme_field_err(
+                    "error.theme_number",
+                    &format!("window.{key}"),
+                ));
+            }
+            data.window.insert(key.to_string(), num);
+        }
+    }
+
+    if let Some(value) = obj.get("spacing") {
+        let Some(map) = value.as_object() else {
+            return Err(lang_err("error.theme_fields"));
+        };
+        for key in THEME_SPACING_KEYS {
+            let Some(value) = map.get(key) else {
+                continue;
+            };
+            let num = value.as_f64().filter(|n| n.is_finite()).ok_or_else(|| {
+                theme_field_err("error.theme_number", &format!("spacing.{key}"))
+            })?;
+            let range = match key {
+                "content_gap" => 0.0..=48.0,
+                "bar_padding_x" => 0.0..=40.0,
+                "bar_padding_y" => 0.0..=32.0,
+                _ => 0.0..=64.0,
+            };
+            if !range.contains(&num) {
+                return Err(theme_field_err(
+                    "error.theme_number",
+                    &format!("spacing.{key}"),
+                ));
+            }
+            data.spacing.insert(key.to_string(), num);
+        }
+    }
+
+    Ok((name, data))
+}
+
+fn theme_missing(data: &ThemeData) -> Vec<String> {
+    let mut missing = Vec::new();
+    for key in THEME_COLOR_KEYS {
+        if !data.colors.contains_key(key) {
+            missing.push(format!("colors.{key}"));
+        }
+    }
+    if data.ui_font.is_none() {
+        missing.push("fonts.ui".into());
+    }
+    if data.code_font.is_none() {
+        missing.push("fonts.code".into());
+    }
+    if data.ui_size.is_none() {
+        missing.push("fonts.ui_size".into());
+    }
+    if data.code_size.is_none() {
+        missing.push("fonts.code_size".into());
+    }
+    for key in THEME_WINDOW_KEYS {
+        if !data.window.contains_key(key) {
+            missing.push(format!("window.{key}"));
+        }
+    }
+    for key in THEME_SPACING_KEYS {
+        if !data.spacing.contains_key(key) {
+            missing.push(format!("spacing.{key}"));
+        }
+    }
+    missing
+}
+
+fn default_theme_data() -> &'static ThemeData {
+    static DEFAULT: OnceLock<ThemeData> = OnceLock::new();
+    DEFAULT.get_or_init(|| {
+        parse_theme_raw(BUILTIN_THEME_DARK)
+            .expect("valid built-in dark theme")
+            .1
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Rgba {
+    r: u8,
+    g: u8,
+    b: u8,
+    a: f64,
+}
+
+fn parse_hex_color(input: &str) -> Option<Rgba> {
+    let hex = input.trim().strip_prefix('#')?;
+    let bytes = hex.as_bytes();
+    let expand = |byte: u8| -> Option<u8> {
+        let value = (byte as char).to_digit(16)? as u8;
+        Some(value * 16 + value)
+    };
+    let pair = |part: &str| -> Option<u8> { u8::from_str_radix(part, 16).ok() };
+    match bytes.len() {
+        3 | 4 => {
+            let r = expand(bytes[0])?;
+            let g = expand(bytes[1])?;
+            let b = expand(bytes[2])?;
+            let a = if bytes.len() == 4 {
+                expand(bytes[3])? as f64 / 255.0
+            } else {
+                1.0
+            };
+            Some(Rgba { r, g, b, a })
+        }
+        6 | 8 => {
+            let r = pair(&hex[0..2])?;
+            let g = pair(&hex[2..4])?;
+            let b = pair(&hex[4..6])?;
+            let a = if bytes.len() == 8 {
+                pair(&hex[6..8])? as f64 / 255.0
+            } else {
+                1.0
+            };
+            Some(Rgba { r, g, b, a })
+        }
+        _ => None,
+    }
+}
+
+fn blend_over(fg: Rgba, bg: (u8, u8, u8)) -> (u8, u8, u8) {
+    let a = fg.a.clamp(0.0, 1.0);
+    let mix = |f: u8, b: u8| -> u8 {
+        (f as f64 * a + b as f64 * (1.0 - a)).round().clamp(0.0, 255.0) as u8
+    };
+    (mix(fg.r, bg.0), mix(fg.g, bg.1), mix(fg.b, bg.2))
+}
+
+fn relative_luminance(rgb: (u8, u8, u8)) -> f64 {
+    let channel = |c: u8| -> f64 {
+        let v = c as f64 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(rgb.0) + 0.7152 * channel(rgb.1) + 0.0722 * channel(rgb.2)
+}
+
+fn contrast_ratio(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {
+    let la = relative_luminance(a);
+    let lb = relative_luminance(b);
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+fn theme_contrast_warnings(colors: &ThemeColors) -> Vec<ThemeWarning> {
+    let mut warnings = Vec::new();
+    let mut check = |token: &str, fg_hex: &str, background: &str, bg_hex: &str| {
+        let Some(fg) = parse_hex_color(fg_hex) else {
+            return;
+        };
+        let Some(bg) = parse_hex_color(bg_hex) else {
+            return;
+        };
+        let bg_eff = blend_over(bg, (0, 0, 0));
+        let fg_eff = blend_over(fg, bg_eff);
+        if fg_eff == bg_eff {
+            warnings.push(ThemeWarning {
+                kind: "invisible".into(),
+                text_token: token.into(),
+                background: background.into(),
+            });
+        } else if contrast_ratio(fg_eff, bg_eff) < 3.0 {
+            warnings.push(ThemeWarning {
+                kind: "low_contrast".into(),
+                text_token: token.into(),
+                background: background.into(),
+            });
+        }
+    };
+    let pairs = [
+        ("text_primary", &colors.text_primary, "bg_canvas", &colors.bg_canvas),
+        ("text_primary", &colors.text_primary, "bg_surface", &colors.bg_surface),
+        ("text_primary", &colors.text_primary, "bg_surface_elevated", &colors.bg_surface_elevated),
+        ("text_primary", &colors.text_primary, "bg_code", &colors.bg_code),
+        ("text_secondary", &colors.text_secondary, "bg_canvas", &colors.bg_canvas),
+        ("text_secondary", &colors.text_secondary, "bg_surface", &colors.bg_surface),
+        ("text_secondary", &colors.text_secondary, "bg_surface_elevated", &colors.bg_surface_elevated),
+        ("text_muted", &colors.text_muted, "bg_canvas", &colors.bg_canvas),
+        ("text_muted", &colors.text_muted, "bg_surface", &colors.bg_surface),
+        ("text_muted", &colors.text_muted, "bg_code", &colors.bg_code),
+    ];
+    for (token, fg, background, bg) in pairs {
+        check(token, fg, background, bg);
+    }
+    warnings
+}
+
+fn make_theme_entry(
+    id: String,
+    name: String,
+    builtin: bool,
+    data: ThemeData,
+    path: Option<PathBuf>,
+) -> ThemeEntry {
+    let mut entry = ThemeEntry {
+        id,
+        name,
+        builtin,
+        data,
+        missing: Vec::new(),
+        warnings: Vec::new(),
+        path,
+    };
+    entry.missing = theme_missing(&entry.data);
+    let resolved = resolve_theme_values(&entry);
+    entry.warnings = resolved.warnings;
+    entry
+}
+
+fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
+    let def = default_theme_data();
+    let data = &entry.data;
+    let color = |key: &str| {
+        data.colors
+            .get(key)
+            .or_else(|| def.colors.get(key))
+            .cloned()
+            .unwrap_or_else(|| "#000000".into())
+    };
+    let colors = ThemeColors {
+        bg_canvas: color("bg_canvas"),
+        bg_surface: color("bg_surface"),
+        bg_surface_elevated: color("bg_surface_elevated"),
+        bg_code: color("bg_code"),
+        accent_solid: color("accent_solid"),
+        accent_end: color("accent_end"),
+        border_subtle: color("border_subtle"),
+        text_primary: color("text_primary"),
+        text_secondary: color("text_secondary"),
+        text_muted: color("text_muted"),
+    };
+    let num = |map: &BTreeMap<String, f64>, def_map: &BTreeMap<String, f64>, key: &str, fallback: f64| {
+        map.get(key).or_else(|| def_map.get(key)).copied().unwrap_or(fallback)
+    };
+    let ui_stack = data
+        .ui_font
+        .as_deref()
+        .or(def.ui_font.as_deref())
+        .unwrap_or("Inter");
+    let code_stack = data
+        .code_font
+        .as_deref()
+        .or(def.code_font.as_deref())
+        .unwrap_or("monospace");
+    let fonts = ThemeFonts {
+        ui: format!("{ui_stack}, {FALLBACK_UI_FONT}"),
+        code: format!("{code_stack}, {FALLBACK_CODE_FONT}"),
+        ui_size: data.ui_size.or(def.ui_size).unwrap_or(15.0).clamp(10.0, 32.0),
+        code_size: data.code_size.or(def.code_size).unwrap_or(13.0).clamp(9.0, 28.0),
+    };
+    let collapsed_min = num(&data.window, &def.window, "collapsed_min_width", 360.0).clamp(200.0, 3000.0);
+    let collapsed_max = num(&data.window, &def.window, "collapsed_max_width", 960.0).clamp(collapsed_min, 3000.0);
+    let collapsed_width = num(&data.window, &def.window, "collapsed_width", 640.0).clamp(collapsed_min, collapsed_max);
+    let expanded_min = num(&data.window, &def.window, "expanded_min_width", 360.0).clamp(200.0, 3000.0);
+    let expanded_max = num(&data.window, &def.window, "expanded_max_width", 960.0).clamp(expanded_min, 3000.0);
+    let expanded_width = num(&data.window, &def.window, "expanded_width", 640.0).clamp(expanded_min, expanded_max);
+    let window = ThemeWindow {
+        collapsed_width,
+        collapsed_min_width: collapsed_min,
+        collapsed_max_width: collapsed_max,
+        expanded_width,
+        expanded_min_width: expanded_min,
+        expanded_max_width: expanded_max,
+        min_height: num(&data.window, &def.window, "min_height", 56.0).clamp(48.0, 400.0),
+        max_height_ratio: num(&data.window, &def.window, "max_height_ratio", 0.72).clamp(0.3, 1.0),
+    };
+    let spacing = ThemeSpacing {
+        content_padding_x: num(&data.spacing, &def.spacing, "content_padding_x", 20.0).clamp(0.0, 64.0),
+        content_padding_y: num(&data.spacing, &def.spacing, "content_padding_y", 18.0).clamp(0.0, 64.0),
+        content_gap: num(&data.spacing, &def.spacing, "content_gap", 14.0).clamp(0.0, 48.0),
+        bar_padding_x: num(&data.spacing, &def.spacing, "bar_padding_x", 10.0).clamp(0.0, 40.0),
+        bar_padding_y: num(&data.spacing, &def.spacing, "bar_padding_y", 8.0).clamp(0.0, 32.0),
+    };
+    let warnings = theme_contrast_warnings(&colors);
+    ResolvedTheme {
+        id: entry.id.clone(),
+        name: entry.name.clone(),
+        builtin: entry.builtin,
+        colors,
+        fonts,
+        window,
+        spacing,
+        missing: entry.missing.clone(),
+        warnings,
+    }
+}
+
+fn builtin_theme_dark_entry() -> ThemeEntry {
+    let (name, data) = parse_theme_raw(BUILTIN_THEME_DARK).expect("valid built-in dark theme");
+    make_theme_entry(BUILTIN_THEME_DARK_ID.into(), name, true, data, None)
+}
+
+fn builtin_theme_light_entry() -> ThemeEntry {
+    let (name, data) = parse_theme_raw(BUILTIN_THEME_LIGHT).expect("valid built-in light theme");
+    make_theme_entry(BUILTIN_THEME_LIGHT_ID.into(), name, true, data, None)
+}
+
+fn themes_dir_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("themes"))
+}
+
+fn ensure_themes_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = themes_dir_path(app).ok_or_else(|| "no config directory".to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn read_custom_theme_entries(app: &AppHandle) -> Result<Vec<ThemeEntry>, String> {
+    let Some(dir) = themes_dir_path(app) else {
+        return Ok(Vec::new());
+    };
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let Ok(dir_canon) = fs::canonicalize(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut list = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() || file_type.is_symlink() {
+            continue;
+        }
+        if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.eq_ignore_ascii_case("json"))
+            != Some(true)
+        {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !is_safe_id(stem) {
+            continue;
+        }
+        if entry.metadata().map(|meta| meta.len()).unwrap_or(0) > MAX_THEME_BYTES as u64 {
+            continue;
+        }
+        let Ok(canon) = fs::canonicalize(&path) else {
+            continue;
+        };
+        if canon.parent() != Some(dir_canon.as_path()) {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok((name, data)) = parse_theme_raw(&raw) else {
+            continue;
+        };
+        list.push(make_theme_entry(
+            stem.to_string(),
+            name,
+            false,
+            data,
+            Some(path),
+        ));
+    }
+    list.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.id.to_lowercase().cmp(&b.id.to_lowercase()))
+    });
+    Ok(list)
+}
+
+fn available_theme_entries(app: &AppHandle) -> Vec<ThemeEntry> {
+    let mut list = vec![builtin_theme_dark_entry(), builtin_theme_light_entry()];
+    if let Ok(custom) = read_custom_theme_entries(app) {
+        list.extend(custom);
+    }
+    list
+}
+
+fn resolve_theme_preference(app: &AppHandle, pref: &str) -> Option<ThemeEntry> {
+    let wanted = pref.trim();
+    if wanted.is_empty() {
+        return None;
+    }
+    let entries = available_theme_entries(app);
+    if let Some(entry) = entries
+        .iter()
+        .find(|entry| entry.id.eq_ignore_ascii_case(wanted))
+    {
+        return Some(entry.clone());
+    }
+    if wanted.eq_ignore_ascii_case("dark") {
+        return entries
+            .iter()
+            .find(|entry| entry.id == BUILTIN_THEME_DARK_ID)
+            .cloned();
+    }
+    if wanted.eq_ignore_ascii_case("light") {
+        return entries
+            .iter()
+            .find(|entry| entry.id == BUILTIN_THEME_LIGHT_ID)
+            .cloned();
+    }
+    None
+}
+
+fn theme_preference_id(app: &AppHandle, pref: &str) -> String {
+    resolve_theme_preference(app, pref)
+        .map(|entry| entry.id)
+        .unwrap_or_else(|| BUILTIN_THEME_DARK_ID.into())
+}
+
+fn effective_theme_entry(app: &AppHandle) -> ThemeEntry {
+    let cfg = read_config_file(app).unwrap_or_default();
+    resolve_theme_preference(app, &cfg.theme).unwrap_or_else(builtin_theme_dark_entry)
+}
+
+fn effective_theme_resolved(app: &AppHandle) -> ResolvedTheme {
+    resolve_theme_values(&effective_theme_entry(app))
+}
+
+fn refresh_theme_cache(app: &AppHandle) {
+    let resolved = effective_theme_resolved(app);
+    if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
+        *guard = Some(resolved);
+    }
+}
+
+fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
+    let cached = {
+        let cache = app.state::<ThemeCache>();
+        let guard = cache.0.lock().unwrap();
+        guard.as_ref().map(|resolved| resolved.window)
+    };
+    if let Some(window) = cached {
+        return window;
+    }
+    let resolved = effective_theme_resolved(app);
+    let window = resolved.window;
+    if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
+        *guard = Some(resolved);
+    }
+    window
+}
+
+fn theme_info(entry: &ThemeEntry) -> ThemeInfo {
+    ThemeInfo {
+        id: entry.id.clone(),
+        name: entry.name.clone(),
+        builtin: entry.builtin,
+        missing: entry.missing.clone(),
+        warnings: entry.warnings.clone(),
+    }
+}
+
+fn format_theme_number(value: f64) -> String {
+    if (value - value.trunc()).abs() < 1e-9 {
+        format!("{}", value.trunc() as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+fn serialize_theme_jsonc(name: &str, data: &ThemeData) -> String {
+    let mut sections: Vec<(&str, Vec<(String, String)>)> = Vec::new();
+    let mut colors = Vec::new();
+    for key in THEME_COLOR_KEYS {
+        if let Some(value) = data.colors.get(key) {
+            colors.push((key.to_string(), serde_json::to_string(value).unwrap()));
+        }
+    }
+    if !colors.is_empty() {
+        sections.push(("colors", colors));
+    }
+    let mut fonts = Vec::new();
+    if let Some(value) = &data.ui_font {
+        fonts.push(("ui".to_string(), serde_json::to_string(value).unwrap()));
+    }
+    if let Some(value) = &data.code_font {
+        fonts.push(("code".to_string(), serde_json::to_string(value).unwrap()));
+    }
+    if let Some(value) = data.ui_size {
+        fonts.push(("ui_size".to_string(), format_theme_number(value)));
+    }
+    if let Some(value) = data.code_size {
+        fonts.push(("code_size".to_string(), format_theme_number(value)));
+    }
+    if !fonts.is_empty() {
+        sections.push(("fonts", fonts));
+    }
+    let mut window = Vec::new();
+    for key in THEME_WINDOW_KEYS {
+        if let Some(value) = data.window.get(key) {
+            window.push((key.to_string(), format_theme_number(*value)));
+        }
+    }
+    if !window.is_empty() {
+        sections.push(("window", window));
+    }
+    let mut spacing = Vec::new();
+    for key in THEME_SPACING_KEYS {
+        if let Some(value) = data.spacing.get(key) {
+            spacing.push((key.to_string(), format_theme_number(*value)));
+        }
+    }
+    if !spacing.is_empty() {
+        sections.push(("spacing", spacing));
+    }
+
+    let mut out = String::new();
+    out.push_str("{\n");
+    out.push_str("  // Theme name / Название темы\n");
+    out.push_str(&format!(
+        "  \"name\": {},\n",
+        serde_json::to_string(name).unwrap()
+    ));
+    for (index, (section, entries)) in sections.iter().enumerate() {
+        let comment = match *section {
+            "colors" => "Hex colors only (#rgb, #rgba, #rrggbb, #rrggbbaa)",
+            "fonts" => "Font names separated by commas; no CSS. Sizes in px",
+            "window" => "Window widths in px (DIP); max_height_ratio is a share of the monitor height",
+            _ => "Main interface spacing in px",
+        };
+        out.push_str(&format!("  // {comment}\n"));
+        out.push_str(&format!("  \"{section}\": {{\n"));
+        for (i, (key, value)) in entries.iter().enumerate() {
+            let comma = if i + 1 < entries.len() { "," } else { "" };
+            out.push_str(&format!("    \"{key}\": {value}{comma}\n"));
+        }
+        let trailing = if index + 1 < sections.len() { "," } else { "" };
+        out.push_str(&format!("  }}{trailing}\n"));
+    }
+    out.push_str("}\n");
+    out
+}
+
+#[tauri::command]
+fn list_themes(app: AppHandle) -> Result<Vec<ThemeInfo>, String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    Ok(available_theme_entries(&app)
+        .iter()
+        .map(|entry| {
+            let resolved = resolve_theme_values(entry);
+            ThemeInfo {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                builtin: entry.builtin,
+                missing: entry.missing.clone(),
+                warnings: resolved.warnings,
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn get_theme(app: AppHandle) -> ResolvedTheme {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let resolved = effective_theme_resolved(&app);
+    if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
+        *guard = Some(resolved.clone());
+    }
+    resolved
+}
+
+#[tauri::command]
+fn set_theme(app: AppHandle, id: String) -> Result<(), String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let trimmed = id.trim();
+    let entry = if trimmed.is_empty() {
+        None
+    } else {
+        Some(
+            resolve_theme_preference(&app, trimmed)
+                .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", trimmed)]))?,
+        )
+    };
+    let mut cfg = read_config_file(&app)?;
+    cfg.theme = entry.map(|e| e.id).unwrap_or_default();
+    save_config_file(&app, &cfg)?;
+    refresh_theme_cache(&app);
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn theme_file_id(filename: String) -> String {
+    sanitize_file_id_with(&filename, "theme")
+}
+
+#[tauri::command]
+fn add_theme(
+    app: AppHandle,
+    content: String,
+    filename: String,
+    overwrite: bool,
+) -> Result<ThemeInfo, String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let (name, data) =
+        parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
+    let id = if filename.trim().is_empty() {
+        sanitize_file_id_with(&name, "theme")
+    } else {
+        sanitize_file_id_with(&filename, "theme")
+    };
+    let dir = ensure_themes_dir(&app)
+        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err)]))?;
+    let custom = read_custom_theme_entries(&app).unwrap_or_default();
+    let existing = custom
+        .into_iter()
+        .find(|entry| entry.id.eq_ignore_ascii_case(&id));
+    let target = if let Some(entry) = existing {
+        if !overwrite {
+            return Err(tr(&app, "error.theme_exists", &[("id", &entry.id)]));
+        }
+        entry
+            .path
+            .ok_or_else(|| tr(&app, "error.theme_io", &[("err", "missing path")]))?
+    } else {
+        dir.join(format!("{id}.json"))
+    };
+    if target.parent() != Some(dir.as_path()) {
+        return Err(tr(&app, "error.theme_io", &[("err", "invalid path")]));
+    }
+    write_atomic(&dir, &target, &content)
+        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err.to_string())]))?;
+    refresh_theme_cache(&app);
+    let _ = app.emit("ping:settings", ());
+    let entry = make_theme_entry(id, name, false, data, None);
+    Ok(theme_info(&entry))
+}
+
+#[tauri::command]
+fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let wanted = id.trim();
+    let custom = read_custom_theme_entries(&app)
+        .map_err(|err| tr(&app, "error.theme_delete", &[("err", &err)]))?;
+    let entry = custom
+        .into_iter()
+        .find(|entry| entry.id.eq_ignore_ascii_case(wanted));
+    let Some(entry) = entry else {
+        if wanted.eq_ignore_ascii_case(BUILTIN_THEME_DARK_ID)
+            || wanted.eq_ignore_ascii_case(BUILTIN_THEME_LIGHT_ID)
+            || wanted.eq_ignore_ascii_case("dark")
+            || wanted.eq_ignore_ascii_case("light")
+        {
+            return Err(tr(&app, "error.theme_builtin_delete", &[]));
+        }
+        return Err(tr(&app, "error.theme_not_found", &[("id", wanted)]));
+    };
+    let before = read_config_file(&app)?;
+    let selected_deleted = resolve_theme_preference(&app, &before.theme)
+        .map(|selected| selected.id.eq_ignore_ascii_case(&entry.id))
+        .unwrap_or(false);
+    let path = entry
+        .path
+        .ok_or_else(|| tr(&app, "error.theme_delete", &[("err", "missing path")]))?;
+    fs::remove_file(&path)
+        .map_err(|err| tr(&app, "error.theme_delete", &[("err", &err.to_string())]))?;
+    if selected_deleted {
+        let mut cfg = before;
+        cfg.theme.clear();
+        save_config_file(&app, &cfg)?;
+    }
+    refresh_theme_cache(&app);
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let wanted = id.trim();
+    let source = resolve_theme_preference(&app, wanted)
+        .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
+    let dir = ensure_themes_dir(&app)
+        .map_err(|err| tr(&app, "error.theme_fork", &[("err", &err)]))?;
+    let custom = read_custom_theme_entries(&app).unwrap_or_default();
+    let base_raw = if source.builtin {
+        source.id.rsplit(':').next().unwrap_or("theme").to_string()
+    } else {
+        source.id.clone()
+    };
+    let base_id = sanitize_file_id_with(&format!("{base_raw}-fork"), "theme");
+    let mut new_id = base_id.clone();
+    let mut suffix = 2;
+    while custom
+        .iter()
+        .any(|entry| entry.id.eq_ignore_ascii_case(&new_id))
+    {
+        new_id = format!("{base_id}-{suffix}");
+        suffix += 1;
+    }
+    let name = format!("{} fork", source.name);
+    let content = serialize_theme_jsonc(&name, &source.data);
+    let target = dir.join(format!("{new_id}.json"));
+    if target.parent() != Some(dir.as_path()) {
+        return Err(tr(&app, "error.theme_fork", &[("err", "invalid path")]));
+    }
+    write_atomic(&dir, &target, &content)
+        .map_err(|err| tr(&app, "error.theme_fork", &[("err", &err.to_string())]))?;
+    refresh_theme_cache(&app);
+    let _ = app.emit("ping:settings", ());
+    let entry = make_theme_entry(new_id, name, false, source.data, Some(target));
+    Ok(theme_info(&entry))
+}
+
+#[tauri::command]
+fn create_theme_template(app: AppHandle) -> Result<ThemeInfo, String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let dir = ensure_themes_dir(&app)
+        .map_err(|err| tr(&app, "error.theme_template", &[("err", &err)]))?;
+    let custom = read_custom_theme_entries(&app).unwrap_or_default();
+    let mut id = "new-theme".to_string();
+    let mut suffix = 2;
+    while custom
+        .iter()
+        .any(|entry| entry.id.eq_ignore_ascii_case(&id))
+    {
+        id = format!("new-theme-{suffix}");
+        suffix += 1;
+    }
+    let name = "New theme";
+    let data = default_theme_data().clone();
+    let content = serialize_theme_jsonc(name, &data);
+    let target = dir.join(format!("{id}.json"));
+    if target.parent() != Some(dir.as_path()) {
+        return Err(tr(&app, "error.theme_template", &[("err", "invalid path")]));
+    }
+    write_atomic(&dir, &target, &content)
+        .map_err(|err| tr(&app, "error.theme_template", &[("err", &err.to_string())]))?;
+    let _ = app.emit("ping:settings", ());
+    let entry = make_theme_entry(id, name.into(), false, data, Some(target));
+    Ok(theme_info(&entry))
+}
+
+#[tauri::command]
+fn edit_theme(app: AppHandle, id: String) -> Result<(), String> {
+    let store = app.state::<LangStoreLock>();
+    let _guard = store.0.lock().unwrap();
+    let wanted = id.trim();
+    if wanted.eq_ignore_ascii_case(BUILTIN_THEME_DARK_ID)
+        || wanted.eq_ignore_ascii_case(BUILTIN_THEME_LIGHT_ID)
+        || wanted.eq_ignore_ascii_case("dark")
+        || wanted.eq_ignore_ascii_case("light")
+    {
+        return Err(tr(&app, "error.theme_builtin_edit", &[]));
+    }
+    let custom = read_custom_theme_entries(&app)
+        .map_err(|err| tr(&app, "error.theme_edit", &[("err", &err)]))?;
+    let entry = custom
+        .into_iter()
+        .find(|entry| entry.id.eq_ignore_ascii_case(wanted))
+        .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
+    let path = entry
+        .path
+        .ok_or_else(|| tr(&app, "error.theme_edit", &[("err", "missing path")]))?;
+    if let Err(_err) = open_in_system_editor(&path) {
+        app.opener()
+            .open_path(path.to_string_lossy().to_string(), None::<&str>)
+            .map_err(|err| tr(&app, "error.theme_edit", &[("err", &err.to_string())]))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_themes_folder(app: AppHandle) -> Result<(), String> {
+    let dir = ensure_themes_dir(&app)
+        .map_err(|err| tr(&app, "error.theme_folder", &[("err", &err)]))?;
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|err| tr(&app, "error.theme_folder", &[("err", &err.to_string())]))
+}
+
 fn monitor_id(monitor: &Monitor) -> String {
     match monitor.name() {
         Some(name) if !name.is_empty() => name.clone(),
@@ -1373,6 +2484,7 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         voice_language: cfg.voice_language,
         close_protection: normalize_close_protection(cfg.close_protection),
         ui_language: preference_id(&app, &cfg.ui_language),
+        theme: theme_preference_id(&app, &cfg.theme),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
     })
@@ -1686,20 +2798,56 @@ fn set_protected(app: AppHandle, on: bool) {
     app.state::<Protected>().0.store(on, Ordering::SeqCst);
 }
 
+fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
+    let (preferred, min, max) = if expanded {
+        (geo.expanded_width, geo.expanded_min_width, geo.expanded_max_width)
+    } else {
+        (geo.collapsed_width, geo.collapsed_min_width, geo.collapsed_max_width)
+    };
+    let min_px = (min * scale).round().max(1.0);
+    let max_px = (max * scale).round().max(min_px);
+    let preferred_px = (preferred * scale).round().clamp(min_px, max_px);
+    preferred_px.min(max_physical.max(1.0)).round().max(1.0) as u32
+}
+
+fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
+    let work = monitor.work_area();
+    let origin = monitor.position();
+    match anchor {
+        0 => work.position.x + margin,
+        2 => work.position.x + work.size.width as i32 - width as i32 - margin,
+        _ => origin.x + (monitor.size().width as i32 - width as i32) / 2,
+    }
+}
+
 #[tauri::command]
-fn set_height(window: Window, height: f64) -> Result<(), String> {
+fn set_height(window: Window, height: f64, expanded: bool) -> Result<(), String> {
     let app = window.app_handle();
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let h_anchor = app.state::<HorizontalAnchor>().0.load(Ordering::SeqCst);
     let pos = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.outer_size().map_err(|e| e.to_string())?;
     let monitor = window.current_monitor().ok().flatten();
+    let geo = cached_theme_window(app);
+    let scale = match &monitor {
+        Some(m) => m.scale_factor(),
+        None => window.scale_factor().map_err(|e| e.to_string())?,
+    };
+    let (width_px, x) = if let Some(monitor) = &monitor {
+        let margin = (EDGE_MARGIN * scale).round();
+        let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
+        let width = theme_width_physical(&geo, expanded, scale, avail_w);
+        (width, aligned_x(h_anchor, monitor, width, margin as i32))
+    } else {
+        (size.width, pos.x)
+    };
+    let min = (geo.min_height * scale).round().max(1.0);
     let max = monitor
         .as_ref()
-        .map(|monitor| monitor.size().height as f64 * MAX_HEIGHT_RATIO)
-        .unwrap_or(1080.0 * MAX_HEIGHT_RATIO);
-    let min = BAR * scale;
-    let mut height = (height * scale).round().clamp(min, max.max(min));
+        .map(|monitor| monitor.size().height as f64 * geo.max_height_ratio)
+        .unwrap_or(1080.0 * geo.max_height_ratio)
+        .max(min);
+    let mut height = (height * scale).round().clamp(min, max);
     // Keep growth inside the monitor when anchored to the top or bottom edge.
     if let Some(monitor) = &monitor {
         let room = if top_anchor {
@@ -1717,10 +2865,10 @@ fn set_height(window: Window, height: f64) -> Result<(), String> {
     };
 
     window
-        .set_size(PhysicalSize::new(size.width, height))
+        .set_size(PhysicalSize::new(width_px, height))
         .map_err(|e| e.to_string())?;
     window
-        .set_position(PhysicalPosition::new(pos.x, y))
+        .set_position(PhysicalPosition::new(x, y))
         .map_err(|e| e.to_string())?;
     place_toast(app);
     Ok(())
@@ -1799,33 +2947,37 @@ fn place_window(window: &tauri::WebviewWindow) {
         return;
     };
     let position = normalize_position(&cfg.position);
+    let geo = cached_theme_window(app);
     let scale = monitor.scale_factor();
     let screen = monitor.size();
     let origin = monitor.position();
     let work = monitor.work_area();
-    let width = (WIDTH * scale).round() as u32;
-    let height = (BAR * scale).round() as u32;
-    let margin = (EDGE_MARGIN * scale).round() as i32;
+    let margin = (EDGE_MARGIN * scale).round();
+    let avail_w = (screen.width as f64 - margin * 2.0).max(1.0);
+    let width = theme_width_physical(&geo, false, scale, avail_w);
+    let min_h = (geo.min_height * scale).round().max(1.0);
+    let max_h = (screen.height as f64 * geo.max_height_ratio).round().max(min_h);
+    let height = min_h.min(max_h).max(1.0) as u32;
     let top_anchor = matches!(
         position.as_str(),
         "center-above" | "top-center" | "top-left" | "top-right"
     );
-    let x = match position.as_str() {
-        "top-left" | "bottom-left" => work.position.x + margin,
-        "top-right" | "bottom-right" => {
-            work.position.x + work.size.width as i32 - width as i32 - margin
-        }
-        _ => origin.x + (screen.width as i32 - width as i32) / 2,
+    let h_anchor = match position.as_str() {
+        "top-left" | "bottom-left" => 0,
+        "top-right" | "bottom-right" => 2,
+        _ => 1,
     };
+    let x = aligned_x(h_anchor, &monitor, width, margin as i32);
     let y = match position.as_str() {
         "center-above" => origin.y + (screen.height as f64 * 0.22).round() as i32,
-        "top-center" | "top-left" | "top-right" => work.position.y + margin,
+        "top-center" | "top-left" | "top-right" => work.position.y + margin as i32,
         "center-below" => {
             origin.y + (screen.height as f64 * 0.78).round() as i32 - height as i32
         }
-        _ => work.position.y + work.size.height as i32 - height as i32 - margin,
+        _ => work.position.y + work.size.height as i32 - height as i32 - margin as i32,
     };
     app.state::<TopAnchor>().0.store(top_anchor, Ordering::SeqCst);
+    app.state::<HorizontalAnchor>().0.store(h_anchor, Ordering::SeqCst);
     let _ = window.set_size(PhysicalSize::new(width, height));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
@@ -2034,6 +3186,8 @@ pub fn run() {
         .manage(Closing::default())
         .manage(HotkeyState::default())
         .manage(TopAnchor::default())
+        .manage(HorizontalAnchor::default())
+        .manage(ThemeCache::default())
         .manage(TrayItems::default())
         .manage(LangStoreLock::default())
         .plugin(tauri_plugin_opener::init())
@@ -2052,6 +3206,7 @@ pub fn run() {
         )
         .setup(|app| {
             let handle = app.handle();
+            refresh_theme_cache(&handle);
             let cfg = load_config(&handle).unwrap_or_default();
             let hotkey = if cfg.hotkey.trim().parse::<Shortcut>().is_ok() {
                 cfg.hotkey.trim().to_string()
@@ -2182,7 +3337,17 @@ pub fn run() {
             fork_language,
             create_language_template,
             edit_language,
-            open_languages_folder
+            open_languages_folder,
+            list_themes,
+            get_theme,
+            set_theme,
+            theme_file_id,
+            add_theme,
+            delete_theme,
+            fork_theme,
+            create_theme_template,
+            edit_theme,
+            open_themes_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ping");

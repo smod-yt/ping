@@ -406,6 +406,21 @@
                 </label>
                 <p id="autostart-error" class="setting-error" role="alert" hidden></p>
               </section>
+              <section class="setting-group" data-cat="appearance" data-setting="theme">
+                <h2 class="setting-title" data-i18n="settings.theme.title">Тема</h2>
+                <p class="setting-hint" data-i18n="settings.theme.hint">Цвета, шрифты, размеры окна и основные отступы интерфейса. Темы можно форкать, редактировать и создавать по шаблону; пользовательские JSONC-файлы лежат в папке тем.</p>
+                <div class="ui-lang-list" id="theme-list" role="radiogroup" aria-label="Темы интерфейса" data-i18n-aria-label="settings.theme.list_aria"></div>
+                <p id="theme-error" class="setting-error" role="alert" hidden></p>
+                <div class="lang-drop" id="theme-drop" tabindex="0">
+                  <p class="lang-drop-title" data-i18n="settings.theme.drop_title">Перетащите сюда файл темы JSONC</p>
+                  <p class="lang-drop-hint" data-i18n="settings.theme.drop_hint">JSONC с полем name и необязательными секциями colors, fonts, window и spacing; отсутствующие поля берутся из темы по умолчанию. Принимаются только hex-цвета и безопасные названия шрифтов, без CSS.</p>
+                </div>
+                <p id="theme-status" class="setting-status" role="status" hidden></p>
+                <div class="ui-lang-actions">
+                  <button id="open-theme-folder" class="ghost-btn" type="button" data-i18n="settings.theme.open_folder">Открыть папку с темами</button>
+                  <button id="create-theme-template" class="ghost-btn" type="button" data-i18n="settings.theme.create_template">Создать шаблон темы</button>
+                </div>
+              </section>
               <section class="setting-group" data-cat="language" data-setting="ui_language">
                 <h2 class="setting-title" data-i18n="settings.ui_language.title">Язык интерфейса</h2>
                 <p class="setting-hint" data-i18n="settings.ui_language.hint">Язык, на котором отображаются окна и сообщения Ping. По умолчанию используется системный, а если для него нет перевода — английский. Языки можно форкать, редактировать и создавать по шаблону.</p>
@@ -469,6 +484,7 @@
       </div>
     </div>
     <div class="lang-menu" id="lang-menu" role="menu" hidden></div>
+    <div class="lang-menu" id="theme-menu" role="menu" hidden></div>
     <div class="modal" id="confirm-modal" hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
         <h2 id="confirm-title"></h2>
@@ -480,6 +496,7 @@
       </div>
     </div>
     <script src="i18n.js"></script>
+    <script src="theme.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

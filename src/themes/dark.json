@@ -1,0 +1,40 @@
+{
+  // Theme name shown in settings
+  "name": "Dark",
+  "colors": {
+    "bg_canvas": "#0d0c0b",
+    "bg_surface": "#161412",
+    "bg_surface_elevated": "#1e1b18",
+    "bg_code": "#11100e",
+    "accent_solid": "#ff6214",
+    "accent_end": "#e6480b",
+    "border_subtle": "#ffffff12",
+    "text_primary": "#f5f3f0",
+    "text_secondary": "#a39e98",
+    "text_muted": "#69645e"
+  },
+  "fonts": {
+    // Comma-separated font names without CSS
+    "ui": "Inter",
+    "code": "JetBrains Mono, Fira Code",
+    "ui_size": 15,
+    "code_size": 13
+  },
+  "window": {
+    "collapsed_width": 640,
+    "collapsed_min_width": 360,
+    "collapsed_max_width": 960,
+    "expanded_width": 640,
+    "expanded_min_width": 360,
+    "expanded_max_width": 960,
+    "min_height": 56,
+    "max_height_ratio": 0.72
+  },
+  "spacing": {
+    "content_padding_x": 20,
+    "content_padding_y": 18,
+    "content_gap": 14,
+    "bar_padding_x": 10,
+    "bar_padding_y": 8
+  }
+}

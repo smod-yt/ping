@@ -54,6 +54,15 @@ function refreshLanguage() {
     .catch(() => {});
 }
 
+function refreshTheme() {
+  return Theme.load()
+    .then(() => {
+      resizeInput();
+      scheduleHeight();
+    })
+    .catch(() => {});
+}
+
 function syncSettings() {
   invoke('get_settings')
     .then((settings) => {
@@ -65,7 +74,7 @@ function syncSettings() {
       updateCalc();
       applyVoiceButton();
       syncProtected();
-      return refreshLanguage();
+      return Promise.all([refreshLanguage(), refreshTheme()]);
     })
     .catch(() => {});
 }
@@ -93,6 +102,7 @@ let thoughtsOpen = false;
 let thoughtsStick = true;
 let heightRaf = 0;
 let renderRaf = 0;
+let lastExpanded = null;
 let stickToBottom = true;
 let lastScrollTop = 0;
 const MAX_INPUT_H = 120;
@@ -344,9 +354,17 @@ async function copyText(text, btn) {
 }
 
 function syncHeight() {
-  const height = (content.hidden ? 0 : content.scrollHeight) + bar.offsetHeight + 2;
-  invoke('set_height', { height }).catch(() => {});
-  if (!content.hidden && stickToBottom) content.scrollTop = content.scrollHeight;
+  const expanded = !content.hidden;
+  const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2;
+  if (expanded !== lastExpanded) {
+    lastExpanded = expanded;
+    invoke('set_height', { height, expanded })
+      .then(() => scheduleHeight())
+      .catch(() => {});
+  } else {
+    invoke('set_height', { height, expanded }).catch(() => {});
+  }
+  if (expanded && stickToBottom) content.scrollTop = content.scrollHeight;
 }
 
 let lastProtected = false;
@@ -819,3 +837,4 @@ window.addEventListener('focus', () => input.focus());
 input.focus();
 syncHeight();
 refreshLanguage();
+refreshTheme();

@@ -36,8 +36,10 @@ const CATEGORIES = {
     titleKey: 'cat.appearance.title',
     descKey: 'cat.appearance.desc',
     keywords: [
-      'кастомизация', 'цвет', 'цвета', 'размер', 'размеры', 'шрифт', 'шрифты', 'тема', 'оформление',
-      'appearance', 'color', 'size', 'font', 'theme',
+      'кастомизация', 'цвет', 'цвета', 'фон', 'размер', 'размеры', 'ширина', 'высота', 'отступ', 'отступы',
+      'шрифт', 'шрифты', 'код', 'контраст', 'читаемость', 'тема', 'темы', 'оформление', 'dpi',
+      'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
+      'theme', 'themes', 'window',
     ],
   },
   language: {
@@ -74,6 +76,11 @@ const SETTING_KEYWORDS = {
     'язык интерфейса', 'language', 'interface', 'localization', 'translation', 'locale', 'file', 'folder', 'delete', 'drop',
   ],
   autostart: ['автозапуск', 'автозагрузка', 'запуск', 'старт', 'система', 'windows', 'трей', 'startup', 'autostart', 'boot', 'launch'],
+  theme: [
+    'тема', 'темы', 'цвет', 'цвета', 'фон', 'шрифт', 'шрифты', 'размер', 'размеры', 'ширина', 'высота',
+    'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'theme', 'themes', 'color', 'background',
+    'font', 'size', 'width', 'height', 'spacing', 'window', 'code', 'contrast', 'jsonc',
+  ],
 };
 
 // Static BCP-47 tags for the Web Speech API; popular languages first. [code, label, extra search words]
@@ -268,6 +275,13 @@ const uiLangStatus = document.getElementById('ui-lang-status');
 const openLangFolder = document.getElementById('open-lang-folder');
 const createLangTemplate = document.getElementById('create-lang-template');
 const langMenu = document.getElementById('lang-menu');
+const themeList = document.getElementById('theme-list');
+const themeError = document.getElementById('theme-error');
+const themeDrop = document.getElementById('theme-drop');
+const themeStatus = document.getElementById('theme-status');
+const openThemeFolder = document.getElementById('open-theme-folder');
+const createThemeTemplate = document.getElementById('create-theme-template');
+const themeMenu = document.getElementById('theme-menu');
 const confirmModal = document.getElementById('confirm-modal');
 const confirmTitle = document.getElementById('confirm-title');
 const confirmText = document.getElementById('confirm-text');
@@ -285,13 +299,17 @@ let state = {
   voiceLanguage: '',
   closeProtection: 3,
   uiLanguage: '',
+  theme: 'builtin:dark',
   autostart: false,
 };
 let monitors = [];
 let languages = [];
+let themes = [];
 let expandedMissing = new Set();
+let expandedThemeWarnings = new Set();
 let confirmResolver = null;
 let langMenuEntryId = null;
+let themeMenuEntryId = null;
 let recording = false;
 let suspendReady = Promise.resolve();
 let cpDragging = false;
@@ -329,6 +347,9 @@ function matchesSetting(group, tokens) {
   }
   if (group.dataset.setting === 'ui_language') {
     haystack += ' ' + languages.map((lang) => `${lang.name} ${lang.code}`).join(' ');
+  }
+  if (group.dataset.setting === 'theme') {
+    haystack += ' ' + themes.map((theme) => `${theme.name} ${theme.id}`).join(' ');
   }
   return matchesTokens(haystack.toLowerCase(), tokens);
 }
@@ -809,6 +830,7 @@ function openLangMenu(entry, anchor) {
     return;
   }
   closeLangMenu();
+  closeThemeMenu();
   const items = [];
   if (!entry.builtin) {
     items.push({
@@ -1013,6 +1035,7 @@ async function reloadLanguage() {
   renderControls();
   render();
   renderUiLanguages();
+  renderThemes();
 }
 
 async function refreshLanguagesAndSettings() {
@@ -1108,24 +1131,389 @@ function setupUiLanguageControls() {
   });
   window.addEventListener('scroll', closeLangMenu, true);
   window.addEventListener('resize', closeLangMenu);
-  ['dragenter', 'dragover'].forEach((type) => {
-    uiLangDrop.addEventListener(type, (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      uiLangDrop.classList.add('dragover');
-    });
-  });
-  uiLangDrop.addEventListener('dragleave', (e) => {
-    if (!uiLangDrop.contains(e.relatedTarget)) uiLangDrop.classList.remove('dragover');
-  });
-  uiLangDrop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    uiLangDrop.classList.remove('dragover');
-    handleDroppedFiles(e.dataTransfer?.files || []);
-  });
+  setupDropZone(uiLangDrop, handleDroppedFiles);
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
+}
+
+function setupDropZone(el, handler) {
+  ['dragenter', 'dragover'].forEach((type) => {
+    el.addEventListener(type, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.add('dragover');
+    });
+  });
+  el.addEventListener('dragleave', (e) => {
+    if (!el.contains(e.relatedTarget)) el.classList.remove('dragover');
+  });
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    el.classList.remove('dragover');
+    handler(e.dataTransfer?.files || []);
+  });
+}
+
+function showThemeError(message) {
+  themeError.hidden = !message;
+  themeError.textContent = message || '';
+}
+
+function showThemeStatus(message) {
+  themeStatus.hidden = !message;
+  themeStatus.textContent = message || '';
+}
+
+function clearThemeMessages() {
+  showThemeError('');
+  showThemeStatus('');
+}
+
+function closeThemeMenu() {
+  themeMenu.hidden = true;
+  themeMenu.innerHTML = '';
+  themeMenuEntryId = null;
+}
+
+function openThemeMenu(entry, anchor) {
+  if (themeMenuEntryId && sameId(themeMenuEntryId, entry.id)) {
+    closeThemeMenu();
+    return;
+  }
+  closeThemeMenu();
+  closeLangMenu();
+  const items = [];
+  if (!entry.builtin) {
+    items.push({
+      label: t('settings.theme.edit'),
+      action: () => editTheme(entry),
+    });
+  }
+  items.push({
+    label: t('settings.theme.fork'),
+    action: () => forkTheme(entry),
+  });
+  if (!entry.builtin) {
+    items.push({
+      label: t('common.delete'),
+      action: () => deleteThemeFlow(entry),
+      danger: true,
+    });
+  }
+  items.forEach((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `lang-menu-item${item.danger ? ' danger' : ''}`;
+    btn.setAttribute('role', 'menuitem');
+    btn.textContent = item.label;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeThemeMenu();
+      item.action();
+    });
+    themeMenu.append(btn);
+  });
+  themeMenu.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const menuRect = themeMenu.getBoundingClientRect();
+  let left = rect.right - menuRect.width;
+  if (left < 8) left = 8;
+  let top = rect.bottom + 4;
+  if (top + menuRect.height > window.innerHeight - 8) {
+    top = rect.top - menuRect.height - 4;
+  }
+  if (top < 8) top = 8;
+  themeMenu.style.left = `${left}px`;
+  themeMenu.style.top = `${top}px`;
+  themeMenuEntryId = entry.id;
+}
+
+async function editTheme(entry) {
+  clearThemeMessages();
+  try {
+    await invoke('edit_theme', { id: entry.id });
+  } catch (err) {
+    showThemeError(String(err));
+  }
+}
+
+async function forkTheme(entry) {
+  clearThemeMessages();
+  try {
+    const info = await invoke('fork_theme', { id: entry.id });
+    showThemeStatus(t('settings.theme.forked', { name: info.name }));
+    await refreshThemesAndSettings();
+  } catch (err) {
+    showThemeError(String(err));
+  }
+}
+
+async function deleteThemeFlow(entry) {
+  clearThemeMessages();
+  const ok = await askConfirm({
+    title: t('settings.theme.delete_title'),
+    text: t('settings.theme.delete_text', { name: entry.name, id: entry.id }),
+    acceptLabel: t('common.delete'),
+  });
+  if (!ok) return;
+  try {
+    await invoke('delete_theme', { id: entry.id });
+    expandedThemeWarnings.delete(entry.id);
+    await refreshThemesAndSettings();
+  } catch (err) {
+    showThemeError(String(err));
+  }
+}
+
+async function createThemeTemplateFlow() {
+  clearThemeMessages();
+  try {
+    const info = await invoke('create_theme_template');
+    showThemeStatus(t('settings.theme.template_created', { id: info.id }));
+    await refreshThemesAndSettings();
+  } catch (err) {
+    showThemeError(String(err));
+  }
+}
+
+function themeWarningText(warning) {
+  const key =
+    warning.kind === 'invisible'
+      ? 'settings.theme.warning_invisible'
+      : 'settings.theme.warning_low_contrast';
+  return t(key, {
+    text: t(`settings.theme.${warning.text_token}`),
+    background: t(`settings.theme.${warning.background}`),
+  });
+}
+
+function themeWarningLines(entry) {
+  const lines = (entry.warnings || []).map(themeWarningText);
+  if (entry.missing?.length) {
+    lines.push(t('settings.theme.incomplete_short', { count: entry.missing.length }));
+  }
+  return lines;
+}
+
+function addThemeOption(entry) {
+  const item = document.createElement('div');
+  item.className = 'ui-lang-item';
+  const row = document.createElement('div');
+  row.className = 'ui-lang-row';
+  const choice = document.createElement('button');
+  choice.type = 'button';
+  choice.className = 'ui-lang-choice';
+  choice.setAttribute('role', 'radio');
+  const selected = sameId(state.theme, entry.id);
+  choice.setAttribute('aria-checked', String(selected));
+  choice.classList.toggle('selected', selected);
+  choice.dataset.id = entry.id;
+  const radio = document.createElement('span');
+  radio.className = 'ui-lang-radio';
+  radio.setAttribute('aria-hidden', 'true');
+  const nameEl = document.createElement('span');
+  nameEl.className = 'ui-lang-name';
+  nameEl.textContent = entry.name;
+  choice.append(radio, nameEl);
+  if (!entry.builtin) {
+    const idEl = document.createElement('span');
+    idEl.className = 'ui-lang-code';
+    idEl.textContent = entry.id;
+    choice.append(idEl);
+  } else {
+    const badge = document.createElement('span');
+    badge.className = 'ui-lang-badge';
+    badge.textContent = t('settings.theme.builtin');
+    choice.append(badge);
+  }
+  choice.addEventListener('click', () => selectTheme(entry.id));
+  row.append(choice);
+
+  const warnings = entry.warnings || [];
+  const missing = entry.missing || [];
+  if (warnings.length || missing.length) {
+    const warning = document.createElement('button');
+    warning.type = 'button';
+    warning.className = 'ui-lang-warning';
+    const lines = themeWarningLines(entry);
+    const summary = [];
+    if (warnings.length) {
+      summary.push(t('settings.theme.warnings_summary', { count: warnings.length }));
+    }
+    if (missing.length) {
+      summary.push(t('settings.theme.incomplete_short', { count: missing.length }));
+    }
+    warning.title = lines.join('\n');
+    warning.setAttribute('aria-label', summary.join('; '));
+    const expanded = expandedThemeWarnings.has(entry.id);
+    warning.setAttribute('aria-expanded', String(expanded));
+    warning.innerHTML = WARNING_ICON;
+    warning.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (expandedThemeWarnings.has(entry.id)) expandedThemeWarnings.delete(entry.id);
+      else expandedThemeWarnings.add(entry.id);
+      renderThemes();
+    });
+    row.append(warning);
+  }
+
+  const actions = document.createElement('button');
+  actions.type = 'button';
+  actions.className = 'ui-lang-action';
+  actions.title = t('settings.theme.menu_aria');
+  actions.setAttribute('aria-label', `${t('settings.theme.menu_aria')}: ${entry.name}`);
+  actions.setAttribute('aria-haspopup', 'menu');
+  actions.innerHTML = MORE_ICON;
+  actions.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openThemeMenu(entry, actions);
+  });
+  row.append(actions);
+  item.append(row);
+
+  if ((warnings.length || missing.length) && expandedThemeWarnings.has(entry.id)) {
+    const details = document.createElement('div');
+    details.className = 'ui-lang-missing';
+    const heading = document.createElement('div');
+    heading.className = 'ui-lang-missing-title';
+    heading.textContent = [
+      warnings.length ? t('settings.theme.warnings_summary', { count: warnings.length }) : '',
+      missing.length ? t('settings.theme.incomplete_short', { count: missing.length }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    details.append(heading);
+    if (warnings.length) {
+      const label = document.createElement('div');
+      label.className = 'ui-lang-missing-label';
+      label.textContent = t('settings.theme.warning_details');
+      const list = document.createElement('div');
+      list.className = 'ui-theme-warning-list';
+      warnings.forEach((warning) => {
+        const line = document.createElement('div');
+        line.className = 'ui-theme-warning-line';
+        line.textContent = themeWarningText(warning);
+        list.append(line);
+      });
+      details.append(label, list);
+    }
+    if (missing.length) {
+      const label = document.createElement('div');
+      label.className = 'ui-lang-missing-label';
+      label.textContent = t('settings.ui_language.incomplete_details');
+      const list = document.createElement('div');
+      list.className = 'ui-lang-missing-list';
+      missing.forEach((key) => {
+        const code = document.createElement('code');
+        code.textContent = key;
+        list.append(code);
+      });
+      details.append(label, list);
+    }
+    item.append(details);
+  }
+  themeList.append(item);
+}
+
+function renderThemes() {
+  themeList.innerHTML = '';
+  themes.forEach((entry) => addThemeOption(entry));
+}
+
+async function selectTheme(id) {
+  const target = themes.find((theme) => sameId(theme.id, id))?.id || id;
+  if (sameId(target, state.theme)) return;
+  clearThemeMessages();
+  try {
+    await invoke('set_theme', { id: target });
+    state.theme = target;
+    await Theme.load();
+    renderThemes();
+  } catch (err) {
+    showThemeError(String(err));
+    await refreshThemesAndSettings();
+  }
+}
+
+async function refreshThemesAndSettings() {
+  try {
+    const [list, settings] = await Promise.all([
+      invoke('list_themes'),
+      invoke('get_settings'),
+    ]);
+    themes = Array.isArray(list) ? list : [];
+    state.theme = settings.theme || 'builtin:dark';
+  } catch (err) {
+    console.error('Не удалось загрузить список тем:', err);
+  }
+  try {
+    await Theme.load();
+  } catch (err) {
+    console.error('Не удалось загрузить тему интерфейса:', err);
+  }
+  renderThemes();
+}
+
+async function handleDroppedThemeFiles(files) {
+  clearThemeMessages();
+  const dropped = [...files];
+  if (!dropped.length) return;
+  let added = null;
+  for (const file of dropped) {
+    let content;
+    try {
+      content = await file.text();
+    } catch (err) {
+      showThemeError(String(err));
+      return;
+    }
+    let id = '';
+    try {
+      id = await invoke('theme_file_id', { filename: file.name });
+    } catch {}
+    const existing = themes.find((theme) => !theme.builtin && sameId(theme.id, id));
+    let overwrite = false;
+    if (existing) {
+      const ok = await askConfirm({
+        title: t('settings.theme.replace_title'),
+        text: t('settings.theme.replace_text', {
+          id: existing.id,
+          name: existing.name,
+        }),
+        acceptLabel: t('common.replace'),
+      });
+      if (!ok) continue;
+      overwrite = true;
+    }
+    try {
+      added = await invoke('add_theme', {
+        content,
+        filename: file.name,
+        overwrite,
+      });
+    } catch (err) {
+      showThemeError(String(err));
+      return;
+    }
+  }
+  if (added) showThemeStatus(t('settings.theme.added', { name: added.name }));
+  await refreshThemesAndSettings();
+}
+
+function setupThemeControls() {
+  openThemeFolder.addEventListener('click', () => {
+    invoke('open_themes_folder').catch((err) => showThemeError(String(err)));
+  });
+  createThemeTemplate.addEventListener('click', createThemeTemplateFlow);
+  document.addEventListener('mousedown', (e) => {
+    if (themeMenu.hidden) return;
+    if (themeMenu.contains(e.target) || themeList.contains(e.target.closest('.ui-lang-action'))) return;
+    closeThemeMenu();
+  });
+  window.addEventListener('scroll', closeThemeMenu, true);
+  window.addEventListener('resize', closeThemeMenu);
+  setupDropZone(themeDrop, handleDroppedThemeFiles);
 }
 
 function setCloseSliderPos(pos) {
@@ -1428,9 +1816,10 @@ window.addEventListener('keydown', (e) => {
 
 async function load() {
   try {
-    const [settings, list] = await Promise.all([
+    const [settings, list, themeInfos] = await Promise.all([
       invoke('get_settings'),
       invoke('list_languages'),
+      invoke('list_themes'),
     ]);
     state = {
       hotkey: settings.hotkey,
@@ -1442,9 +1831,11 @@ async function load() {
       voiceLanguage: settings.voice_language || '',
       closeProtection: Number(settings.close_protection) || 3,
       uiLanguage: settings.ui_language || '',
+      theme: settings.theme || 'builtin:dark',
       autostart: settings.autostart === true,
     };
     languages = Array.isArray(list) ? list : [];
+    themes = Array.isArray(themeInfos) ? themeInfos : [];
     if (state.voiceLanguage && !VOICE_LANGUAGES.some(([code]) => code === state.voiceLanguage)) {
       addVoiceLanguage(state.voiceLanguage, state.voiceLanguage, '');
     }
@@ -1457,9 +1848,15 @@ async function load() {
   } catch (err) {
     console.error('Не удалось получить список мониторов:', err);
   }
+  try {
+    await Theme.load();
+  } catch (err) {
+    console.error('Не удалось загрузить тему интерфейса:', err);
+  }
   await reloadLanguage();
 }
 
 buildVoiceLanguages();
 setupUiLanguageControls();
+setupThemeControls();
 load();

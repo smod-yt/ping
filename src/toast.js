@@ -16,5 +16,15 @@ async function refreshLanguage() {
   } catch {}
 }
 
-listen('ping:settings', refreshLanguage);
+async function refreshTheme() {
+  try {
+    await Theme.load();
+  } catch {}
+}
+
+listen('ping:settings', () => {
+  refreshLanguage();
+  refreshTheme();
+});
 refreshLanguage();
+refreshTheme();
