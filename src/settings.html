@@ -95,21 +95,35 @@
                   <label class="option screen-option">
                     <input type="radio" name="screen" value="primary" />
                     <span class="screen-card">
-                      <span class="screen-art">
+                      <span class="screen-art art-primary">
                         <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
-                          <g class="mon-on">
-                            <rect class="glow" x="17" y="9" width="62" height="42" rx="7" />
-                            <rect class="frame" x="18" y="10" width="60" height="40" rx="6" />
-                            <rect class="inner" x="22" y="14" width="52" height="32" rx="2" />
-                            <path class="neck" d="M43 50 L41 57 H55 L53 50" />
-                            <path class="base" d="M34 60 H62" />
-                            <rect class="pill" x="42" y="36" width="12" height="4" rx="2" />
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
                           </g>
-                          <g class="mon-dim">
-                            <rect class="frame" x="88" y="16" width="52" height="30" rx="5" />
-                            <rect class="inner" x="91.5" y="19.5" width="45" height="23" rx="1.5" />
-                            <path class="neck" d="M110 46 L108 53 H124 L122 46" />
-                            <path class="base" d="M101 56 H133" />
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(40 30)">
+                            <g class="cursor-shift">
+                              <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                            </g>
                           </g>
                         </svg>
                       </span>
@@ -119,28 +133,72 @@
                   <label class="option screen-option">
                     <input type="radio" name="screen" value="active" />
                     <span class="screen-card">
-                      <span class="screen-art">
+                      <span class="screen-art art-active">
                         <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
-                          <g class="mon-dim">
-                            <rect class="frame" x="14" y="16" width="56" height="34" rx="5" />
-                            <rect class="inner" x="18" y="20" width="48" height="26" rx="1.5" />
-                            <path class="neck" d="M38 50 L36 58 H52 L50 50" />
-                            <path class="base" d="M29 61 H59" />
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
                           </g>
-                          <g class="mon-on">
-                            <rect class="glow" x="83" y="9" width="64" height="44" rx="7" />
-                            <rect class="frame" x="84" y="10" width="62" height="42" rx="6" />
-                            <rect class="inner" x="88.5" y="14.5" width="53" height="33" rx="2" />
-                            <path class="neck" d="M111 52 L109 60 H127 L125 52" />
-                            <path class="base" d="M101 63 H135" />
-                            <g class="window">
-                              <rect class="win-bg" x="99" y="21" width="32" height="20" rx="2.5" />
-                              <rect class="win-bar" x="99" y="21" width="32" height="4" rx="2" />
-                              <rect class="win-bar" x="99" y="23" width="32" height="2" />
-                              <rect class="win-frame" x="99" y="21" width="32" height="20" rx="2.5" />
-                              <rect class="win-avatar" x="102.5" y="29" width="3" height="3" rx="0.7" />
-                              <rect class="win-line" x="108" y="29.4" width="12" height="1.4" rx="0.7" />
-                              <rect class="win-line dim" x="108" y="32.6" width="8" height="1.2" rx="0.6" />
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="appwin">
+                            <rect class="win-bg" x="32" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-bar-base" x="32" y="23" width="26" height="4" rx="2" />
+                            <rect class="win-bar-base" x="32" y="25" width="26" height="2" />
+                            <rect class="win-frame" x="32" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-avatar" x="35" y="29" width="3" height="3" rx="0.7" />
+                            <rect class="win-line" x="40" y="29.4" width="12" height="1.4" rx="0.7" />
+                            <rect class="win-line dim" x="40" y="32.6" width="8" height="1.2" rx="0.6" />
+                            <g class="win-hl hl-left">
+                              <rect class="win-bar-on" x="32" y="23" width="26" height="4" rx="2" />
+                              <rect class="win-bar-on" x="32" y="25" width="26" height="2" />
+                              <rect class="win-frame-on" x="32" y="23" width="26" height="14" rx="2" />
+                            </g>
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="appwin">
+                            <rect class="win-bg" x="102" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-bar-base" x="102" y="23" width="26" height="4" rx="2" />
+                            <rect class="win-bar-base" x="102" y="25" width="26" height="2" />
+                            <rect class="win-frame" x="102" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-avatar" x="105" y="29" width="3" height="3" rx="0.7" />
+                            <rect class="win-line" x="110" y="29.4" width="12" height="1.4" rx="0.7" />
+                            <rect class="win-line dim" x="110" y="32.6" width="8" height="1.2" rx="0.6" />
+                            <g class="win-hl hl-right">
+                              <rect class="win-bar-on" x="102" y="23" width="26" height="4" rx="2" />
+                              <rect class="win-bar-on" x="102" y="25" width="26" height="2" />
+                              <rect class="win-frame-on" x="102" y="23" width="26" height="14" rx="2" />
+                            </g>
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(42 32)">
+                            <g class="cursor-shift">
+                              <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
                             </g>
                           </g>
                         </svg>
@@ -151,25 +209,44 @@
                   <label class="option screen-option">
                     <input type="radio" name="screen" value="cursor" />
                     <span class="screen-card">
-                      <span class="screen-art">
+                      <span class="screen-art art-cursor">
                         <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
-                          <g class="mon-dim">
-                            <rect class="frame" x="14" y="16" width="56" height="34" rx="5" />
-                            <rect class="inner" x="18" y="20" width="48" height="26" rx="1.5" />
-                            <path class="neck" d="M38 50 L36 58 H52 L50 50" />
-                            <path class="base" d="M29 61 H59" />
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
                           </g>
-                          <g class="mon-on">
-                            <rect class="glow" x="83" y="9" width="64" height="44" rx="7" />
-                            <rect class="frame" x="84" y="10" width="62" height="42" rx="6" />
-                            <rect class="inner" x="88.5" y="14.5" width="53" height="33" rx="2" />
-                            <path class="neck" d="M111 52 L109 60 H127 L125 52" />
-                            <path class="base" d="M101 63 H135" />
-                            <circle class="dot-ring" cx="111.5" cy="29.5" r="5.5" />
-                            <circle class="ripple" cx="111.5" cy="29.5" r="4" />
-                            <circle class="ripple delay" cx="111.5" cy="29.5" r="4" />
-                            <circle class="dot" cx="111.5" cy="29.5" r="2.4" />
-                            <path class="cursor" d="M112 29 L112 44.5 L116 40.5 L119.2 47 L122 45.6 L118.9 39.2 L123.5 38.3 Z" />
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(40 31)">
+                            <g class="cursor-shift">
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                            </g>
                           </g>
                         </svg>
                       </span>
@@ -179,23 +256,49 @@
                   <label class="option screen-option">
                     <input type="radio" name="screen" value="custom" />
                     <span class="screen-card">
-                      <span class="screen-art">
+                      <span class="screen-art art-custom">
                         <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
-                          <g class="mon-dim">
-                            <rect class="frame" x="14" y="16" width="56" height="34" rx="5" />
-                            <rect class="inner" x="18" y="20" width="48" height="26" rx="1.5" />
-                            <path class="neck" d="M38 50 L36 58 H52 L50 50" />
-                            <path class="base" d="M29 61 H59" />
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
                           </g>
-                          <g class="mon-on">
-                            <rect class="glow" x="83" y="9" width="64" height="44" rx="7" />
-                            <rect class="frame" x="84" y="10" width="62" height="42" rx="6" />
-                            <rect class="inner" x="88.5" y="14.5" width="53" height="33" rx="2" />
-                            <path class="neck" d="M111 52 L109 60 H127 L125 52" />
-                            <path class="base" d="M101 63 H135" />
-                            <circle class="check-halo" cx="115" cy="31" r="13.5" />
-                            <circle class="check-circle" cx="115" cy="31" r="9.5" />
-                            <path class="check-mark" d="M110.6 31.2 L113.9 34.5 L119.7 28" />
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="check-badge check-left">
+                            <circle class="check-halo" cx="45" cy="30" r="10.5" />
+                            <circle class="check-circle" cx="45" cy="30" r="7.5" />
+                            <path class="check-mark" d="M41.8 30.3 L44.2 32.7 L48.6 27.7" />
+                          </g>
+                          <g class="check-badge check-right">
+                            <circle class="check-halo" cx="115" cy="30" r="10.5" />
+                            <circle class="check-circle" cx="115" cy="30" r="7.5" />
+                            <path class="check-mark" d="M111.8 30.3 L114.2 32.7 L118.6 27.7" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
                           </g>
                         </svg>
                       </span>
