@@ -1470,9 +1470,7 @@
 
 .level-slider.dragging .level-thumb,
 .level-slider.dragging .level-fill {
-  transition:
-    left 0.06s linear,
-    width 0.06s linear;
+  transition: none;
 }
 
 .level-slider.dragging .level-thumb {

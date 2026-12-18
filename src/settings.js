@@ -269,6 +269,7 @@ let monitors = [];
 let recording = false;
 let suspendReady = Promise.resolve();
 let cpDragging = false;
+let cpPointerId = null;
 let cpRaw = 2;
 
 function tokensOf(query) {
@@ -517,6 +518,10 @@ function endCloseDrag(cancelled) {
   if (!cpDragging) return;
   cpDragging = false;
   cpRoot.classList.remove('dragging');
+  try {
+    cpTrack.releasePointerCapture(cpPointerId);
+  } catch {}
+  cpPointerId = null;
   if (cancelled) renderCloseProtection();
   else commitCloseProtection(Math.round(cpRaw) + 1);
 }
@@ -525,20 +530,25 @@ cpTrack.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   cpTrack.focus({ preventScroll: true });
-  cpTrack.setPointerCapture(e.pointerId);
+  try {
+    cpTrack.setPointerCapture(e.pointerId);
+  } catch {}
   cpDragging = true;
+  cpPointerId = e.pointerId;
   cpRoot.classList.add('dragging');
   dragCloseSlider(e.clientX);
 });
-cpTrack.addEventListener('pointermove', (e) => {
-  if (cpDragging) dragCloseSlider(e.clientX);
+window.addEventListener('pointermove', (e) => {
+  if (cpDragging && e.pointerId === cpPointerId) dragCloseSlider(e.clientX);
 });
-cpTrack.addEventListener('pointerup', (e) => {
-  if (!cpDragging) return;
+window.addEventListener('pointerup', (e) => {
+  if (!cpDragging || e.pointerId !== cpPointerId) return;
   dragCloseSlider(e.clientX);
   endCloseDrag(false);
 });
-cpTrack.addEventListener('pointercancel', () => endCloseDrag(true));
+window.addEventListener('pointercancel', (e) => {
+  if (cpDragging && e.pointerId === cpPointerId) endCloseDrag(true);
+});
 cpTrack.addEventListener('keydown', (e) => {
   let next = state.closeProtection;
   if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
