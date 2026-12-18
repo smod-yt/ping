@@ -4,17 +4,18 @@
     "bg_canvas": "#f7f4fc",
     "bg_surface": "#ffffff",
     "bg_surface_elevated": "#e6ddf7",
-    "bg_code": "#efeaf7",
+    "bg_code": "#f7f4fc",
     "accent_solid": "#7c3aed",
-    "accent_end": "#6d28d9",
+    "accent_end": "#7435e8",
+    "accent_contrast": "#0d0c0b",
     "border_subtle": "#1a102b17",
     "text_primary": "#1a102b",
     "text_secondary": "#5a4c75",
     "text_muted": "#786a90"
   },
   "fonts": {
-    "ui": "Inter",
-    "code": "JetBrains Mono, Fira Code",
+    "ui": "Segoe UI",
+    "code": "Consolas",
     "ui_size": 15,
     "code_size": 13
   },

@@ -8,6 +8,7 @@
     "bg_code": "#11100e",
     "accent_solid": "#ff6214",
     "accent_end": "#e6480b",
+    "accent_contrast": "#ffffff",
     "border_subtle": "#ffffff12",
     "text_primary": "#f5f3f0",
     "text_secondary": "#a39e98",
@@ -15,8 +16,8 @@
   },
   "fonts": {
     // Comma-separated font names without CSS
-    "ui": "Inter",
-    "code": "JetBrains Mono, Fira Code",
+    "ui": "Segoe UI",
+    "code": "Consolas",
     "ui_size": 15,
     "code_size": 13
   },

@@ -218,6 +218,7 @@
         "editor_hint": "Changes are previewed in real time in all windows. Save or discard them with the buttons below.",
         "editor_title": "Theme settings",
         "fields": {
+          "accent_contrast": "Accent text and icon color",
           "accent_end": "Accent gradient end",
           "accent_solid": "Accent color",
           "bar_padding_x": "Input bar horizontal padding, px",

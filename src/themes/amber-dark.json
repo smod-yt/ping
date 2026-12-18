@@ -5,16 +5,17 @@
     "bg_surface": "#1a1710",
     "bg_surface_elevated": "#242016",
     "bg_code": "#11100b",
-    "accent_solid": "#facc15",
-    "accent_end": "#ca8a04",
+    "accent_solid": "#b8860b",
+    "accent_end": "#966909",
+    "accent_contrast": "#ffffff",
     "border_subtle": "#fde04714",
     "text_primary": "#fefce8",
     "text_secondary": "#c2ba9b",
     "text_muted": "#787158"
   },
   "fonts": {
-    "ui": "Inter",
-    "code": "JetBrains Mono, Fira Code",
+    "ui": "Segoe UI",
+    "code": "Consolas",
     "ui_size": 15,
     "code_size": 13
   },

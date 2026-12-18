@@ -234,7 +234,7 @@ const CLOSE_PROTECTION = {
 
 const THEME_COLOR_KEYS = [
   'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
-  'accent_solid', 'accent_end', 'border_subtle',
+  'accent_solid', 'accent_end', 'accent_contrast', 'border_subtle',
   'text_primary', 'text_secondary', 'text_muted',
 ];
 const THEME_WINDOW_FIELDS = [

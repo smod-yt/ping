@@ -11,8 +11,8 @@
   --text-primary: #f5f3f0;
   --text-secondary: #a39e98;
   --text-muted: #69645e;
-  --font-ui: Inter, -apple-system, "Segoe UI", sans-serif;
-  --font-code: "JetBrains Mono", "Fira Code", monospace;
+  --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-code: Consolas, ui-monospace, monospace;
   --ui-scale: 1;
   --code-scale: 1;
   --space-content-x: 20px;
@@ -69,6 +69,28 @@ body {
 
 .panel.no-anim {
   transition: none;
+}
+
+:root.theme-switching,
+:root.theme-switching *,
+:root.theme-switching *::before,
+:root.theme-switching *::after {
+  transition:
+    background-color 0.28s ease,
+    border-color 0.28s ease,
+    color 0.28s ease,
+    fill 0.28s ease,
+    stroke 0.28s ease,
+    box-shadow 0.28s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root.theme-switching,
+  :root.theme-switching *,
+  :root.theme-switching *::before,
+  :root.theme-switching *::after {
+    transition: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

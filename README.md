@@ -130,14 +130,15 @@ A theme file has a required `name` and optional sections `colors`, `fonts`, `win
     "bg_code": "#11100e",
     "accent_solid": "#ff6214",
     "accent_end": "#e6480b",
+    "accent_contrast": "#ffffff",
     "border_subtle": "#ffffff12",
     "text_primary": "#f5f3f0",
     "text_secondary": "#a39e98",
     "text_muted": "#69645e"
   },
   "fonts": {
-    "ui": "Inter",
-    "code": "JetBrains Mono, Fira Code",
+    "ui": "Segoe UI",
+    "code": "Consolas",
     "ui_size": 15,
     "code_size": 13
   },
@@ -161,7 +162,7 @@ A theme file has a required `name` and optional sections `colors`, `fonts`, `win
 }
 ```
 
-`window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically. `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
+`window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically; built-in themes use common system fonts (Segoe UI for the interface, Consolas for code), and on light themes the code background matches the main window background. `accent_contrast` sets the icon/text color on accent controls such as the microphone button (light on dark themes, dark on light themes). `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
 
 Use **Настройки → Внешний вид** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete user themes from the actions menu. All built-in themes except Custom can be forked but not edited or deleted directly; Custom can be edited in the file or in settings; deleting the selected user theme returns to the default dark theme.
 
@@ -196,7 +197,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Настройки → Локализация** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
-- **Interface themes** — Dark, Light, Ocean, Violet, Amber and Mono (each in dark and light variants) are built in, plus an editable built-in Custom theme; built-in names are localized; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Настройки → Внешний вид** (previewed in all windows with Save/Discard) or directly in their JSONC file. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
+- **Interface themes** — Dark, Light, Ocean, Violet, Amber and Mono (each in dark and light variants) are built in, plus an editable built-in Custom theme; built-in names are localized; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Настройки → Внешний вид** (previewed in all windows with Save/Discard) or directly in their JSONC file. Switching between light and dark themes smoothly transitions colors. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.

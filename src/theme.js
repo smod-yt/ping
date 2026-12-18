@@ -5,12 +5,14 @@ const Theme = (() => {
     bg_surface_elevated: '--bg-surface-elevated',
     bg_code: '--bg-code',
     accent_solid: '--accent-solid',
+    accent_contrast: '--accent-contrast',
     border_subtle: '--border-subtle',
     text_primary: '--text-primary',
     text_secondary: '--text-secondary',
     text_muted: '--text-muted',
   };
   let current = null;
+  let switchTimer = null;
 
   function parseHex(input) {
     if (typeof input !== 'string') return null;
@@ -28,20 +30,6 @@ const Theme = (() => {
       g: parseInt(hex.slice(2, 4), 16),
       b: parseInt(hex.slice(4, 6), 16),
     };
-  }
-
-  function relativeLuminance(c) {
-    const channel = (v) => {
-      const s = v / 255;
-      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
-  }
-
-  function contrastRatio(a, b) {
-    const la = relativeLuminance(a);
-    const lb = relativeLuminance(b);
-    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   }
 
   function apply(theme) {
@@ -64,20 +52,19 @@ const Theme = (() => {
         '--accent-glow',
         `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.25)`,
       );
-      const accentEndRgb = parseHex(colors.accent_end) || accentRgb;
-      const white = { r: 255, g: 255, b: 255 };
-      const whiteContrast = Math.min(
-        contrastRatio(white, accentRgb),
-        contrastRatio(white, accentEndRgb),
-      );
-      root.style.setProperty('--accent-contrast', whiteContrast >= 3 ? '#ffffff' : '#0d0c0b');
     }
     const canvasRgb = parseHex(colors.bg_canvas);
     if (canvasRgb) {
       const luminance = (0.2126 * canvasRgb.r + 0.7152 * canvasRgb.g + 0.0722 * canvasRgb.b) / 255;
       const scheme = luminance > 0.5 ? 'light' : 'dark';
+      const previousScheme = root.dataset.scheme;
       root.style.colorScheme = scheme;
       root.dataset.scheme = scheme;
+      if (previousScheme && previousScheme !== scheme) {
+        root.classList.add('theme-switching');
+        clearTimeout(switchTimer);
+        switchTimer = setTimeout(() => root.classList.remove('theme-switching'), 340);
+      }
     }
     const fonts = theme.fonts || {};
     if (typeof fonts.ui === 'string') root.style.setProperty('--font-ui', fonts.ui);
