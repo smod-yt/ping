@@ -116,7 +116,7 @@ When you play a game in **exclusive fullscreen** and switch to another window, t
 
 ## Resource consumption and stack
 
-Ping is designed to stay out of the way: while hidden in the background it is one Rust process with near-zero CPU usage and no polling or network activity; its working set is around 5-10 MB in the background. Conversation history lives only in memory.
+Ping is designed to stay out of the way: while hidden in the background it uses near-zero CPU with no polling or network activity. Most of the memory belongs to WebView2: right after launch in the background the processes total about 90 MB of private working set (8 processes: the Rust process and its WebView2 helpers), and about 120–130 MB after the window has been opened and used. The Rust process itself is about 5 MB of private working set (around 30 MB working set). Conversation history lives only in memory.
 
 Stack:
 
