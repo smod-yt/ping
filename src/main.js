@@ -28,6 +28,7 @@ const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-ri
 let calculatorOn = true;
 let voiceInputOn = true;
 let voiceLanguage = '';
+let closeProtection = 3;
 
 function syncSettings() {
   invoke('get_settings')
@@ -36,6 +37,7 @@ function syncSettings() {
       calculatorOn = settings.calculator !== false;
       voiceInputOn = settings.voice_input !== false;
       voiceLanguage = settings.voice_language || '';
+      closeProtection = Math.min(4, Math.max(1, Number(settings.close_protection) || 3));
       updateCalc();
       applyVoiceButton();
       syncProtected();
@@ -323,13 +325,20 @@ let lastProtected = false;
 let closeArmed = false;
 let closeTimer = 0;
 
-// Closing loses the draft or a running answer; math expressions are throwaway.
+// Levels are cumulative: 2 — input/voice, 3 — generation, 4 — finished answer.
 function isProtected() {
-  return (
-    busy ||
+  if (closeProtection <= 1) return false;
+  if (
     recognition !== null ||
     (input.value.trim() !== '' && calcFor(input.value) === null)
-  );
+  ) {
+    return true;
+  }
+  if (closeProtection >= 3 && busy) return true;
+  if (closeProtection >= 4 && !busy && Boolean(answerEl && (answerText || reasoningText))) {
+    return true;
+  }
+  return false;
 }
 
 function syncProtected() {

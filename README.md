@@ -49,7 +49,8 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "position": "center-below",
   "calculator": true,
   "voice_input": true,
-  "voice_language": ""
+  "voice_language": "",
+  "close_protection": 3
 }
 ```
 
@@ -62,6 +63,7 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `calculator` — inline calculator mode, `true` by default.
 - `voice_input` — microphone button for voice input, `true` by default. It is unavailable if WebView2 doesn't support the Web Speech API.
 - `voice_language` — speech recognition language as a BCP 47 code (for example `ru-RU` or `en-US`); empty uses the system language. Can be chosen in **Настройки → Локализация**.
+- `close_protection` — accidental-close protection level from `1` to `4` (default `3`): `1` off, `2` while typing or dictating, `3` also during generation, `4` also while a finished answer is shown. Each level includes the previous ones. Can be changed with the slider in **Настройки → Окно и экран**.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
@@ -77,7 +79,7 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor) and pick the window position on a screen diagram. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you can choose the voice input language from a searchable list (popular languages first, plus many more). Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you can choose the voice input language from a searchable list (popular languages first, plus many more). Other categories are not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Настройки → Запуск**.
 - **Выйти** — fully quits the app.
 
@@ -104,7 +106,9 @@ The interface text is currently Russian; localization is planned.
 
 ## Protection against accidental closing
 
-Ping asks for confirmation before closing if you have an unsent draft, are dictating, or an answer is still being generated. The first close attempt (`Esc`, clicking outside, or the hotkey) does not close the window — a small toast **«Повторите действие, чтобы закрыть»** appears next to it for a while (above for bottom positions, below for top positions). Repeat any close action during that time (second `Esc`, second click outside, hotkey again) to force close. While voice input is active, clicking outside does not close the window at all.
+The protection level is chosen with a slider in **Настройки → Окно и экран**: 1 — off, 2 — while typing or dictating, 3 — also while an answer is being generated (default), 4 — also while a finished answer is shown. Each level includes all previous ones.
+
+When protected, Ping asks for confirmation before closing: the first close attempt (`Esc`, clicking outside, or the hotkey) does not close the window — a small toast **«Повторите действие, чтобы закрыть»** appears next to it for a while (above for bottom positions, below for top positions). Repeat any close action during that time (second `Esc`, second click outside, hotkey again) to force close. While voice input is active, clicking outside does not close the window at all.
 
 When calculator mode is enabled, a draft that is only a valid math expression, or an idle window with no text, closes without confirmation. The prompt hides and the confirmation resets when you type, send, start or stop voice input, close, or when the window stops being protected.
 
@@ -137,7 +141,7 @@ Stack:
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Open tray menu | Right-click the tray icon |
 | Open settings | Right-click the tray icon → **Настройки** (search: `Ctrl+F`, close: `Esc`) |
-| Change screen or position | **Настройки → Окно и экран** |
+| Change screen, position or close protection | **Настройки → Окно и экран** |
 | Change hotkey, calculator or voice input | **Настройки → Ввод** |
 | Enable or disable autostart | **Настройки → Запуск** (or tray → **Автозапуск**) |
 | Change voice input language | **Настройки → Локализация** |
@@ -153,7 +157,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (voice input language); other categories are still placeholders.
+- The settings window implements only **Окно и экран** (screen, position, close protection), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (voice input language); other categories are still placeholders.
 - Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).

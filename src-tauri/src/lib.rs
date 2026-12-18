@@ -42,6 +42,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_close_protection() -> u8 {
+    3
+}
+
+fn normalize_close_protection(level: u8) -> u8 {
+    level.clamp(1, 4)
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
     api_key: String,
@@ -60,6 +68,8 @@ struct Config {
     voice_input: bool,
     #[serde(default)]
     voice_language: String,
+    #[serde(default = "default_close_protection")]
+    close_protection: u8,
 }
 
 impl Default for Config {
@@ -75,6 +85,7 @@ impl Default for Config {
             calculator: true,
             voice_input: true,
             voice_language: String::new(),
+            close_protection: default_close_protection(),
         }
     }
 }
@@ -88,6 +99,7 @@ struct Settings {
     calculator: bool,
     voice_input: bool,
     voice_language: String,
+    close_protection: u8,
     autostart: bool,
     version: String,
 }
@@ -309,6 +321,7 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         calculator: cfg.calculator,
         voice_input: cfg.voice_input,
         voice_language: cfg.voice_language,
+        close_protection: normalize_close_protection(cfg.close_protection),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
     })
@@ -354,6 +367,15 @@ fn set_input(
     cfg.calculator = calculator;
     cfg.voice_input = voice_input;
     cfg.voice_language = voice_language.trim().to_string();
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn set_close_protection(app: AppHandle, level: u8) -> Result<(), String> {
+    let mut cfg = read_config_file(&app)?;
+    cfg.close_protection = normalize_close_protection(level);
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     Ok(())
@@ -1049,6 +1071,7 @@ pub fn run() {
             get_settings,
             set_autostart,
             set_input,
+            set_close_protection,
             set_placement,
             list_monitors,
             set_hotkey,

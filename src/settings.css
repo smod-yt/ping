@@ -1333,6 +1333,188 @@
   font-weight: 500;
 }
 
+.level-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.level-now-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+#cp-level {
+  color: var(--accent-solid);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+#cp-name {
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+#cp-desc {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.level-control {
+  position: relative;
+  padding: 0 34px;
+}
+
+.level-track {
+  position: relative;
+  height: 28px;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.level-rail,
+.level-fill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 4px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+}
+
+.level-rail {
+  right: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.level-fill {
+  width: 0;
+  background: var(--accent-gradient);
+  box-shadow: 0 0 10px var(--accent-glow);
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.level-dot {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.55;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.level-dot[data-level="1"] {
+  left: 0;
+}
+
+.level-dot[data-level="2"] {
+  left: 33.3333%;
+}
+
+.level-dot[data-level="3"] {
+  left: 66.6667%;
+}
+
+.level-dot[data-level="4"] {
+  left: 100%;
+}
+
+.level-dot.on {
+  background: var(--accent-solid);
+  opacity: 1;
+}
+
+.level-dot.current {
+  opacity: 0;
+}
+
+.level-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  box-shadow:
+    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0.5px 0 rgba(255, 200, 160, 0.18),
+    0 0 0 3px rgba(255, 98, 20, 0.14),
+    0 4px 14px var(--accent-glow);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.level-slider.dragging .level-thumb,
+.level-slider.dragging .level-fill {
+  transition:
+    left 0.06s linear,
+    width 0.06s linear;
+}
+
+.level-slider.dragging .level-thumb {
+  box-shadow:
+    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0.5px 0 rgba(255, 200, 160, 0.18),
+    0 0 0 4px rgba(255, 98, 20, 0.18),
+    0 4px 18px var(--accent-glow);
+}
+
+.level-track:focus-visible .level-thumb {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 3px;
+}
+
+.level-labels {
+  position: relative;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.level-labels span {
+  position: absolute;
+  top: 0;
+  left: calc(var(--p) * 100%);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: color 0.15s ease;
+}
+
+.level-labels span.on {
+  color: var(--text-secondary);
+}
+
+.level-labels span.current {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -1507,7 +1689,11 @@
   .pos-pill,
   .hotkey,
   .switch-track,
-  .switch-track::after {
+  .switch-track::after,
+  .level-fill,
+  .level-dot,
+  .level-thumb,
+  .level-labels span {
     transition: none;
   }
 

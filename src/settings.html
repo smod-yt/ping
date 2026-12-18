@@ -328,6 +328,46 @@
                   <div class="position-picked"><span>Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
                 </div>
               </section>
+              <section class="setting-group" data-cat="window" data-setting="close_protection">
+                <h2 class="setting-title">Защита от случайного закрытия</h2>
+                <p class="setting-hint">На каких этапах работы окно не закроется с первого раза, а попросит повторить действие. Каждый уровень включает все предыдущие.</p>
+                <div class="level-slider" id="close-protection">
+                  <div class="level-now">
+                    <div class="level-now-head">
+                      <span id="cp-level">Уровень 3</span>
+                      <strong id="cp-name">Генерация ответа</strong>
+                    </div>
+                    <p id="cp-desc">Защита при вводе и во время генерации ответа.</p>
+                  </div>
+                  <div class="level-control">
+                    <div
+                      class="level-track"
+                      id="cp-track"
+                      role="slider"
+                      tabindex="0"
+                      aria-label="Защита от случайного закрытия"
+                      aria-valuemin="1"
+                      aria-valuemax="4"
+                      aria-valuenow="3"
+                      aria-valuetext="Уровень 3 — Генерация ответа"
+                    >
+                      <div class="level-rail" aria-hidden="true"></div>
+                      <div class="level-fill" id="cp-fill" aria-hidden="true"></div>
+                      <span class="level-dot" data-level="1" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="2" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="3" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="4" aria-hidden="true"></span>
+                      <div class="level-thumb" id="cp-thumb" aria-hidden="true"></div>
+                    </div>
+                    <div class="level-labels" id="cp-labels" aria-hidden="true">
+                      <span data-level="1" style="--p: 0">Выкл</span>
+                      <span data-level="2" style="--p: 0.3333">Ввод</span>
+                      <span data-level="3" style="--p: 0.6667">Генерация</span>
+                      <span data-level="4" style="--p: 1">Ответ</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
               <section class="setting-group" data-cat="input" data-setting="hotkey">
                 <h2 class="setting-title">Горячая клавиша</h2>
                 <p class="setting-hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>

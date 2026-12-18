@@ -5,10 +5,11 @@ const { listen } = window.__TAURI__.event;
 const CATEGORIES = {
   window: {
     title: 'Окно и экран',
-    description: 'Экран вызова и положение окна на экране.',
+    description: 'Экран вызова, положение окна и защита от случайного закрытия.',
     keywords: [
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
+      'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
     ],
   },
   input: {
@@ -50,6 +51,11 @@ const CATEGORIES = {
 const SETTING_KEYWORDS = {
   screen: ['экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'выбранный', 'вызов'],
   position: ['положение', 'позиция', 'центр', 'верх', 'низ', 'угол', 'схема', 'окно'],
+  close_protection: [
+    'закрытие', 'закрыть', 'закрывать', 'случайное', 'защита', 'подтверждение', 'повторите',
+    'esc', 'клик', 'фокус', 'уровень', 'ползунок', 'выключено', 'ввод', 'генерация', 'ответ',
+    'draft', 'close', 'protection',
+  ],
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space'],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
@@ -201,6 +207,13 @@ const POSITIONS = {
   'bottom-right': 'Правый нижний угол',
 };
 
+const CLOSE_PROTECTION = {
+  1: { name: 'Выключено', desc: 'Подтверждение не запрашивается — окно закрывается сразу.' },
+  2: { name: 'Ввод', desc: 'Защита при неотправленном тексте и голосовом вводе.' },
+  3: { name: 'Генерация ответа', desc: 'Включает ввод и защиту, пока генерируется ответ.' },
+  4: { name: 'Готовый ответ', desc: 'Включает ввод, генерацию и защиту, когда ответ уже готов.' },
+};
+
 const buttons = [...document.querySelectorAll('.cat')];
 const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
 const search = document.getElementById('search');
@@ -230,6 +243,15 @@ const hotkeyError = document.getElementById('hotkey-error');
 const versionEl = document.getElementById('version');
 const screenRadios = [...document.querySelectorAll('input[name="screen"]')];
 const positionRadios = [...document.querySelectorAll('input[name="position"]')];
+const cpRoot = document.getElementById('close-protection');
+const cpTrack = document.getElementById('cp-track');
+const cpFill = document.getElementById('cp-fill');
+const cpThumb = document.getElementById('cp-thumb');
+const cpLevel = document.getElementById('cp-level');
+const cpName = document.getElementById('cp-name');
+const cpDesc = document.getElementById('cp-desc');
+const cpDots = [...cpTrack.querySelectorAll('.level-dot')];
+const cpLabels = [...document.querySelectorAll('#cp-labels span')];
 
 let activeId = 'window';
 let state = {
@@ -240,11 +262,14 @@ let state = {
   calculator: true,
   voiceInput: true,
   voiceLanguage: '',
+  closeProtection: 3,
   autostart: false,
 };
 let monitors = [];
 let recording = false;
 let suspendReady = Promise.resolve();
+let cpDragging = false;
+let cpRaw = 2;
 
 function tokensOf(query) {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -370,6 +395,7 @@ function renderControls() {
   voiceToggle.checked = voiceOn;
   voiceState.textContent = !SPEECH_SUPPORTED ? 'Недоступно' : voiceOn ? 'Включён' : 'Выключен';
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
+  renderCloseProtection();
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? 'Включён' : 'Выключен';
   langSearch.disabled = !SPEECH_SUPPORTED;
@@ -421,6 +447,108 @@ function saveInput() {
     voiceLanguage: state.voiceLanguage,
   }).catch((err) => console.error('Не удалось сохранить настройки ввода:', err));
 }
+
+function setCloseSliderPos(pos) {
+  const pct = (Math.min(3, Math.max(0, pos)) / 3) * 100;
+  cpThumb.style.left = `${pct}%`;
+  cpFill.style.width = `${pct}%`;
+}
+
+function setCloseSliderMarks(level) {
+  cpDots.forEach((dot) => {
+    const l = Number(dot.dataset.level);
+    dot.classList.toggle('on', l <= level);
+    dot.classList.toggle('current', l === level);
+  });
+  cpLabels.forEach((label) => {
+    const l = Number(label.dataset.level);
+    label.classList.toggle('on', l <= level);
+    label.classList.toggle('current', l === level);
+  });
+}
+
+function renderCloseProtection() {
+  const level = Math.min(4, Math.max(1, Math.round(Number(state.closeProtection) || 3)));
+  state.closeProtection = level;
+  const info = CLOSE_PROTECTION[level];
+  cpLevel.textContent = `Уровень ${level}`;
+  cpName.textContent = info.name;
+  cpDesc.textContent = info.desc;
+  cpTrack.setAttribute('aria-valuenow', String(level));
+  cpTrack.setAttribute('aria-valuetext', `Уровень ${level} — ${info.name}`);
+  setCloseSliderMarks(level);
+  if (!cpDragging) setCloseSliderPos(level - 1);
+}
+
+function commitCloseProtection(level) {
+  const next = Math.min(4, Math.max(1, Math.round(level)));
+  const changed = next !== state.closeProtection;
+  state.closeProtection = next;
+  renderCloseProtection();
+  if (changed) {
+    invoke('set_close_protection', { level: next }).catch((err) =>
+      console.error('Не удалось сохранить защиту от закрытия:', err),
+    );
+  }
+}
+
+function closeRawFromX(clientX) {
+  const rect = cpTrack.getBoundingClientRect();
+  const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return t * 3;
+}
+
+// Pulls the thumb toward the nearest point as the pointer approaches it.
+function closeMagneticPos(raw) {
+  const nearest = Math.round(raw);
+  const dist = Math.abs(raw - nearest);
+  if (dist >= 0.5) return raw;
+  const pull = (1 - dist / 0.5) ** 1.6;
+  return raw + (nearest - raw) * pull;
+}
+
+function dragCloseSlider(clientX) {
+  cpRaw = closeRawFromX(clientX);
+  setCloseSliderPos(closeMagneticPos(cpRaw));
+  setCloseSliderMarks(Math.round(cpRaw) + 1);
+}
+
+function endCloseDrag(cancelled) {
+  if (!cpDragging) return;
+  cpDragging = false;
+  cpRoot.classList.remove('dragging');
+  if (cancelled) renderCloseProtection();
+  else commitCloseProtection(Math.round(cpRaw) + 1);
+}
+
+cpTrack.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  cpTrack.focus({ preventScroll: true });
+  cpTrack.setPointerCapture(e.pointerId);
+  cpDragging = true;
+  cpRoot.classList.add('dragging');
+  dragCloseSlider(e.clientX);
+});
+cpTrack.addEventListener('pointermove', (e) => {
+  if (cpDragging) dragCloseSlider(e.clientX);
+});
+cpTrack.addEventListener('pointerup', (e) => {
+  if (!cpDragging) return;
+  dragCloseSlider(e.clientX);
+  endCloseDrag(false);
+});
+cpTrack.addEventListener('pointercancel', () => endCloseDrag(true));
+cpTrack.addEventListener('keydown', (e) => {
+  let next = state.closeProtection;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+  else if (e.key === 'Home') next = 1;
+  else if (e.key === 'End') next = 4;
+  else return;
+  e.preventDefault();
+  commitCloseProtection(next);
+});
 
 function savePlacement() {
   invoke('set_placement', {
@@ -605,6 +733,7 @@ async function load() {
       calculator: settings.calculator !== false,
       voiceInput: settings.voice_input !== false,
       voiceLanguage: settings.voice_language || '',
+      closeProtection: Number(settings.close_protection) || 3,
       autostart: settings.autostart === true,
     };
     if (state.voiceLanguage && !VOICE_LANGUAGES.some(([code]) => code === state.voiceLanguage)) {
