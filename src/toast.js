@@ -8,3 +8,13 @@ listen('toast:show', () => {
 });
 
 listen('toast:hide', () => toast.classList.remove('show'));
+
+async function refreshLanguage() {
+  try {
+    await I18n.load();
+    I18n.apply();
+  } catch {}
+}
+
+listen('ping:settings', refreshLanguage);
+refreshLanguage();

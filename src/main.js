@@ -21,14 +21,38 @@ const STOP_ICON =
 const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 
-const IDLE_PLACEHOLDER = 'Что хотите спросить?';
-const FOLLOW_UP_PLACEHOLDER = 'Уточнить детали...';
+const t = I18n.t;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
 
 let calculatorOn = true;
 let voiceInputOn = true;
 let voiceLanguage = '';
 let closeProtection = 3;
+
+function updatePlaceholder() {
+  input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
+}
+
+function applyLanguage() {
+  updatePlaceholder();
+  sendBtn.title = busy ? t('main.stop') : t('main.send');
+  micBtn.title = recognition ? t('main.voice_stop') : t('main.voice');
+  document.querySelectorAll('.code-copy').forEach((btn) => {
+    btn.title = t('main.code_copy_title');
+    const label = btn.querySelector('span');
+    if (label && !btn.classList.contains('copied')) label.textContent = t('main.code_copy');
+  });
+  document.querySelectorAll('.answer-copy').forEach((btn) => {
+    btn.title = t('main.answer_copy_title');
+  });
+  if (answerEl) renderAnswer();
+}
+
+function refreshLanguage() {
+  return I18n.load()
+    .then(applyLanguage)
+    .catch(() => {});
+}
 
 function syncSettings() {
   invoke('get_settings')
@@ -41,6 +65,7 @@ function syncSettings() {
       updateCalc();
       applyVoiceButton();
       syncProtected();
+      return refreshLanguage();
     })
     .catch(() => {});
 }
@@ -255,10 +280,10 @@ function enhanceCode(root) {
         html = hljs.highlight(raw, { language: guess, ignoreIllegals: true }).value;
         langName = guessLang.name;
       } else {
-        langName = 'Текст';
+        langName = t('main.text_lang');
       }
     } else {
-      langName = 'Текст';
+      langName = t('main.text_lang');
     }
     codeEl.textContent = raw;
     if (html !== null) {
@@ -276,8 +301,11 @@ function enhanceCode(root) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'copy-btn code-copy';
-    btn.title = 'Копировать код';
-    btn.innerHTML = `${COPY_ICON}<span>Копировать</span>`;
+    btn.title = t('main.code_copy_title');
+    btn.innerHTML = COPY_ICON;
+    const btnText = document.createElement('span');
+    btnText.textContent = t('main.code_copy');
+    btn.append(btnText);
     head.append(label, btn);
     pre.replaceWith(block);
     block.append(head, pre);
@@ -307,11 +335,11 @@ async function copyText(text, btn) {
   const label = btn.querySelector('span');
   if (!btn.dataset.label && label) btn.dataset.label = label.textContent;
   btn.classList.add('copied');
-  if (label) label.textContent = 'Скопировано';
+  if (label) label.textContent = t('main.copied');
   clearTimeout(btn._copyTimer);
   btn._copyTimer = setTimeout(() => {
     btn.classList.remove('copied');
-    if (label) label.textContent = btn.dataset.label || 'Копировать';
+    if (label) label.textContent = t('main.code_copy');
   }, 1500);
 }
 
@@ -460,7 +488,7 @@ function renderAnswer() {
       thoughtsEl.hidden = !showThoughts;
       if (showThoughts) {
         const thinking = busy && !answerText;
-        thoughtsLabel.textContent = thinking ? 'Думает…' : 'Размышления';
+        thoughtsLabel.textContent = thinking ? t('main.thoughts_thinking') : t('main.thoughts_label');
         thoughtsLabel.classList.toggle('shimmer', thinking);
         thoughtsToggle.setAttribute('aria-expanded', String(thoughtsOpen));
         thoughtsEl.classList.toggle('open', thoughtsOpen);
@@ -487,7 +515,7 @@ function renderAnswer() {
 function setBusy(value) {
   busy = value;
   sendBtn.innerHTML = value ? STOP_ICON : SEND_ICON;
-  sendBtn.title = value ? 'Остановить' : 'Отправить';
+  sendBtn.title = value ? t('main.stop') : t('main.send');
   sendBtn.classList.toggle('stop', value);
   syncProtected();
   renderAnswer();
@@ -528,11 +556,12 @@ async function send() {
   answerActions = document.createElement('div');
   answerActions.className = 'answer-actions';
   answerActions.hidden = true;
-  answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button" title="Копировать ответ">${COPY_ICON}</button>`;
+  answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button">${COPY_ICON}</button>`;
+  answerActions.querySelector('.answer-copy').title = t('main.answer_copy_title');
   answerEl.append(answerBody, answerActions);
   content.append(answerEl);
 
-  input.placeholder = FOLLOW_UP_PLACEHOLDER;
+  updatePlaceholder();
   setBusy(true);
   scheduleHeight();
 
@@ -557,9 +586,9 @@ function reset() {
   updateCalc();
   stickToBottom = true;
   lastScrollTop = 0;
-  input.placeholder = IDLE_PLACEHOLDER;
+  updatePlaceholder();
   sendBtn.innerHTML = SEND_ICON;
-  sendBtn.title = 'Отправить';
+  sendBtn.title = t('main.send');
   sendBtn.classList.remove('stop');
 
   // Jump to the hidden state without animating, then fade in on the next frame
@@ -724,7 +753,7 @@ let recognition = null;
 function setListening(on) {
   micBtn.classList.toggle('listening', on);
   micBtn.innerHTML = on ? STOP_ICON : MIC_ICON;
-  micBtn.title = on ? 'Остановить голосовой ввод' : 'Голосовой ввод';
+  micBtn.title = on ? t('main.voice_stop') : t('main.voice');
   invoke('set_listening', { on }).catch(() => {});
   disarmClose();
   syncProtected();
@@ -789,3 +818,4 @@ window.addEventListener('focus', () => input.focus());
 
 input.focus();
 syncHeight();
+refreshLanguage();

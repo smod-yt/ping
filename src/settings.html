@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ping — Настройки</title>
+    <title data-i18n="settings.window_title">Ping — Настройки</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
     <div class="settings">
       <header class="settings-head" data-tauri-drag-region>
-        <div class="head-title" data-tauri-drag-region>Ping <span>•</span> Настройки</div>
+        <div class="head-title" data-tauri-drag-region>Ping <span>•</span> <span data-i18n="settings.header">Настройки</span></div>
         <div class="search-wrap">
           <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
@@ -20,13 +20,15 @@
             id="search"
             type="search"
             placeholder="Поиск настроек..."
+            data-i18n-placeholder="settings.search_placeholder"
             autocomplete="off"
             spellcheck="false"
             aria-label="Поиск настроек"
+            data-i18n-aria-label="settings.search_aria"
           />
           <kbd class="search-kbd">Ctrl + F</kbd>
         </div>
-        <button id="close" class="close-btn" type="button" title="Закрыть" aria-label="Закрыть">
+        <button id="close" class="close-btn" type="button" title="Закрыть" aria-label="Закрыть" data-i18n-title="common.close" data-i18n-aria-label="common.close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -34,27 +36,27 @@
       </header>
       <div class="settings-body">
         <aside class="settings-side">
-          <nav class="cat-list" aria-label="Категории настроек">
+          <nav class="cat-list" aria-label="Категории настроек" data-i18n-aria-label="settings.categories_aria">
             <button class="cat active" data-cat="window" type="button" aria-current="page">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="4" width="18" height="12" rx="2" />
                 <path d="M8 20h8M12 16v4" />
               </svg>
-              <span>Окно и экран</span>
+              <span data-i18n="cat.window.title">Окно и экран</span>
             </button>
             <button class="cat" data-cat="input" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="5" width="20" height="14" rx="2" />
                 <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6" />
               </svg>
-              <span>Ввод</span>
+              <span data-i18n="cat.input.title">Ввод</span>
             </button>
             <button class="cat" data-cat="startup" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 4v8" />
                 <path d="M7.5 6.5a7 7 0 1 0 9 0" />
               </svg>
-              <span>Запуск</span>
+              <span data-i18n="cat.startup.title">Запуск</span>
             </button>
             <button class="cat" data-cat="appearance" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -62,21 +64,21 @@
                 <circle cx="16" cy="7" r="2" />
                 <circle cx="10" cy="17" r="2" />
               </svg>
-              <span>Внешний вид</span>
+              <span data-i18n="cat.appearance.title">Внешний вид</span>
             </button>
             <button class="cat" data-cat="language" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" />
                 <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
               </svg>
-              <span>Локализация</span>
+              <span data-i18n="cat.language.title">Локализация</span>
             </button>
             <button class="cat" data-cat="providers" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />
                 <path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7Z" />
               </svg>
-              <span>Провайдеры и модели</span>
+              <span data-i18n="cat.providers.title">Провайдеры и модели</span>
             </button>
           </nav>
           <div class="side-foot" id="version">v0.1.0</div>
@@ -89,9 +91,9 @@
           <div class="cat-body">
             <div id="setting-groups" class="setting-groups" hidden>
               <section class="setting-group" data-cat="window" data-setting="screen">
-                <h2 class="setting-title">Экран вызова</h2>
-                <p class="setting-hint">На каком мониторе открывать окно.</p>
-                <div class="options options-grid screen-grid" role="radiogroup" aria-label="Экран вызова">
+                <h2 class="setting-title" data-i18n="settings.screen.title">Экран вызова</h2>
+                <p class="setting-hint" data-i18n="settings.screen.hint">На каком мониторе открывать окно.</p>
+                <div class="options options-grid screen-grid" role="radiogroup" aria-label="Экран вызова" data-i18n-aria-label="settings.screen.title">
                   <label class="option screen-option">
                     <input type="radio" name="screen" value="primary" />
                     <span class="screen-card">
@@ -127,7 +129,7 @@
                           </g>
                         </svg>
                       </span>
-                      <span class="screen-label">Основной</span>
+                      <span class="screen-label" data-i18n="screen.primary">Основной</span>
                     </span>
                   </label>
                   <label class="option screen-option">
@@ -203,7 +205,7 @@
                           </g>
                         </svg>
                       </span>
-                      <span class="screen-label">Активный</span>
+                      <span class="screen-label" data-i18n="screen.active">Активный</span>
                     </span>
                   </label>
                   <label class="option screen-option">
@@ -250,7 +252,7 @@
                           </g>
                         </svg>
                       </span>
-                      <span class="screen-label">Под курсором</span>
+                      <span class="screen-label" data-i18n="screen.cursor">Под курсором</span>
                     </span>
                   </label>
                   <label class="option screen-option">
@@ -302,35 +304,35 @@
                           </g>
                         </svg>
                       </span>
-                      <span class="screen-label">Выбранный</span>
+                      <span class="screen-label" data-i18n="screen.custom">Выбранный</span>
                     </span>
                   </label>
                 </div>
                 <label class="field" id="monitor-field" hidden>
-                  <span>Монитор</span>
+                  <span data-i18n="settings.monitor.label">Монитор</span>
                   <select id="monitor-select"></select>
                 </label>
               </section>
               <section class="setting-group" data-cat="window" data-setting="position">
-                <h2 class="setting-title">Положение окна</h2>
-                <p class="setting-hint">От верхних позиций окно растёт вниз, от нижних — вверх; уведомление появляется с противоположной стороны от края.</p>
+                <h2 class="setting-title" data-i18n="settings.position.title">Положение окна</h2>
+                <p class="setting-hint" data-i18n="settings.position.hint">От верхних позиций окно растёт вниз, от нижних — вверх; уведомление появляется с противоположной стороны от края.</p>
                 <div class="position-picker">
-                  <div class="screen-map" id="screen-map" data-position="center-below" role="radiogroup" aria-label="Положение окна">
-                    <label class="pos pos-top-left" title="Левый верхний угол"><input type="radio" name="position" value="top-left" aria-label="Левый верхний угол" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-top-center" title="По центру вверху"><input type="radio" name="position" value="top-center" aria-label="По центру вверху" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-top-right" title="Правый верхний угол"><input type="radio" name="position" value="top-right" aria-label="Правый верхний угол" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-center-above" title="Чуть выше центра"><input type="radio" name="position" value="center-above" aria-label="Чуть выше центра" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-center-below" title="Чуть ниже центра"><input type="radio" name="position" value="center-below" aria-label="Чуть ниже центра" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-bottom-left" title="Левый нижний угол"><input type="radio" name="position" value="bottom-left" aria-label="Левый нижний угол" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-bottom-center" title="По центру внизу"><input type="radio" name="position" value="bottom-center" aria-label="По центру внизу" /><span class="pos-pill"></span></label>
-                    <label class="pos pos-bottom-right" title="Правый нижний угол"><input type="radio" name="position" value="bottom-right" aria-label="Правый нижний угол" /><span class="pos-pill"></span></label>
+                  <div class="screen-map" id="screen-map" data-position="center-below" role="radiogroup" aria-label="Положение окна" data-i18n-aria-label="settings.position.title">
+                    <label class="pos pos-top-left" title="Левый верхний угол" data-i18n-title="position.top_left"><input type="radio" name="position" value="top-left" aria-label="Левый верхний угол" data-i18n-aria-label="position.top_left" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-top-center" title="По центру вверху" data-i18n-title="position.top_center"><input type="radio" name="position" value="top-center" aria-label="По центру вверху" data-i18n-aria-label="position.top_center" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-top-right" title="Правый верхний угол" data-i18n-title="position.top_right"><input type="radio" name="position" value="top-right" aria-label="Правый верхний угол" data-i18n-aria-label="position.top_right" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-center-above" title="Чуть выше центра" data-i18n-title="position.center_above"><input type="radio" name="position" value="center-above" aria-label="Чуть выше центра" data-i18n-aria-label="position.center_above" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-center-below" title="Чуть ниже центра" data-i18n-title="position.center_below"><input type="radio" name="position" value="center-below" aria-label="Чуть ниже центра" data-i18n-aria-label="position.center_below" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-left" title="Левый нижний угол" data-i18n-title="position.bottom_left"><input type="radio" name="position" value="bottom-left" aria-label="Левый нижний угол" data-i18n-aria-label="position.bottom_left" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-center" title="По центру внизу" data-i18n-title="position.bottom_center"><input type="radio" name="position" value="bottom-center" aria-label="По центру внизу" data-i18n-aria-label="position.bottom_center" /><span class="pos-pill"></span></label>
+                    <label class="pos pos-bottom-right" title="Правый нижний угол" data-i18n-title="position.bottom_right"><input type="radio" name="position" value="bottom-right" aria-label="Правый нижний угол" data-i18n-aria-label="position.bottom_right" /><span class="pos-pill"></span></label>
                   </div>
-                  <div class="position-picked"><span>Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
+                  <div class="position-picked"><span data-i18n="settings.position.current">Положение:</span> <strong id="position-current">Чуть ниже центра</strong></div>
                 </div>
               </section>
               <section class="setting-group" data-cat="window" data-setting="close_protection">
-                <h2 class="setting-title">Защита от случайного закрытия</h2>
-                <p class="setting-hint">На каких этапах работы окно не закроется с первого раза, а попросит повторить действие. Каждый уровень включает все предыдущие.</p>
+                <h2 class="setting-title" data-i18n="settings.close_protection.title">Защита от случайного закрытия</h2>
+                <p class="setting-hint" data-i18n="settings.close_protection.hint">На каких этапах работы окно не закроется с первого раза, а попросит повторить действие. Каждый уровень включает все предыдущие.</p>
                 <div class="level-slider" id="close-protection">
                   <div class="level-now">
                     <div class="level-now-head">
@@ -346,6 +348,7 @@
                       role="slider"
                       tabindex="0"
                       aria-label="Защита от случайного закрытия"
+                      data-i18n-aria-label="settings.close_protection.title"
                       aria-valuemin="1"
                       aria-valuemax="4"
                       aria-valuenow="3"
@@ -360,23 +363,23 @@
                       <div class="level-thumb" id="cp-thumb" aria-hidden="true"></div>
                     </div>
                     <div class="level-labels" id="cp-labels" aria-hidden="true">
-                      <span data-level="1" style="--p: 0">Выкл</span>
-                      <span data-level="2" style="--p: 0.3333">Ввод</span>
-                      <span data-level="3" style="--p: 0.6667">Генерация</span>
-                      <span data-level="4" style="--p: 1">Ответ</span>
+                      <span data-level="1" style="--p: 0" data-i18n="settings.close_protection.short_1">Выкл</span>
+                      <span data-level="2" style="--p: 0.3333" data-i18n="settings.close_protection.short_2">Ввод</span>
+                      <span data-level="3" style="--p: 0.6667" data-i18n="settings.close_protection.short_3">Генерация</span>
+                      <span data-level="4" style="--p: 1" data-i18n="settings.close_protection.short_4">Ответ</span>
                     </div>
                   </div>
                 </div>
               </section>
               <section class="setting-group" data-cat="input" data-setting="hotkey">
-                <h2 class="setting-title">Горячая клавиша</h2>
-                <p class="setting-hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>
+                <h2 class="setting-title" data-i18n="settings.hotkey.title">Горячая клавиша</h2>
+                <p class="setting-hint" data-i18n="settings.hotkey.hint">Нажмите на поле и введите комбинацию клавиш. Esc — отмена.</p>
                 <button id="hotkey-btn" class="hotkey" type="button"><span id="hotkey-value">Ctrl+Space</span></button>
                 <p id="hotkey-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group" data-cat="input" data-setting="calculator">
-                <h2 class="setting-title">Режим калькулятора</h2>
-                <p class="setting-hint">Показывать результат арифметических выражений прямо в поле ввода и не отправлять их модели.</p>
+                <h2 class="setting-title" data-i18n="settings.calculator.title">Режим калькулятора</h2>
+                <p class="setting-hint" data-i18n="settings.calculator.hint">Показывать результат арифметических выражений прямо в поле ввода и не отправлять их модели.</p>
                 <label class="switch">
                   <input type="checkbox" id="calculator-toggle" />
                   <span class="switch-track" aria-hidden="true"></span>
@@ -384,18 +387,18 @@
                 </label>
               </section>
               <section class="setting-group" data-cat="input" data-setting="voice">
-                <h2 class="setting-title">Голосовой ввод</h2>
-                <p class="setting-hint">Кнопка микрофона в поле ввода для диктовки через Web Speech API. Если выключен, остаётся только кнопка отправки.</p>
+                <h2 class="setting-title" data-i18n="settings.voice.title">Голосовой ввод</h2>
+                <p class="setting-hint" data-i18n="settings.voice.hint">Кнопка микрофона в поле ввода для диктовки через Web Speech API. Если выключен, остаётся только кнопка отправки.</p>
                 <label class="switch">
                   <input type="checkbox" id="voice-toggle" />
                   <span class="switch-track" aria-hidden="true"></span>
                   <span class="switch-text" id="voice-state">Включён</span>
                 </label>
-                <p id="voice-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
+                <p id="voice-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
               </section>
               <section class="setting-group" data-cat="startup" data-setting="autostart">
-                <h2 class="setting-title">Автозапуск</h2>
-                <p class="setting-hint">Запускать Ping автоматически при входе в Windows. Приложение стартует свёрнутым в трей.</p>
+                <h2 class="setting-title" data-i18n="settings.startup.title">Автозапуск</h2>
+                <p class="setting-hint" data-i18n="settings.startup.hint">Запускать Ping автоматически при входе в Windows. Приложение стартует свёрнутым в трей.</p>
                 <label class="switch">
                   <input type="checkbox" id="autostart-toggle" />
                   <span class="switch-track" aria-hidden="true"></span>
@@ -403,9 +406,24 @@
                 </label>
                 <p id="autostart-error" class="setting-error" role="alert" hidden></p>
               </section>
+              <section class="setting-group" data-cat="language" data-setting="ui_language">
+                <h2 class="setting-title" data-i18n="settings.ui_language.title">Язык интерфейса</h2>
+                <p class="setting-hint" data-i18n="settings.ui_language.hint">Язык, на котором отображаются окна и сообщения Ping. По умолчанию используется системный, а если для него нет перевода — английский. Языки можно форкать, редактировать и создавать по шаблону.</p>
+                <div class="ui-lang-list" id="ui-lang-list" role="radiogroup" aria-label="Языки интерфейса" data-i18n-aria-label="settings.ui_language.list_aria"></div>
+                <p id="ui-lang-error" class="setting-error" role="alert" hidden></p>
+                <div class="lang-drop" id="ui-lang-drop" tabindex="0">
+                  <p class="lang-drop-title" data-i18n="settings.ui_language.drop_title">Перетащите сюда файл локализации JSONC</p>
+                  <p class="lang-drop-hint" data-i18n="settings.ui_language.drop_hint">Поддерживаются комментарии (//, /* */), висячие запятые и вложенные группы. Обязательны поля code, name и strings; отсутствующие ключи заменяются переводом по умолчанию.</p>
+                </div>
+                <p id="ui-lang-status" class="setting-status" role="status" hidden></p>
+                <div class="ui-lang-actions">
+                  <button id="open-lang-folder" class="ghost-btn" type="button" data-i18n="settings.ui_language.open_folder">Открыть папку с языками</button>
+                  <button id="create-lang-template" class="ghost-btn" type="button" data-i18n="settings.ui_language.create_template">Создать шаблон перевода</button>
+                </div>
+              </section>
               <section class="setting-group" data-cat="language" data-setting="voice_language">
-                <h2 class="setting-title">Язык голосового ввода</h2>
-                <p class="setting-hint">На каком языке распознавать речь при диктовке. По умолчанию используется системный язык.</p>
+                <h2 class="setting-title" data-i18n="settings.voice_language.title">Язык голосового ввода</h2>
+                <p class="setting-hint" data-i18n="settings.voice_language.hint">На каком языке распознавать речь при диктовке. По умолчанию используется системный язык.</p>
                 <div class="lang-picker" id="voice-lang-picker">
                   <div class="lang-combo">
                     <input
@@ -413,10 +431,12 @@
                       class="lang-input"
                       type="text"
                       placeholder="Начните вводить язык..."
+                      data-i18n-placeholder="settings.voice_language.placeholder"
                       autocomplete="off"
                       spellcheck="false"
                       role="combobox"
                       aria-label="Язык голосового ввода"
+                      data-i18n-aria-label="settings.voice_language.title"
                       aria-autocomplete="list"
                       aria-haspopup="listbox"
                       aria-expanded="false"
@@ -434,12 +454,12 @@
                       </svg>
                     </button>
                     <div class="lang-dropdown" id="voice-lang-dropdown" hidden>
-                      <div class="lang-list" id="voice-lang-list" role="listbox" aria-label="Языки голосового ввода"></div>
-                      <p id="voice-lang-empty" class="lang-none" hidden>Язык не найден.</p>
+                      <div class="lang-list" id="voice-lang-list" role="listbox" aria-label="Языки голосового ввода" data-i18n-aria-label="settings.voice_language.list_aria"></div>
+                      <p id="voice-lang-empty" class="lang-none" hidden data-i18n="settings.voice_language.empty">Язык не найден.</p>
                     </div>
                   </div>
                   <p id="voice-lang-error" class="setting-error" role="alert" hidden></p>
-                  <p id="voice-lang-unavailable" class="setting-error" hidden>Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
+                  <p id="voice-lang-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
                 </div>
               </section>
             </div>
@@ -448,6 +468,18 @@
         </main>
       </div>
     </div>
+    <div class="lang-menu" id="lang-menu" role="menu" hidden></div>
+    <div class="modal" id="confirm-modal" hidden>
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-text"></p>
+        <div class="modal-actions">
+          <button id="confirm-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
+          <button id="confirm-accept" class="danger-btn" type="button"></button>
+        </div>
+      </div>
+    </div>
+    <script src="i18n.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

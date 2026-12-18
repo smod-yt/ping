@@ -50,7 +50,8 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "calculator": true,
   "voice_input": true,
   "voice_language": "",
-  "close_protection": 3
+  "close_protection": 3,
+  "ui_language": ""
 }
 ```
 
@@ -64,10 +65,46 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `voice_input` — microphone button for voice input, `true` by default. It is unavailable if WebView2 doesn't support the Web Speech API.
 - `voice_language` — speech recognition language as a BCP 47 code (for example `ru-RU` or `en-US`); empty uses the system language. Can be chosen in **Настройки → Локализация**.
 - `close_protection` — accidental-close protection level from `1` to `4` (default `3`): `1` off, `2` while typing or dictating, `3` also during generation, `4` also while a finished answer is shown. Each level includes the previous ones. Can be changed with the slider in **Настройки → Окно и экран**.
+- `ui_language` — interface language ID: `builtin:ru-RU` or `builtin:en-US` for the built-in languages, or the file name without `.json` for a user language file (for example `de-DE` or `ru-RU-fork`); empty (default) uses the system language, falling back to English if there is no translation for it. Old values with a language code such as `ru-RU` are still recognized. Chosen in **Настройки → Локализация**.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
 - `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
 
 The config is re-read on every request; no restart is needed after editing (the hotkey can be changed in settings without restarting, or in the file with a restart). The key is stored locally only and is sent only to `openrouter.ai`.
+
+### Localization files
+
+Ping ships with built-in Russian and English interface languages; they are always available and have no files in the languages folder. Additional languages are JSONC files in:
+
+```
+%APPDATA%\ping.desktop\languages
+```
+
+Each file must contain `code` (language code such as `de-DE`), `name` (the language name written in that language, e.g. `Deutsch`) and `strings` (translations grouped by sections; comments `//` and `/* */`, trailing commas and nested groups are supported). Example:
+
+```jsonc
+{
+  "code": "de-DE",
+  "name": "Deutsch",
+  "strings": {
+    // Main window
+    "main": {
+      "send": "Senden",
+      "stop": "Stopp"
+    }
+  }
+}
+```
+
+Missing translation keys are allowed: they fall back to the default language (built-in English), and empty string values work the same way. Unknown keys are ignored, so older files keep working when new UI strings are added. The file name is the language ID, so different files may reuse the same `code` (for example, several variants of the same language). If a translation is incomplete, the language shows a yellow warning icon with a short summary; expanding it lists the missing keys.
+
+Text values are sanitized when read (HTML/script markup is stripped) and always rendered as plain text, so editing a file by hand in the folder is safe. Use **Настройки → Локализация** to:
+- select the interface language (system by default, falling back to English);
+- drag and drop a JSONC file onto the drop area — a file with the same name asks for confirmation before replacing, while a different file name with the same `code` is added as a separate variant;
+- **Открыть папку с языками** — opens the languages folder;
+- **Создать шаблон перевода** — creates `new-language.json` with all current keys and groups prefilled with the default (English) text, so you only need to replace values with your translation;
+- use the actions menu of a language: **Изменить** (user files only; on Windows opens the system "Open with" chooser, otherwise the default editor), **Форкнуть** (creates a copy with `fork` appended to the name and code, e.g. `Русский fork`, `ru-RU-fork`), **Удалить** (user files only, with confirmation).
+
+Built-in languages cannot be deleted or edited directly — fork them first. Deleting the currently selected language switches the interface back to the system language (or English fallback).
 
 ### Choosing a model
 
@@ -79,7 +116,7 @@ The config is re-read on every request; no restart is needed after editing (the 
 
 Right-click the Ping icon in the system tray:
 
-- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). Other categories are not implemented yet.
+- **Настройки** — opens the settings window with search across categories and individual settings (**Окно и экран**, **Ввод**, **Запуск**, **Внешний вид**, **Локализация**, **Провайдеры и модели**). In **Окно и экран** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Ввод** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Запуск** you can turn autostart with Windows on or off. In **Локализация** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). Other categories are not implemented yet.
 - **Автозапуск** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Настройки → Запуск**.
 - **Выйти** — fully quits the app.
 
@@ -97,12 +134,11 @@ Ping does not start with a visible window: it lives in the tray and waits for th
   ![Inline calculator](docs/calc.png)
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
+- **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Настройки → Локализация** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
 - **Lightweight** — native Rust backend, no bundler, no background work while idle.
-
-The interface text is currently Russian; localization is planned.
 
 ## Protection against accidental closing
 
@@ -144,7 +180,11 @@ Stack:
 | Change screen, position or close protection | **Настройки → Окно и экран** |
 | Change hotkey, calculator or voice input | **Настройки → Ввод** |
 | Enable or disable autostart | **Настройки → Запуск** (or tray → **Автозапуск**) |
-| Change voice input language | **Настройки → Локализация** |
+| Change interface language | **Настройки → Локализация** → **Язык интерфейса** |
+| Add an interface language | **Настройки → Локализация** → drag a JSONC file onto the drop area |
+| Fork, edit or delete a language | **Настройки → Локализация** → actions menu (⋮) on the language |
+| Create a translation template | **Настройки → Локализация** → **Создать шаблон перевода** |
+| Change voice input language | **Настройки → Локализация** → **Язык голосового ввода** |
 
 ## Developing the UI without a key
 
@@ -157,8 +197,7 @@ Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-
 ## What's not done yet
 
 - The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements only **Окно и экран** (screen, position, close protection), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (voice input language); other categories are still placeholders.
-- Localization: interface text and errors are Russian-only; localization through JSON dictionaries is planned.
+- The settings window implements only **Окно и экран** (screen, position, close protection), **Ввод** (hotkey, calculator, voice input), **Запуск** (autostart) and **Локализация** (interface language and files, voice input language); other categories are still placeholders.
 - Other providers besides OpenRouter.
 - Optional local conversation saving (off by default; history is not saved now).
 - Cross-platform support (macOS/Linux); Windows is the primary target.

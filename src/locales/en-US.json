@@ -1,0 +1,232 @@
+{
+  // Language code (BCP 47-style), for example "de-DE" or "en-US"
+  "code": "en-US",
+  // Language name written in that language
+  "name": "English",
+  "strings": {
+    // Settings categories
+    "cat": {
+      "appearance": {
+        "desc": "Customization: colors, sizes and interface fonts.",
+        "title": "Appearance"
+      },
+      "input": {
+        "desc": "Hotkey, calculator mode and voice input.",
+        "title": "Input"
+      },
+      "language": {
+        "desc": "Interface language, voice input and translation files.",
+        "title": "Localization"
+      },
+      "providers": {
+        "desc": "Providers, API keys and models for answers.",
+        "title": "Providers & models"
+      },
+      "startup": {
+        "desc": "Launch the app automatically with the system.",
+        "title": "Startup"
+      },
+      "window": {
+        "desc": "Invocation screen, window position and accidental close protection.",
+        "title": "Window & screen"
+      }
+    },
+    // Common
+    "common": {
+      "cancel": "Cancel",
+      "close": "Close",
+      "delete": "Delete",
+      "replace": "Replace"
+    },
+    // Errors and validation
+    "error": {
+      "autostart": "Failed to change autostart: {err}",
+      "config_missing": "Set api_key and model in {path}",
+      "empty": "The model returned an empty response",
+      "hotkey_assign": "Failed to assign the combination: {err}",
+      "hotkey_parse": "Could not recognize the key combination",
+      "lang_builtin_delete": "A built-in language cannot be deleted.",
+      "lang_builtin_edit": "A built-in language cannot be edited ? create a fork first.",
+      "lang_code": "Invalid language code. Example: ru-RU or en-US.",
+      "lang_delete": "Failed to delete the language: {err}",
+      "lang_edit": "Failed to open the language file: {err}",
+      "lang_exists": "A language with file name ?{id}? already exists.",
+      "lang_fields": "Invalid file structure: code, name and strings fields are required.",
+      "lang_folder": "Failed to open the languages folder: {err}",
+      "lang_fork": "Failed to fork the language: {err}",
+      "lang_io": "Failed to save the localization file: {err}",
+      "lang_json": "The file is not valid JSONC.",
+      "lang_name": "The language name is missing.",
+      "lang_not_found": "Language ?{id}? was not found or its file is invalid.",
+      "lang_strings": "The strings field must be an object with string values.",
+      "lang_template": "Failed to create the translation template: {err}",
+      "lang_too_large": "The localization file is too large.",
+      "network": "Network: {err}",
+      "provider": "OpenRouter: {err}",
+      "provider_status": "OpenRouter {status}: {err}",
+      "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
+    },
+    // Main window
+    "main": {
+      "answer_copy_title": "Copy answer",
+      "code_copy": "Copy",
+      "code_copy_title": "Copy code",
+      "copied": "Copied",
+      "placeholder_followup": "Clarify details...",
+      "placeholder_idle": "What do you want to ask?",
+      "send": "Send",
+      "stop": "Stop",
+      "text_lang": "Text",
+      "thoughts_label": "Reasoning",
+      "thoughts_thinking": "Thinking…",
+      "voice": "Voice input",
+      "voice_stop": "Stop voice input"
+    },
+    // Window positions
+    "position": {
+      "bottom_center": "Bottom center",
+      "bottom_left": "Bottom-left corner",
+      "bottom_right": "Bottom-right corner",
+      "center_above": "Slightly above center",
+      "center_below": "Slightly below center",
+      "top_center": "Top center",
+      "top_left": "Top-left corner",
+      "top_right": "Top-right corner"
+    },
+    // Invocation screen
+    "screen": {
+      "active": "Active",
+      "cursor": "Under cursor",
+      "custom": "Selected",
+      "primary": "Primary"
+    },
+    // Settings window
+    "settings": {
+      "calculator": {
+        "hint": "Show arithmetic results right in the input field and don't send them to the model.",
+        "off": "Off",
+        "on": "On",
+        "title": "Calculator mode"
+      },
+      "categories_aria": "Settings categories",
+      "close_protection": {
+        "hint": "At which stages the window will not close on the first try and will ask to repeat the action. Each level includes all previous ones.",
+        "level": "Level {level}",
+        "level_1": {
+          "desc": "No confirmation is requested — the window closes immediately.",
+          "name": "Off"
+        },
+        "level_2": {
+          "desc": "Protection while there is unsent text or voice input.",
+          "name": "Input"
+        },
+        "level_3": {
+          "desc": "Includes input protection and protects while an answer is being generated.",
+          "name": "Answer generation"
+        },
+        "level_4": {
+          "desc": "Includes input, generation and protects when an answer is ready.",
+          "name": "Finished answer"
+        },
+        "short_1": "Off",
+        "short_2": "Input",
+        "short_3": "Generation",
+        "short_4": "Answer",
+        "title": "Accidental close protection",
+        "valuetext": "Level {level} — {name}"
+      },
+      "empty": "Settings for this section haven't been added yet.",
+      "header": "Settings",
+      "hotkey": {
+        "error": "Add Ctrl, Alt, Shift or Win",
+        "hint": "Click the field and press a key combination. Esc cancels.",
+        "recording": "Press a key combination…",
+        "saving": "Saving…",
+        "title": "Hotkey"
+      },
+      "monitor": {
+        "label": "Monitor",
+        "option": "Screen {n} — {w}×{h}",
+        "primary": " (primary)"
+      },
+      "not_found_desc": "Try changing your search query.",
+      "not_found_title": "Nothing found",
+      "off": "Off",
+      "on": "On",
+      "position": {
+        "current": "Position:",
+        "hint": "From top positions the window grows downward, from bottom positions upward; the notification appears on the opposite side of the edge.",
+        "title": "Window position"
+      },
+      "screen": {
+        "hint": "Which monitor to open the window on.",
+        "title": "Invocation screen"
+      },
+      "search_aria": "Search settings",
+      "search_placeholder": "Search settings...",
+      "startup": {
+        "hint": "Launch Ping automatically when signing in to Windows. The app starts minimized to the tray.",
+        "title": "Autostart"
+      },
+      "ui_language": {
+        "added": "Language “{name}” added.",
+        "builtin": "Built-in",
+        "create_template": "Create translation template",
+        "delete": "Delete language",
+        "delete_text": "Delete language “{name}” ({code})? The file will be removed from the localization folder.",
+        "delete_title": "Delete language?",
+        "drop_hint": "Comments (//, /* */), trailing commas and nested groups are supported. code, name and strings are required; missing keys fall back to the default translation.",
+        "drop_title": "Drop a localization JSONC file here",
+        "edit": "Edit",
+        "fork": "Fork",
+        "forked": "Fork ?{name}? created.",
+        "hint": "Language of Ping windows and messages. Defaults to the system language, falling back to English if no translation is available. Languages can be forked, edited and created from a template.",
+        "incomplete_aria": "Show missing fields",
+        "incomplete_details": "Missing fields:",
+        "incomplete_short": "Incomplete translation: missing fields: {count}",
+        "list_aria": "Interface languages",
+        "menu_aria": "Language actions",
+        "open_folder": "Open languages folder",
+        "replace_text": "The file ?{id}.json? is already added as ?{name}?. Replace it with the new content?",
+        "replace_title": "Replace language?",
+        "system": "System language",
+        "template_created": "Translation template created: {id}.json",
+        "title": "Interface language"
+      },
+      "voice": {
+        "hint": "Microphone button in the input field for dictation via the Web Speech API. When off, only the send button remains.",
+        "title": "Voice input",
+        "unavailable": "Unavailable: WebView2 on this system does not support speech recognition (Web Speech API).",
+        "unavailable_short": "Unavailable"
+      },
+      "voice_language": {
+        "close_list": "Hide language list",
+        "empty": "Language not found.",
+        "error_empty": "The field cannot be empty. Choose a language from the list.",
+        "error_not_found": "Language not found. Choose a language from the list.",
+        "hint": "Language used to recognize speech while dictating. Uses the system language by default.",
+        "list_aria": "Voice input languages",
+        "open_list": "Open language list",
+        "placeholder": "Start typing a language...",
+        "system": "System language",
+        "title": "Voice input language"
+      },
+      "window_title": "Ping — Settings"
+    },
+    // Statuses
+    "status": {
+      "thinking": "Thinking…"
+    },
+    // Close confirmation toast
+    "toast": {
+      "close_confirm": "Repeat the action to close"
+    },
+    // Tray menu
+    "tray": {
+      "autostart": "Autostart",
+      "autostart_on": "✓ Autostart",
+      "quit": "Quit",
+      "settings": "Settings"
+    }
+  }
+}

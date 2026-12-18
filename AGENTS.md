@@ -6,15 +6,17 @@ Rules for AI agents in this repository. Read before making changes:
 2. `DESIGN_SYSTEM.md` — tokens, components, and visual UI rules.
 3. `README.md` — user-facing description and how to run.
 
-Communicate with the user in their language (Russian by default). Interface text and error messages — Russian for now; localization through JSON dictionaries is planned (see `SPEC.md`), so keep new UI strings easy to extract.
+Communicate with the user in their language (Russian by default). The interface is localized: built-in `ru-RU` and `en-US` dictionaries live in `src/locales/` as JSONC, user locales are JSONC files in `%APPDATA%\ping.desktop\languages`. Every new or changed user-visible string or error must get a key in BOTH built-in files — with English text in `en-US.json` and Russian text in `ru-RU.json` — in the same change; keep the key sets identical. Render translations as plain text (`textContent`/attributes, never `innerHTML`). The translation template is generated dynamically from the built-in `en-US` keys/values, so new keys automatically appear in it; keep it that way and verify it includes all current keys.
 
 ## Project
 
 Ping is a lightweight desktop assistant for Windows (cross-platform support is planned): global hotkey → input bar → streaming response from a model provider (currently OpenRouter). Stack: Rust + Tauri v2, frontend in vanilla HTML/CSS/JS with no bundler or frameworks.
 
-- `src-tauri/src/lib.rs` — commands, events, window, tray, config, provider request (currently OpenRouter), SSE stream.
-- `src/main.js` — all UI logic: sending, stream rendering, reasoning, voice input, window animations.
-- `src/index.html`, `src/styles.css` — markup and styles.
+- `src-tauri/src/lib.rs` — commands, events, window, tray, config, provider request (currently OpenRouter), SSE stream, localization storage/validation/fork/template.
+- `src/main.js`, `src/settings.js`, `src/toast.js` — UI logic for the main, settings and toast windows.
+- `src/i18n.js` — shared frontend localization loader (`I18n.load/apply/t`).
+- `src/locales/en-US.json`, `src/locales/ru-RU.json` — built-in JSONC dictionaries; keep both files' key sets in sync.
+- `src/index.html`, `src/settings.html`, `src/toast.html`, `src/styles.css`, `src/settings.css` — markup and styles.
 - `src/vendor/` — `marked` and `DOMPurify`; do not edit manually.
 - `src-tauri/tauri.conf.json`, `capabilities/` — window, CSP, permissions.
 
@@ -51,10 +53,12 @@ Minimum verification after changes:
 ## How to change
 
 - Make the minimal change within the existing architecture. Don't add a framework, bundler, dependencies, settings, or abstractions without a request.
-- Follow the contracts in `SPEC.md`: Tauri command/event names, config format, error texts, and window behavior. When changing a contract, update both sides (Rust and JS), but do not edit `SPEC.md` yourself.
+- Follow the contracts in `SPEC.md`: Tauri command/event names, config format, error texts, and window behavior. When changing a contract, update both sides (Rust and JS), but do not edit `SPEC.md` yourself unless explicitly asked.
 - Don't edit `SPEC.md` unless the user explicitly asks to update `SPEC.md` in the current message (for example, in a separate prompt). This applies to ordinary dialogue, ideas, and implementation tasks alike. If a task changes a contract, inform the user in the final response that `SPEC.md` needs an update. If explicitly asked to record an idea, put it only in the `Planned` section and never present plans as existing behavior.
+- Localization rules: add new/changed strings to both `src/locales/en-US.json` (English) and `src/locales/ru-RU.json` (Russian) as JSONC with the same keys; don't hardcode user-visible text in HTML/JS/Rust (internal logs aside). Missing keys in user files fall back to built-in English; validation allows missing/unknown keys, sanitizes markup while reading, and renders via `textContent`. Never accept arbitrary file paths from the frontend: language IDs are single safe file names inside `%APPDATA%\ping.desktop\languages`. The template command must keep deriving all keys from built-in `en-US` (prefilled values) so new features automatically appear in the template.
 - Update `README.md` automatically in the same task when user-visible behavior, controls, launch, config fields, or the ready/not-ready feature list change. Describe only what works now, in README style (concise, user-facing, no internal contract details), and don't duplicate plans from `SPEC.md`. Leave README alone for purely internal changes.
-- `SPEC.md` §2 lists planned future updates (attachments, settings, localization, other providers, optional local saving, cross-platform). Don't implement them unasked; when implementing one, follow the future-update constraints in `SPEC.md` §3, keep old `config.json` readable (new fields must be optional with defaults), and keep local saving off unless the user explicitly saves.
+- `SPEC.md` §2 lists planned future updates (attachments, remaining settings, other providers, optional local saving, cross-platform). Don't implement them unasked; when implementing one, follow the future-update constraints in `SPEC.md` §3, keep old `config.json` readable (new fields must be optional with defaults), and keep local saving off unless the user explicitly saves.
+- When adding UI strings for a feature, write both built-in translations at once (`en-US` and `ru-RU`) and make sure the translation template includes the new keys (it is generated from `en-US` automatically).
 - Preserve security: don't log or commit `api_key` or any future provider keys (they live only in the user's `%APPDATA%\ping.desktop\config.json` or environment variables), don't weaken CSP, sanitize Markdown via `DOMPurify`, open external links only through `opener` and only for `http:`, `https:`, `mailto:`.
 - Build UI according to `DESIGN_SYSTEM.md`. Don't implement sections described there but not yet existing (`+` menu, attachments, settings, audio recording) unless the task asks for it.
 - Don't touch `node_modules/`, `src-tauri/target/`, `src-tauri/gen/`, or others' uncommitted changes.
@@ -68,6 +72,7 @@ Minimum verification after changes:
 - the task was verified by actually running the app where the environment allows;
 - errors and generation cancellation are handled, stale streams are not rendered in the UI;
 - user-visible changes are reflected in `README.md`; `SPEC.md` is edited only on an explicit user request in the current message;
+- new/changed UI strings exist in both built-in locales with English and Russian values and appear in the generated template;
 - the final response states what was changed, what was verified, and what remains unverified.
 
 ## Git and auto-commits

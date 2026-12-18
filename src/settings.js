@@ -2,64 +2,77 @@ const { invoke } = window.__TAURI__.core;
 const { getCurrentWindow } = window.__TAURI__.window;
 const { listen } = window.__TAURI__.event;
 
+const t = I18n.t;
+
 const CATEGORIES = {
   window: {
-    title: 'Окно и экран',
-    description: 'Экран вызова, положение окна и защита от случайного закрытия.',
+    titleKey: 'cat.window.title',
+    descKey: 'cat.window.desc',
     keywords: [
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
       'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
+      'screen', 'monitor', 'display', 'position', 'close', 'protection',
     ],
   },
   input: {
-    title: 'Ввод',
-    description: 'Горячая клавиша, режим калькулятора и голосовой ввод.',
+    titleKey: 'cat.input.title',
+    descKey: 'cat.input.desc',
     keywords: [
       'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
       'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
+      'input', 'calculator', 'voice', 'microphone', 'speech',
     ],
   },
   startup: {
-    title: 'Запуск',
-    description: 'Автозапуск приложения вместе с системой.',
+    titleKey: 'cat.startup.title',
+    descKey: 'cat.startup.desc',
     keywords: [
       'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
       'startup', 'autostart', 'boot', 'launch',
     ],
   },
   appearance: {
-    title: 'Внешний вид',
-    description: 'Кастомизация: цвета, размеры и шрифты интерфейса.',
-    keywords: ['кастомизация', 'цвет', 'цвета', 'размер', 'размеры', 'шрифт', 'шрифты', 'тема', 'оформление'],
+    titleKey: 'cat.appearance.title',
+    descKey: 'cat.appearance.desc',
+    keywords: [
+      'кастомизация', 'цвет', 'цвета', 'размер', 'размеры', 'шрифт', 'шрифты', 'тема', 'оформление',
+      'appearance', 'color', 'size', 'font', 'theme',
+    ],
   },
   language: {
-    title: 'Локализация',
-    description: 'Язык голосового ввода (распознавания речи).',
+    titleKey: 'cat.language.title',
+    descKey: 'cat.language.desc',
     keywords: [
       'локализация', 'язык', 'язык интерфейса', 'голосовой ввод', 'распознавание речи',
-      'диктовка', 'перевод', 'voice', 'language', 'speech', 'locale',
+      'диктовка', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
+      'voice', 'language', 'interface language', 'speech', 'locale', 'localization',
+      'file', 'folder', 'delete', 'translation',
     ],
   },
   providers: {
-    title: 'Провайдеры и модели',
-    description: 'Провайдеры, API-ключи и модели для ответов.',
-    keywords: ['провайдер', 'провайдеры', 'модель', 'модели', 'api', 'ключ', 'openrouter', 'openai', 'anthropic'],
+    titleKey: 'cat.providers.title',
+    descKey: 'cat.providers.desc',
+    keywords: ['провайдер', 'провайдеры', 'модель', 'модели', 'api', 'ключ', 'openrouter', 'openai', 'anthropic', 'providers', 'models'],
   },
 };
 
 const SETTING_KEYWORDS = {
-  screen: ['экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'выбранный', 'вызов'],
-  position: ['положение', 'позиция', 'центр', 'верх', 'низ', 'угол', 'схема', 'окно'],
+  screen: ['экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'выбранный', 'вызов', 'screen', 'monitor', 'display'],
+  position: ['положение', 'позиция', 'центр', 'верх', 'низ', 'угол', 'схема', 'окно', 'position', 'center', 'corner'],
   close_protection: [
     'закрытие', 'закрыть', 'закрывать', 'случайное', 'защита', 'подтверждение', 'повторите',
     'esc', 'клик', 'фокус', 'уровень', 'ползунок', 'выключено', 'ввод', 'генерация', 'ответ',
-    'draft', 'close', 'protection',
+    'draft', 'close', 'protection', 'generation', 'answer',
   ],
-  hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space'],
+  hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space', 'shortcut'],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
   voice_language: ['язык', 'голосовой', 'голос', 'диктовка', 'речь', 'распознавание', 'speech', 'voice', 'language', 'locale', 'локализация'],
+  ui_language: [
+    'язык', 'интерфейс', 'локализация', 'перевод', 'файл', 'папка', 'добавить', 'удалить',
+    'язык интерфейса', 'language', 'interface', 'localization', 'translation', 'locale', 'file', 'folder', 'delete', 'drop',
+  ],
   autostart: ['автозапуск', 'автозагрузка', 'запуск', 'старт', 'система', 'windows', 'трей', 'startup', 'autostart', 'boot', 'launch'],
 };
 
@@ -186,32 +199,24 @@ const VOICE_LANGUAGES = [
   ['su-ID', 'Сунданский', 'sundanese'],
 ];
 
-const VOICE_LANGUAGE_SEARCH = VOICE_LANGUAGES.map(([code, name, extra]) => `${name} ${code} ${extra}`)
-  .join(' ')
-  .toLowerCase();
-
 const SPEECH_SUPPORTED = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
-const EMPTY_TEXT = 'Настройки этого раздела пока не добавлены.';
-const NOT_FOUND_TITLE = 'Ничего не найдено';
-const NOT_FOUND_DESC = 'Попробуйте изменить поисковый запрос.';
-
-const POSITIONS = {
-  'center-below': 'Чуть ниже центра',
-  'center-above': 'Чуть выше центра',
-  'top-center': 'По центру вверху',
-  'bottom-center': 'По центру внизу',
-  'top-left': 'Левый верхний угол',
-  'top-right': 'Правый верхний угол',
-  'bottom-left': 'Левый нижний угол',
-  'bottom-right': 'Правый нижний угол',
+const POSITION_KEYS = {
+  'center-below': 'position.center_below',
+  'center-above': 'position.center_above',
+  'top-center': 'position.top_center',
+  'bottom-center': 'position.bottom_center',
+  'top-left': 'position.top_left',
+  'top-right': 'position.top_right',
+  'bottom-left': 'position.bottom_left',
+  'bottom-right': 'position.bottom_right',
 };
 
 const CLOSE_PROTECTION = {
-  1: { name: 'Выключено', desc: 'Подтверждение не запрашивается — окно закрывается сразу.' },
-  2: { name: 'Ввод', desc: 'Защита при неотправленном тексте и голосовом вводе.' },
-  3: { name: 'Генерация ответа', desc: 'Включает ввод и защиту, пока генерируется ответ.' },
-  4: { name: 'Готовый ответ', desc: 'Включает ввод, генерацию и защиту, когда ответ уже готов.' },
+  1: { nameKey: 'settings.close_protection.level_1.name', descKey: 'settings.close_protection.level_1.desc' },
+  2: { nameKey: 'settings.close_protection.level_2.name', descKey: 'settings.close_protection.level_2.desc' },
+  3: { nameKey: 'settings.close_protection.level_3.name', descKey: 'settings.close_protection.level_3.desc' },
+  4: { nameKey: 'settings.close_protection.level_4.name', descKey: 'settings.close_protection.level_4.desc' },
 };
 
 const buttons = [...document.querySelectorAll('.cat')];
@@ -256,6 +261,18 @@ const cpName = document.getElementById('cp-name');
 const cpDesc = document.getElementById('cp-desc');
 const cpDots = [...cpTrack.querySelectorAll('.level-dot')];
 const cpLabels = [...document.querySelectorAll('#cp-labels span')];
+const uiLangList = document.getElementById('ui-lang-list');
+const uiLangError = document.getElementById('ui-lang-error');
+const uiLangDrop = document.getElementById('ui-lang-drop');
+const uiLangStatus = document.getElementById('ui-lang-status');
+const openLangFolder = document.getElementById('open-lang-folder');
+const createLangTemplate = document.getElementById('create-lang-template');
+const langMenu = document.getElementById('lang-menu');
+const confirmModal = document.getElementById('confirm-modal');
+const confirmTitle = document.getElementById('confirm-title');
+const confirmText = document.getElementById('confirm-text');
+const confirmCancel = document.getElementById('confirm-cancel');
+const confirmAccept = document.getElementById('confirm-accept');
 
 let activeId = 'window';
 let state = {
@@ -267,9 +284,14 @@ let state = {
   voiceInput: true,
   voiceLanguage: '',
   closeProtection: 3,
+  uiLanguage: '',
   autostart: false,
 };
 let monitors = [];
+let languages = [];
+let expandedMissing = new Set();
+let confirmResolver = null;
+let langMenuEntryId = null;
 let recording = false;
 let suspendReady = Promise.resolve();
 let cpDragging = false;
@@ -291,7 +313,10 @@ function matchesTokens(haystack, tokens) {
 
 function matchesCategory(id, tokens) {
   const cat = CATEGORIES[id];
-  return matchesTokens([cat.title, cat.description, ...cat.keywords].join(' ').toLowerCase(), tokens);
+  return matchesTokens(
+    [t(cat.titleKey), t(cat.descKey), ...cat.keywords].join(' ').toLowerCase(),
+    tokens,
+  );
 }
 
 function matchesSetting(group, tokens) {
@@ -299,7 +324,12 @@ function matchesSetting(group, tokens) {
   const hint = group.querySelector('.setting-hint')?.textContent || '';
   const keywords = SETTING_KEYWORDS[group.dataset.setting] || [];
   let haystack = [title, hint, ...keywords].join(' ');
-  if (group.dataset.setting === 'voice_language') haystack += ' ' + VOICE_LANGUAGE_SEARCH;
+  if (group.dataset.setting === 'voice_language') {
+    haystack += ' ' + voiceLanguageOptions.map((lang) => lang.search).join(' ');
+  }
+  if (group.dataset.setting === 'ui_language') {
+    haystack += ' ' + languages.map((lang) => `${lang.name} ${lang.code}`).join(' ');
+  }
   return matchesTokens(haystack.toLowerCase(), tokens);
 }
 
@@ -338,8 +368,8 @@ function render() {
 
   const cat = CATEGORIES[activeId];
   if (cat && visible.length) {
-    catTitle.textContent = cat.title;
-    catDesc.textContent = cat.description;
+    catTitle.textContent = t(cat.titleKey);
+    catDesc.textContent = t(cat.descKey);
     const shown = matchedGroups.get(activeId) || [];
     settingGroups.forEach((group) => {
       group.hidden = !shown.includes(group);
@@ -347,10 +377,10 @@ function render() {
     const hasControls = shown.length > 0;
     settingGroupsContainer.hidden = !hasControls;
     catEmpty.hidden = hasControls;
-    catEmpty.textContent = EMPTY_TEXT;
+    catEmpty.textContent = t('settings.empty');
   } else {
-    catTitle.textContent = NOT_FOUND_TITLE;
-    catDesc.textContent = NOT_FOUND_DESC;
+    catTitle.textContent = t('settings.not_found_title');
+    catDesc.textContent = t('settings.not_found_desc');
     settingGroupsContainer.hidden = true;
     catEmpty.hidden = true;
   }
@@ -382,15 +412,20 @@ function renderControls() {
   positionRadios.forEach((radio) => {
     radio.checked = radio.value === state.position;
   });
-  const position = POSITIONS[state.position] ? state.position : 'center-below';
+  const position = POSITION_KEYS[state.position] ? state.position : 'center-below';
   screenMap.dataset.position = position;
-  positionCurrent.textContent = POSITIONS[position];
+  positionCurrent.textContent = t(POSITION_KEYS[position]);
   monitorField.hidden = state.screen !== 'custom';
   monitorSelect.innerHTML = '';
   monitors.forEach((monitor, index) => {
     const option = document.createElement('option');
     option.value = monitor.id;
-    option.textContent = `Экран ${index + 1} — ${monitor.width}×${monitor.height}${monitor.primary ? ' (основной)' : ''}`;
+    option.textContent =
+      t('settings.monitor.option', {
+        n: index + 1,
+        w: monitor.width,
+        h: monitor.height,
+      }) + (monitor.primary ? t('settings.monitor.primary') : '');
     monitorSelect.append(option);
   });
   if (!monitors.some((monitor) => monitor.id === state.monitor) && monitors.length) {
@@ -399,19 +434,24 @@ function renderControls() {
   monitorSelect.value = state.monitor;
   renderHotkey();
   calculatorToggle.checked = state.calculator;
-  calculatorState.textContent = state.calculator ? 'Включён' : 'Выключен';
+  calculatorState.textContent = state.calculator ? t('settings.calculator.on') : t('settings.calculator.off');
   voiceToggle.disabled = !SPEECH_SUPPORTED;
   const voiceOn = SPEECH_SUPPORTED && state.voiceInput;
   voiceToggle.checked = voiceOn;
-  voiceState.textContent = !SPEECH_SUPPORTED ? 'Недоступно' : voiceOn ? 'Включён' : 'Выключен';
+  voiceState.textContent = !SPEECH_SUPPORTED
+    ? t('settings.voice.unavailable_short')
+    : voiceOn
+      ? t('settings.on')
+      : t('settings.off');
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
   renderCloseProtection();
   autostartToggle.checked = state.autostart;
-  autostartState.textContent = state.autostart ? 'Включён' : 'Выключен';
+  autostartState.textContent = state.autostart ? t('settings.on') : t('settings.off');
   langInput.disabled = !SPEECH_SUPPORTED;
   langToggle.disabled = !SPEECH_SUPPORTED;
   langUnavailable.hidden = SPEECH_SUPPORTED;
   if (!SPEECH_SUPPORTED) closeLangDropdown();
+  if (!langOpen) langToggle.setAttribute('aria-label', t('settings.voice_language.open_list'));
   if (document.activeElement !== langInput) syncVoiceLanguageInput();
   renderVoiceLanguages();
 }
@@ -474,7 +514,7 @@ function showLangDropdown() {
   langOpen = true;
   langPicker.classList.add('open');
   langInput.setAttribute('aria-expanded', 'true');
-  langToggle.setAttribute('aria-label', 'Скрыть список языков');
+  langToggle.setAttribute('aria-label', t('settings.voice_language.close_list'));
   langDropdown.hidden = false;
 }
 
@@ -494,24 +534,46 @@ function closeLangDropdown() {
   langQuery = '';
   langPicker.classList.remove('open');
   langInput.setAttribute('aria-expanded', 'false');
-  langToggle.setAttribute('aria-label', 'Открыть список языков');
+  langToggle.setAttribute('aria-label', t('settings.voice_language.open_list'));
   langDropdown.hidden = true;
   setActiveVoiceLanguage(null);
   renderVoiceLanguages();
 }
 
-function addVoiceLanguage(code, name, extra) {
+function voiceLanguageLabel(code, fallback) {
+  if (!code) return t('settings.voice_language.system');
+  try {
+    const names = new Intl.DisplayNames([I18n.code], { type: 'language' });
+    const label = names.of(code);
+    if (label && label.toLowerCase() !== code.toLowerCase()) {
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    }
+  } catch {}
+  return fallback;
+}
+
+function updateVoiceLanguage(lang) {
+  const name = voiceLanguageLabel(lang.code, lang.fallback);
+  lang.name = name;
+  lang.search = `${name} ${lang.fallback || ''} ${lang.code} ${lang.extra || ''}`.toLowerCase();
+  lang.el.dataset.search = lang.search;
+  const nameEl = lang.el.querySelector('.lang-name');
+  if (nameEl) nameEl.textContent = name;
+}
+
+function updateVoiceLanguageLabels() {
+  voiceLanguageOptions.forEach(updateVoiceLanguage);
+}
+
+function addVoiceLanguage(code, fallback, extra) {
   const option = document.createElement('div');
   option.className = 'lang-option';
   option.id = `voice-lang-opt-${voiceLanguageOptions.length}`;
   option.setAttribute('role', 'option');
   option.setAttribute('aria-selected', 'false');
   option.dataset.code = code;
-  const search = `${name} ${code} ${extra}`.toLowerCase();
-  option.dataset.search = search;
   const text = document.createElement('span');
   text.className = 'lang-name';
-  text.textContent = name;
   option.append(text);
   if (code) {
     const codeText = document.createElement('span');
@@ -520,7 +582,9 @@ function addVoiceLanguage(code, name, extra) {
     option.append(codeText);
   }
   langList.append(option);
-  voiceLanguageOptions.push({ code, name, search, el: option });
+  const lang = { code, fallback, extra, name: fallback, search: '', el: option };
+  voiceLanguageOptions.push(lang);
+  updateVoiceLanguage(lang);
 }
 
 function findVoiceLanguage(value) {
@@ -528,7 +592,10 @@ function findVoiceLanguage(value) {
   if (!raw) return null;
   return (
     voiceLanguageOptions.find(
-      (lang) => lang.name.toLowerCase() === raw || (lang.code && lang.code.toLowerCase() === raw),
+      (lang) =>
+        lang.name.toLowerCase() === raw ||
+        (lang.fallback && lang.fallback.toLowerCase() === raw) ||
+        (lang.code && lang.code.toLowerCase() === raw),
     ) || null
   );
 }
@@ -549,7 +616,7 @@ function selectVoiceLanguage(code) {
 function commitVoiceLanguageInput() {
   const raw = langInput.value.trim();
   if (!raw) {
-    showLangError('Поле не может быть пустым. Выберите язык из списка.');
+    showLangError(t('settings.voice_language.error_empty'));
     syncVoiceLanguageInput();
     closeLangDropdown();
     return;
@@ -560,7 +627,7 @@ function commitVoiceLanguageInput() {
     selectVoiceLanguage(lang.code);
     return;
   }
-  showLangError('Язык не найден. Выберите язык из списка.');
+  showLangError(t('settings.voice_language.error_not_found'));
   syncVoiceLanguageInput();
   closeLangDropdown();
 }
@@ -617,9 +684,9 @@ function buildVoiceLanguages() {
           selectVoiceLanguage(visible[0].code);
           return;
         }
-        showLangError('Язык не найден. Выберите язык из списка.');
+        showLangError(t('settings.voice_language.error_not_found'));
       } else {
-        showLangError('Поле не может быть пустым. Выберите язык из списка.');
+        showLangError(t('settings.voice_language.error_empty'));
       }
       return;
     }
@@ -687,6 +754,380 @@ function saveInput() {
   }).catch((err) => console.error('Не удалось сохранить настройки ввода:', err));
 }
 
+function showUiLangError(message) {
+  uiLangError.hidden = !message;
+  uiLangError.textContent = message || '';
+}
+
+function showUiLangStatus(message) {
+  uiLangStatus.hidden = !message;
+  uiLangStatus.textContent = message || '';
+}
+
+function clearUiLangMessages() {
+  showUiLangError('');
+  showUiLangStatus('');
+}
+
+const MORE_ICON =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+const WARNING_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4Z"/><path d="M12 9.5v4.5M12 16.8h.01"/></svg>';
+
+function sameId(a, b) {
+  return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+}
+
+function askConfirm({ title, text, acceptLabel }) {
+  return new Promise((resolve) => {
+    if (confirmResolver) confirmResolver(false);
+    confirmResolver = resolve;
+    confirmTitle.textContent = title;
+    confirmText.textContent = text;
+    confirmAccept.textContent = acceptLabel;
+    confirmModal.hidden = false;
+    confirmAccept.focus();
+  });
+}
+
+function finishConfirm(result) {
+  confirmModal.hidden = true;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  if (resolve) resolve(result);
+}
+
+function closeLangMenu() {
+  langMenu.hidden = true;
+  langMenu.innerHTML = '';
+  langMenuEntryId = null;
+}
+
+function openLangMenu(entry, anchor) {
+  if (langMenuEntryId && sameId(langMenuEntryId, entry.id)) {
+    closeLangMenu();
+    return;
+  }
+  closeLangMenu();
+  const items = [];
+  if (!entry.builtin) {
+    items.push({
+      label: t('settings.ui_language.edit'),
+      action: () => editLanguage(entry),
+    });
+  }
+  items.push({
+    label: t('settings.ui_language.fork'),
+    action: () => forkLanguage(entry),
+  });
+  if (!entry.builtin) {
+    items.push({
+      label: t('common.delete'),
+      action: () => deleteLanguageFlow(entry),
+      danger: true,
+    });
+  }
+  items.forEach((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `lang-menu-item${item.danger ? ' danger' : ''}`;
+    btn.setAttribute('role', 'menuitem');
+    btn.textContent = item.label;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeLangMenu();
+      item.action();
+    });
+    langMenu.append(btn);
+  });
+  langMenu.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const menuRect = langMenu.getBoundingClientRect();
+  let left = rect.right - menuRect.width;
+  if (left < 8) left = 8;
+  let top = rect.bottom + 4;
+  if (top + menuRect.height > window.innerHeight - 8) {
+    top = rect.top - menuRect.height - 4;
+  }
+  if (top < 8) top = 8;
+  langMenu.style.left = `${left}px`;
+  langMenu.style.top = `${top}px`;
+  langMenuEntryId = entry.id;
+}
+
+async function editLanguage(entry) {
+  clearUiLangMessages();
+  try {
+    await invoke('edit_language', { id: entry.id });
+  } catch (err) {
+    showUiLangError(String(err));
+  }
+}
+
+async function forkLanguage(entry) {
+  clearUiLangMessages();
+  try {
+    const info = await invoke('fork_language', { id: entry.id });
+    showUiLangStatus(t('settings.ui_language.forked', { name: info.name }));
+    await refreshLanguagesAndSettings();
+  } catch (err) {
+    showUiLangError(String(err));
+  }
+}
+
+async function deleteLanguageFlow(entry) {
+  clearUiLangMessages();
+  const ok = await askConfirm({
+    title: t('settings.ui_language.delete_title'),
+    text: t('settings.ui_language.delete_text', { name: entry.name, code: entry.code }),
+    acceptLabel: t('common.delete'),
+  });
+  if (!ok) return;
+  try {
+    await invoke('delete_language', { id: entry.id });
+    expandedMissing.delete(entry.id);
+    await refreshLanguagesAndSettings();
+  } catch (err) {
+    showUiLangError(String(err));
+  }
+}
+
+async function createTemplateFlow() {
+  clearUiLangMessages();
+  try {
+    const info = await invoke('create_language_template');
+    showUiLangStatus(t('settings.ui_language.template_created', { id: info.id }));
+    await refreshLanguagesAndSettings();
+  } catch (err) {
+    showUiLangError(String(err));
+  }
+}
+
+function addUiLanguageOption(entry, options = {}) {
+  const item = document.createElement('div');
+  item.className = 'ui-lang-item';
+  const row = document.createElement('div');
+  row.className = 'ui-lang-row';
+  const choice = document.createElement('button');
+  choice.type = 'button';
+  choice.className = 'ui-lang-choice';
+  choice.setAttribute('role', 'radio');
+  const selected = options.system ? state.uiLanguage === '' : sameId(state.uiLanguage, entry.id);
+  choice.setAttribute('aria-checked', String(selected));
+  choice.classList.toggle('selected', selected);
+  choice.dataset.id = options.system ? '' : entry.id;
+  const radio = document.createElement('span');
+  radio.className = 'ui-lang-radio';
+  radio.setAttribute('aria-hidden', 'true');
+  const nameEl = document.createElement('span');
+  nameEl.className = 'ui-lang-name';
+  nameEl.textContent = options.system ? t('settings.ui_language.system') : entry.name;
+  choice.append(radio, nameEl);
+  const codeEl = document.createElement('span');
+  codeEl.className = 'ui-lang-code';
+  codeEl.textContent = options.system ? I18n.code : entry.code;
+  choice.append(codeEl);
+  if (!options.system && entry.builtin) {
+    const badge = document.createElement('span');
+    badge.className = 'ui-lang-badge';
+    badge.textContent = t('settings.ui_language.builtin');
+    choice.append(badge);
+  }
+  choice.addEventListener('click', () => selectUiLanguage(options.system ? '' : entry.id));
+  row.append(choice);
+
+  if (!options.system && entry.missing?.length) {
+    const warning = document.createElement('button');
+    warning.type = 'button';
+    warning.className = 'ui-lang-warning';
+    const summary = t('settings.ui_language.incomplete_short', { count: entry.missing.length });
+    warning.title = summary;
+    warning.setAttribute('aria-label', summary);
+    const expanded = expandedMissing.has(entry.id);
+    warning.setAttribute('aria-expanded', String(expanded));
+    warning.innerHTML = WARNING_ICON;
+    warning.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (expandedMissing.has(entry.id)) expandedMissing.delete(entry.id);
+      else expandedMissing.add(entry.id);
+      renderUiLanguages();
+    });
+    row.append(warning);
+  }
+
+  if (!options.system) {
+    const actions = document.createElement('button');
+    actions.type = 'button';
+    actions.className = 'ui-lang-action';
+    actions.title = t('settings.ui_language.menu_aria');
+    actions.setAttribute('aria-label', `${t('settings.ui_language.menu_aria')}: ${entry.name}`);
+    actions.setAttribute('aria-haspopup', 'menu');
+    actions.innerHTML = MORE_ICON;
+    actions.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLangMenu(entry, actions);
+    });
+    row.append(actions);
+  }
+  item.append(row);
+
+  if (!options.system && entry.missing?.length && expandedMissing.has(entry.id)) {
+    const details = document.createElement('div');
+    details.className = 'ui-lang-missing';
+    const heading = document.createElement('div');
+    heading.className = 'ui-lang-missing-title';
+    heading.textContent = t('settings.ui_language.incomplete_short', { count: entry.missing.length });
+    const label = document.createElement('div');
+    label.className = 'ui-lang-missing-label';
+    label.textContent = t('settings.ui_language.incomplete_details');
+    const list = document.createElement('div');
+    list.className = 'ui-lang-missing-list';
+    entry.missing.forEach((key) => {
+      const code = document.createElement('code');
+      code.textContent = key;
+      list.append(code);
+    });
+    details.append(heading, label, list);
+    item.append(details);
+  }
+  uiLangList.append(item);
+}
+
+function renderUiLanguages() {
+  uiLangList.innerHTML = '';
+  addUiLanguageOption(null, { system: true });
+  languages.forEach((lang) => addUiLanguageOption(lang));
+}
+
+async function reloadLanguage() {
+  closeLangMenu();
+  try {
+    await I18n.load();
+  } catch (err) {
+    console.error('Не удалось загрузить язык интерфейса:', err);
+  }
+  I18n.apply();
+  updateVoiceLanguageLabels();
+  if (!SPEECH_SUPPORTED) closeLangDropdown();
+  if (document.activeElement !== langInput) syncVoiceLanguageInput();
+  renderControls();
+  render();
+  renderUiLanguages();
+}
+
+async function refreshLanguagesAndSettings() {
+  try {
+    const [list, settings] = await Promise.all([
+      invoke('list_languages'),
+      invoke('get_settings'),
+    ]);
+    languages = Array.isArray(list) ? list : [];
+    state.uiLanguage = settings.ui_language || '';
+  } catch (err) {
+    console.error('Не удалось загрузить список языков:', err);
+  }
+  await reloadLanguage();
+}
+
+async function selectUiLanguage(id) {
+  const target = id
+    ? languages.find((lang) => sameId(lang.id, id))?.id || id
+    : '';
+  if (sameId(target, state.uiLanguage)) return;
+  clearUiLangMessages();
+  try {
+    await invoke('set_ui_language', { id: target });
+    state.uiLanguage = target;
+    await reloadLanguage();
+  } catch (err) {
+    showUiLangError(String(err));
+    await refreshLanguagesAndSettings();
+  }
+}
+
+async function handleDroppedFiles(files) {
+  clearUiLangMessages();
+  const dropped = [...files];
+  if (!dropped.length) return;
+  let added = null;
+  for (const file of dropped) {
+    let content;
+    try {
+      content = await file.text();
+    } catch (err) {
+      showUiLangError(String(err));
+      return;
+    }
+    let id = '';
+    try {
+      id = await invoke('language_file_id', { filename: file.name });
+    } catch {}
+    const existing = languages.find((lang) => !lang.builtin && sameId(lang.id, id));
+    let overwrite = false;
+    if (existing) {
+      const ok = await askConfirm({
+        title: t('settings.ui_language.replace_title'),
+        text: t('settings.ui_language.replace_text', {
+          id: existing.id,
+          name: existing.name,
+        }),
+        acceptLabel: t('common.replace'),
+      });
+      if (!ok) continue;
+      overwrite = true;
+    }
+    try {
+      added = await invoke('add_language', {
+        content,
+        filename: file.name,
+        overwrite,
+      });
+    } catch (err) {
+      showUiLangError(String(err));
+      return;
+    }
+  }
+  if (added) showUiLangStatus(t('settings.ui_language.added', { name: added.name }));
+  await refreshLanguagesAndSettings();
+}
+
+function setupUiLanguageControls() {
+  confirmCancel.addEventListener('click', () => finishConfirm(false));
+  confirmAccept.addEventListener('click', () => finishConfirm(true));
+  confirmModal.addEventListener('click', (e) => {
+    if (e.target === confirmModal) finishConfirm(false);
+  });
+  openLangFolder.addEventListener('click', () => {
+    invoke('open_languages_folder').catch((err) => showUiLangError(String(err)));
+  });
+  createLangTemplate.addEventListener('click', createTemplateFlow);
+  document.addEventListener('mousedown', (e) => {
+    if (langMenu.hidden) return;
+    if (langMenu.contains(e.target) || e.target.closest('.ui-lang-action')) return;
+    closeLangMenu();
+  });
+  window.addEventListener('scroll', closeLangMenu, true);
+  window.addEventListener('resize', closeLangMenu);
+  ['dragenter', 'dragover'].forEach((type) => {
+    uiLangDrop.addEventListener(type, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      uiLangDrop.classList.add('dragover');
+    });
+  });
+  uiLangDrop.addEventListener('dragleave', (e) => {
+    if (!uiLangDrop.contains(e.relatedTarget)) uiLangDrop.classList.remove('dragover');
+  });
+  uiLangDrop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    uiLangDrop.classList.remove('dragover');
+    handleDroppedFiles(e.dataTransfer?.files || []);
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
+}
+
 function setCloseSliderPos(pos) {
   const pct = (Math.min(3, Math.max(0, pos)) / 3) * 100;
   cpThumb.style.left = `${pct}%`;
@@ -710,11 +1151,12 @@ function renderCloseProtection() {
   const level = Math.min(4, Math.max(1, Math.round(Number(state.closeProtection) || 3)));
   state.closeProtection = level;
   const info = CLOSE_PROTECTION[level];
-  cpLevel.textContent = `Уровень ${level}`;
-  cpName.textContent = info.name;
-  cpDesc.textContent = info.desc;
+  const name = t(info.nameKey);
+  cpLevel.textContent = t('settings.close_protection.level', { level });
+  cpName.textContent = name;
+  cpDesc.textContent = t(info.descKey);
   cpTrack.setAttribute('aria-valuenow', String(level));
-  cpTrack.setAttribute('aria-valuetext', `Уровень ${level} — ${info.name}`);
+  cpTrack.setAttribute('aria-valuetext', t('settings.close_protection.valuetext', { level, name }));
   setCloseSliderMarks(level);
   if (!cpDragging) setCloseSliderPos(level - 1);
 }
@@ -818,7 +1260,7 @@ async function startRecording() {
   showHotkeyError('');
   hotkeyBtn.classList.add('recording');
   hotkeyBtn.setAttribute('aria-pressed', 'true');
-  hotkeyValue.textContent = 'Нажмите комбинацию клавиш…';
+  hotkeyValue.textContent = t('settings.hotkey.recording');
   suspendReady = invoke('suspend_hotkey').catch(() => {});
 }
 
@@ -846,12 +1288,12 @@ async function recordKey(e) {
   const key = codeToKey(e.code);
   if (!key) return;
   if (!mods.length && !/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key)) {
-    showHotkeyError('Добавьте Ctrl, Alt, Shift или Win');
+    showHotkeyError(t('settings.hotkey.error'));
     return;
   }
   const combo = [...mods, key].join('+');
   recording = false;
-  hotkeyValue.textContent = 'Сохранение…';
+  hotkeyValue.textContent = t('settings.hotkey.saving');
   await suspendReady;
   try {
     state.hotkey = await invoke('set_hotkey', { hotkey: combo });
@@ -958,6 +1400,20 @@ document.getElementById('close').addEventListener('click', () => getCurrentWindo
 
 window.addEventListener('keydown', (e) => {
   if (recording) return;
+  if (!confirmModal.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      finishConfirm(false);
+    }
+    return;
+  }
+  if (!langMenu.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeLangMenu();
+    }
+    return;
+  }
   if (e.key === 'Escape') {
     e.preventDefault();
     getCurrentWindow().close();
@@ -972,7 +1428,10 @@ window.addEventListener('keydown', (e) => {
 
 async function load() {
   try {
-    const settings = await invoke('get_settings');
+    const [settings, list] = await Promise.all([
+      invoke('get_settings'),
+      invoke('list_languages'),
+    ]);
     state = {
       hotkey: settings.hotkey,
       screen: settings.screen,
@@ -982,8 +1441,10 @@ async function load() {
       voiceInput: settings.voice_input !== false,
       voiceLanguage: settings.voice_language || '',
       closeProtection: Number(settings.close_protection) || 3,
+      uiLanguage: settings.ui_language || '',
       autostart: settings.autostart === true,
     };
+    languages = Array.isArray(list) ? list : [];
     if (state.voiceLanguage && !VOICE_LANGUAGES.some(([code]) => code === state.voiceLanguage)) {
       addVoiceLanguage(state.voiceLanguage, state.voiceLanguage, '');
     }
@@ -996,9 +1457,9 @@ async function load() {
   } catch (err) {
     console.error('Не удалось получить список мониторов:', err);
   }
-  renderControls();
+  await reloadLanguage();
 }
 
 buildVoiceLanguages();
-render();
+setupUiLanguageControls();
 load();
