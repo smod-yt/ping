@@ -755,6 +755,11 @@ listen('ping:error', (event) => {
 
 listen('ping:reset', reset);
 listen('ping:settings', syncSettings);
+listen('ping:theme', (event) => {
+  Theme.apply(event.payload);
+  resizeInput();
+  scheduleHeight();
+});
 
 listen('ping:closing', (event) => {
   stopListening();

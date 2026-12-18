@@ -81,6 +81,12 @@ const SETTING_KEYWORDS = {
     'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'theme', 'themes', 'color', 'background',
     'font', 'size', 'width', 'height', 'spacing', 'window', 'code', 'contrast', 'jsonc',
   ],
+  theme_editor: [
+    'тема', 'темы', 'цвет', 'цвета', 'фон', 'шрифт', 'шрифты', 'размер', 'размеры', 'ширина', 'высота',
+    'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'сохранить', 'отклонить', 'изменения',
+    'theme', 'themes', 'color', 'background', 'font', 'size', 'width', 'height', 'spacing', 'window',
+    'code', 'contrast', 'save', 'discard', 'changes',
+  ],
 };
 
 // Static BCP-47 tags for the Web Speech API; popular languages first. [code, label, extra search words]
@@ -226,6 +232,29 @@ const CLOSE_PROTECTION = {
   4: { nameKey: 'settings.close_protection.level_4.name', descKey: 'settings.close_protection.level_4.desc' },
 };
 
+const THEME_COLOR_KEYS = [
+  'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
+  'accent_solid', 'accent_end', 'border_subtle',
+  'text_primary', 'text_secondary', 'text_muted',
+];
+const THEME_WINDOW_FIELDS = [
+  { key: 'collapsed_width', min: 200, max: 3000, step: 1 },
+  { key: 'collapsed_min_width', min: 200, max: 3000, step: 1 },
+  { key: 'collapsed_max_width', min: 200, max: 3000, step: 1 },
+  { key: 'expanded_width', min: 200, max: 3000, step: 1 },
+  { key: 'expanded_min_width', min: 200, max: 3000, step: 1 },
+  { key: 'expanded_max_width', min: 200, max: 3000, step: 1 },
+  { key: 'min_height', min: 48, max: 400, step: 1 },
+  { key: 'max_height_ratio', min: 0.3, max: 1, step: 0.01 },
+];
+const THEME_SPACING_FIELDS = [
+  { key: 'content_padding_x', min: 0, max: 64, step: 1 },
+  { key: 'content_padding_y', min: 0, max: 64, step: 1 },
+  { key: 'content_gap', min: 0, max: 48, step: 1 },
+  { key: 'bar_padding_x', min: 0, max: 40, step: 1 },
+  { key: 'bar_padding_y', min: 0, max: 32, step: 1 },
+];
+
 const buttons = [...document.querySelectorAll('.cat')];
 const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
 const search = document.getElementById('search');
@@ -282,10 +311,19 @@ const themeStatus = document.getElementById('theme-status');
 const openThemeFolder = document.getElementById('open-theme-folder');
 const createThemeTemplate = document.getElementById('create-theme-template');
 const themeMenu = document.getElementById('theme-menu');
+const themeEditor = document.getElementById('theme-editor');
+const themeEditorReadonly = document.getElementById('theme-editor-readonly');
+const themeEditorForm = document.getElementById('theme-editor-form');
+const themeEditorError = document.getElementById('theme-editor-error');
+const themeEditorWarnings = document.getElementById('theme-editor-warnings');
+const themeChangeBar = document.getElementById('theme-change-bar');
+const themeSaveBtn = document.getElementById('theme-save');
+const themeDiscardBtn = document.getElementById('theme-discard');
 const confirmModal = document.getElementById('confirm-modal');
 const confirmTitle = document.getElementById('confirm-title');
 const confirmText = document.getElementById('confirm-text');
 const confirmCancel = document.getElementById('confirm-cancel');
+const confirmSecondary = document.getElementById('confirm-secondary');
 const confirmAccept = document.getElementById('confirm-accept');
 
 let activeId = 'window';
@@ -308,6 +346,15 @@ let themes = [];
 let expandedMissing = new Set();
 let expandedThemeWarnings = new Set();
 let confirmResolver = null;
+let confirmSecondaryValue = 'discard';
+let editorThemeId = null;
+let themeDraft = null;
+let themeSavedSnapshot = '';
+let themeDirty = false;
+let themePreviewActive = false;
+let themePreviewTimer = 0;
+let themePreviewSeq = 0;
+let allowSettingsClose = false;
 let langMenuEntryId = null;
 let themeMenuEntryId = null;
 let recording = false;
@@ -799,12 +846,37 @@ function sameId(a, b) {
   return String(a || '').toLowerCase() === String(b || '').toLowerCase();
 }
 
+function isThemeEditable(id) {
+  return !sameId(id, 'builtin:dark') && !sameId(id, 'builtin:light');
+}
+
 function askConfirm({ title, text, acceptLabel }) {
   return new Promise((resolve) => {
     if (confirmResolver) confirmResolver(false);
-    confirmResolver = resolve;
+    confirmResolver = (value) => resolve(value === true);
     confirmTitle.textContent = title;
     confirmText.textContent = text;
+    confirmAccept.textContent = acceptLabel;
+    confirmCancel.textContent = t('common.cancel');
+    confirmSecondary.hidden = true;
+    confirmModal.hidden = false;
+    confirmAccept.focus();
+  });
+}
+
+function askUnsaved({ title, text, acceptLabel, secondaryLabel }) {
+  return new Promise((resolve) => {
+    if (confirmResolver) confirmResolver(false);
+    confirmResolver = (value) => {
+      if (value === true) resolve('save');
+      else if (value === 'discard') resolve('discard');
+      else resolve('cancel');
+    };
+    confirmTitle.textContent = title;
+    confirmText.textContent = text;
+    confirmCancel.textContent = t('common.cancel');
+    confirmSecondary.textContent = secondaryLabel;
+    confirmSecondary.hidden = false;
     confirmAccept.textContent = acceptLabel;
     confirmModal.hidden = false;
     confirmAccept.focus();
@@ -813,6 +885,7 @@ function askConfirm({ title, text, acceptLabel }) {
 
 function finishConfirm(result) {
   confirmModal.hidden = true;
+  confirmSecondary.hidden = true;
   const resolve = confirmResolver;
   confirmResolver = null;
   if (resolve) resolve(result);
@@ -1036,6 +1109,7 @@ async function reloadLanguage() {
   render();
   renderUiLanguages();
   renderThemes();
+  renderThemeEditor();
 }
 
 async function refreshLanguagesAndSettings() {
@@ -1116,6 +1190,7 @@ async function handleDroppedFiles(files) {
 
 function setupUiLanguageControls() {
   confirmCancel.addEventListener('click', () => finishConfirm(false));
+  confirmSecondary.addEventListener('click', () => finishConfirm(confirmSecondaryValue));
   confirmAccept.addEventListener('click', () => finishConfirm(true));
   confirmModal.addEventListener('click', (e) => {
     if (e.target === confirmModal) finishConfirm(false);
@@ -1184,7 +1259,7 @@ function openThemeMenu(entry, anchor) {
   closeThemeMenu();
   closeLangMenu();
   const items = [];
-  if (!entry.builtin) {
+  if (isThemeEditable(entry.id)) {
     items.push({
       label: t('settings.theme.edit'),
       action: () => editTheme(entry),
@@ -1421,15 +1496,490 @@ function renderThemes() {
   themes.forEach((entry) => addThemeOption(entry));
 }
 
+function plainFontStack(value) {
+  return String(value || '')
+    .split(',')
+    .map((part) => {
+      let name = part.trim();
+      if (
+        name.length >= 2 &&
+        ((name.startsWith('"') && name.endsWith('"')) ||
+          (name.startsWith("'") && name.endsWith("'")))
+      ) {
+        name = name.slice(1, -1).trim();
+      }
+      return name;
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function expandHex6(value) {
+  let hex = String(value || '').trim().replace(/^#/, '').toLowerCase();
+  if (!/^[0-9a-f]+$/.test(hex)) return '#000000';
+  if (hex.length === 3 || hex.length === 4) {
+    hex = hex
+      .slice(0, 3)
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  if (hex.length === 8) hex = hex.slice(0, 6);
+  return /^[0-9a-f]{6}$/.test(hex) ? `#${hex}` : '#000000';
+}
+
+const THEME_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const THEME_FONT_RE = /^[\p{L}\p{N} _.,'"-]+$/u;
+
+function themeDraftFromEntry(entry) {
+  return {
+    name: entry.name || 'Custom',
+    colors: Object.fromEntries(
+      THEME_COLOR_KEYS.map((key) => [key, entry.colors?.[key] || '#000000']),
+    ),
+    fonts: {
+      ui: plainFontStack(entry.font_ui),
+      code: plainFontStack(entry.font_code),
+      ui_size: Number(entry.ui_size),
+      code_size: Number(entry.code_size),
+    },
+    window: Object.fromEntries(
+      THEME_WINDOW_FIELDS.map((field) => [field.key, Number(entry.window?.[field.key])]),
+    ),
+    spacing: Object.fromEntries(
+      THEME_SPACING_FIELDS.map((field) => [field.key, Number(entry.spacing?.[field.key])]),
+    ),
+  };
+}
+
+function getThemeDraftValue(path) {
+  const [section, key] = path.split('.');
+  return themeDraft?.[section]?.[key];
+}
+
+function setThemeDraftValue(path, value) {
+  const [section, key] = path.split('.');
+  if (!themeDraft?.[section]) return;
+  themeDraft[section][key] = value;
+}
+
+function markThemeFieldInvalid(input, invalid) {
+  input.closest('.theme-field')?.classList.toggle('invalid', invalid);
+}
+
+function hasInvalidThemeFields() {
+  return Boolean(themeEditorForm.querySelector('.theme-field.invalid'));
+}
+
+function showThemeEditorError(message) {
+  themeEditorError.hidden = !message;
+  themeEditorError.textContent = message || '';
+}
+
+function renderThemeDraftWarnings(warnings, missing = []) {
+  if (!warnings.length && !missing.length) {
+    themeEditorWarnings.hidden = true;
+    themeEditorWarnings.innerHTML = '';
+    return;
+  }
+  themeEditorWarnings.hidden = false;
+  themeEditorWarnings.innerHTML = '';
+  const heading = document.createElement('div');
+  heading.className = 'ui-lang-missing-title';
+  heading.textContent = [
+    warnings.length ? t('settings.theme.warnings_summary', { count: warnings.length }) : '',
+    missing.length ? t('settings.theme.incomplete_short', { count: missing.length }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  themeEditorWarnings.append(heading);
+  if (warnings.length) {
+    const label = document.createElement('div');
+    label.className = 'ui-lang-missing-label';
+    label.textContent = t('settings.theme.warning_details');
+    const list = document.createElement('div');
+    list.className = 'ui-theme-warning-list';
+    warnings.forEach((warning) => {
+      const line = document.createElement('div');
+      line.className = 'ui-theme-warning-line';
+      line.textContent = themeWarningText(warning);
+      list.append(line);
+    });
+    themeEditorWarnings.append(label, list);
+  }
+  if (missing.length) {
+    const label = document.createElement('div');
+    label.className = 'ui-lang-missing-label';
+    label.textContent = t('settings.ui_language.incomplete_details');
+    const list = document.createElement('div');
+    list.className = 'ui-lang-missing-list';
+    missing.forEach((key) => {
+      const code = document.createElement('code');
+      code.textContent = key;
+      list.append(code);
+    });
+    themeEditorWarnings.append(label, list);
+  }
+}
+
+function addThemeEditorSection(titleKey, builder) {
+  const section = document.createElement('div');
+  section.className = 'theme-editor-section';
+  const heading = document.createElement('h3');
+  heading.textContent = t(titleKey);
+  const grid = document.createElement('div');
+  grid.className = 'theme-editor-grid';
+  builder(grid);
+  section.append(heading, grid);
+  themeEditorForm.append(section);
+}
+
+function addThemeNumberField(grid, path, labelKey, min, max, step, wide = false) {
+  const field = document.createElement('div');
+  field.className = `theme-field${wide ? ' wide-field' : ''}`;
+  const label = document.createElement('label');
+  label.textContent = t(labelKey);
+  const inputId = `theme-field-${path.replace('.', '-')}`;
+  label.htmlFor = inputId;
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.id = inputId;
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.value = String(getThemeDraftValue(path));
+  input.dataset.themeNumber = path;
+  field.append(label, input);
+  grid.append(field);
+}
+
+function buildThemeEditorForm() {
+  themeEditorForm.innerHTML = '';
+  if (!themeDraft) return;
+
+  addThemeEditorSection('settings.theme.colors_section', (grid) => {
+    THEME_COLOR_KEYS.forEach((key) => {
+      const field = document.createElement('div');
+      field.className = 'theme-field';
+      const label = document.createElement('label');
+      label.textContent = t(`settings.theme.fields.${key}`);
+      const textId = `theme-color-text-${key}`;
+      label.htmlFor = textId;
+      const row = document.createElement('div');
+      row.className = 'theme-color-row';
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.value = expandHex6(themeDraft.colors[key]);
+      picker.dataset.themeColorPicker = key;
+      picker.setAttribute('aria-label', label.textContent);
+      const text = document.createElement('input');
+      text.type = 'text';
+      text.id = textId;
+      text.maxLength = 9;
+      text.spellcheck = false;
+      text.autocomplete = 'off';
+      text.value = themeDraft.colors[key];
+      text.dataset.themeColor = key;
+      row.append(picker, text);
+      field.append(label, row);
+      grid.append(field);
+    });
+  });
+
+  addThemeEditorSection('settings.theme.fonts_section', (grid) => {
+    [
+      ['ui', 'font_ui'],
+      ['code', 'font_code'],
+    ].forEach(([key, labelKey]) => {
+      const field = document.createElement('div');
+      field.className = 'theme-field wide-field';
+      const label = document.createElement('label');
+      label.textContent = t(`settings.theme.fields.${labelKey}`);
+      const inputId = `theme-font-${key}`;
+      label.htmlFor = inputId;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = inputId;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      input.value = themeDraft.fonts[key];
+      input.dataset.themeFont = key;
+      field.append(label, input);
+      grid.append(field);
+    });
+    addThemeNumberField(
+      grid,
+      'fonts.ui_size',
+      'settings.theme.fields.ui_size',
+      10,
+      32,
+      0.5,
+    );
+    addThemeNumberField(
+      grid,
+      'fonts.code_size',
+      'settings.theme.fields.code_size',
+      9,
+      28,
+      0.5,
+    );
+  });
+
+  addThemeEditorSection('settings.theme.window_section', (grid) => {
+    THEME_WINDOW_FIELDS.forEach((field) => {
+      addThemeNumberField(
+        grid,
+        `window.${field.key}`,
+        `settings.theme.fields.${field.key}`,
+        field.min,
+        field.max,
+        field.step,
+      );
+    });
+  });
+
+  addThemeEditorSection('settings.theme.spacing_section', (grid) => {
+    THEME_SPACING_FIELDS.forEach((field) => {
+      addThemeNumberField(
+        grid,
+        `spacing.${field.key}`,
+        `settings.theme.fields.${field.key}`,
+        field.min,
+        field.max,
+        field.step,
+      );
+    });
+  });
+}
+
+function renderThemeEditor() {
+  const entry = themes.find((theme) => sameId(theme.id, state.theme));
+  if (!entry) {
+    themeEditor.hidden = true;
+    themeEditorReadonly.hidden = false;
+    themeChangeBar.hidden = true;
+    return;
+  }
+  const editable = isThemeEditable(entry.id);
+  if (editorThemeId !== entry.id) {
+    editorThemeId = entry.id;
+    if (editable) {
+      themeDraft = themeDraftFromEntry(entry);
+      themeSavedSnapshot = JSON.stringify(themeDraft);
+    } else {
+      themeDraft = null;
+      themeSavedSnapshot = '';
+    }
+    themeDirty = false;
+    themePreviewActive = false;
+    themeChangeBar.hidden = true;
+    showThemeEditorError('');
+  }
+  themeEditorReadonly.hidden = editable;
+  themeEditor.hidden = !editable;
+  themeChangeBar.hidden = !editable || !themeDirty;
+  if (!editable) {
+    themeEditorForm.innerHTML = '';
+    renderThemeDraftWarnings([]);
+    return;
+  }
+  if (!themeDraft) {
+    themeDraft = themeDraftFromEntry(entry);
+    themeSavedSnapshot = JSON.stringify(themeDraft);
+    themeDirty = false;
+  }
+  buildThemeEditorForm();
+  renderThemeDraftWarnings(themePreviewActive ? [] : entry.warnings || [], themePreviewActive ? [] : entry.missing || []);
+  if (themePreviewActive) {
+    const current = Theme.current;
+    if (current?.warnings) renderThemeDraftWarnings(current.warnings);
+  }
+}
+
+function syncThemeDirtyState() {
+  themeDirty = Boolean(
+    themeDraft && themeSavedSnapshot && JSON.stringify(themeDraft) !== themeSavedSnapshot,
+  );
+  renderThemeChangeBar();
+  if (themeDirty) {
+    if (!hasInvalidThemeFields()) scheduleThemePreview();
+  } else {
+    clearTimeout(themePreviewTimer);
+    clearThemePreview();
+  }
+}
+
+function renderThemeChangeBar() {
+  const entry = themes.find((theme) => sameId(theme.id, state.theme));
+  const editable = entry ? isThemeEditable(entry.id) : false;
+  themeChangeBar.hidden = !editable || !themeDirty;
+}
+
+function scheduleThemePreview() {
+  clearTimeout(themePreviewTimer);
+  themePreviewTimer = setTimeout(applyThemeDraftPreview, 90);
+}
+
+async function applyThemeDraftPreview() {
+  if (!themeDraft || !themeDirty || hasInvalidThemeFields()) return;
+  const content = JSON.stringify(themeDraft);
+  const seq = ++themePreviewSeq;
+  try {
+    const resolved = await invoke('preview_theme', { content });
+    if (seq !== themePreviewSeq) return;
+    themePreviewActive = true;
+    Theme.apply(resolved);
+    renderThemeDraftWarnings(resolved.warnings || []);
+  } catch (err) {
+    if (seq !== themePreviewSeq) return;
+    showThemeEditorError(String(err));
+  }
+}
+
+async function clearThemePreview() {
+  if (!themePreviewActive) return;
+  const seq = ++themePreviewSeq;
+  try {
+    const resolved = await invoke('discard_theme_preview');
+    if (seq !== themePreviewSeq) return;
+    Theme.apply(resolved);
+    renderThemeDraftWarnings(resolved.warnings || []);
+  } catch {}
+  if (seq === themePreviewSeq) themePreviewActive = false;
+}
+
+function handleThemeEditorInput(e) {
+  if (!themeDraft) return;
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement)) return;
+  if (el.dataset.themeColorPicker) {
+    const key = el.dataset.themeColorPicker;
+    const text = themeEditorForm.querySelector(`[data-theme-color="${key}"]`);
+    if (!text) return;
+    const alphaMatch = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(text.value.trim());
+    const value = `${el.value}${alphaMatch ? alphaMatch[1] : ''}`.toLowerCase();
+    text.value = value;
+    themeDraft.colors[key] = value;
+    markThemeFieldInvalid(el, false);
+  } else if (el.dataset.themeColor) {
+    const key = el.dataset.themeColor;
+    const value = el.value.trim();
+    const valid = THEME_HEX_RE.test(value);
+    markThemeFieldInvalid(el, !valid);
+    if (valid) {
+      themeDraft.colors[key] = value.toLowerCase();
+      const picker = themeEditorForm.querySelector(`[data-theme-color-picker="${key}"]`);
+      if (picker) picker.value = expandHex6(value);
+    }
+  } else if (el.dataset.themeFont) {
+    const value = el.value.trim();
+    const valid = value.length > 0 && THEME_FONT_RE.test(value);
+    markThemeFieldInvalid(el, !valid);
+    if (valid) themeDraft.fonts[el.dataset.themeFont] = value;
+  } else if (el.dataset.themeNumber) {
+    const path = el.dataset.themeNumber;
+    const number = Number(el.value);
+    const min = Number(el.min);
+    const max = Number(el.max);
+    const valid =
+      el.value.trim() !== '' &&
+      Number.isFinite(number) &&
+      number >= min &&
+      number <= max;
+    markThemeFieldInvalid(el, !valid);
+    if (valid) setThemeDraftValue(path, number);
+  } else {
+    return;
+  }
+  const invalid = hasInvalidThemeFields();
+  showThemeEditorError(invalid ? t('settings.theme.invalid_fields') : '');
+  syncThemeDirtyState();
+}
+
+function resetThemeEditorState() {
+  clearTimeout(themePreviewTimer);
+  themePreviewSeq += 1;
+  editorThemeId = null;
+  themeDraft = null;
+  themeSavedSnapshot = '';
+  themeDirty = false;
+  themePreviewActive = false;
+  themeChangeBar.hidden = true;
+}
+
+async function saveThemeDraft() {
+  if (!themeDraft || !editorThemeId) return false;
+  if (hasInvalidThemeFields()) {
+    showThemeEditorError(t('settings.theme.invalid_fields'));
+    return false;
+  }
+  showThemeEditorError('');
+  const name = themeDraft.name;
+  try {
+    const info = await invoke('save_theme', {
+      id: editorThemeId,
+      content: JSON.stringify(themeDraft),
+    });
+    resetThemeEditorState();
+    await refreshThemesAndSettings();
+    showThemeStatus(t('settings.theme.saved', { name: info.name || name }));
+    return true;
+  } catch (err) {
+    showThemeEditorError(String(err));
+    return false;
+  }
+}
+
+async function discardThemeDraft() {
+  clearTimeout(themePreviewTimer);
+  themePreviewSeq += 1;
+  if (themePreviewActive) {
+    try {
+      const resolved = await invoke('discard_theme_preview');
+      Theme.apply(resolved);
+    } catch {}
+  }
+  themePreviewActive = false;
+  const entry = themes.find((theme) => sameId(theme.id, state.theme));
+  if (entry && isThemeEditable(entry.id)) {
+    themeDraft = themeDraftFromEntry(entry);
+    themeSavedSnapshot = JSON.stringify(themeDraft);
+  }
+  themeDirty = false;
+  showThemeEditorError('');
+  renderThemeEditor();
+}
+
+async function resolveUnsavedTheme() {
+  if (!themeDirty) return true;
+  const entry = themes.find((theme) => sameId(theme.id, state.theme));
+  const choice = await askUnsaved({
+    title: t('settings.theme.unsaved_title'),
+    text: t('settings.theme.unsaved_text', { name: entry?.name || '' }),
+    acceptLabel: t('settings.theme.save'),
+    secondaryLabel: t('settings.theme.unsaved_discard'),
+  });
+  if (choice === 'save') return saveThemeDraft();
+  if (choice === 'discard') {
+    await discardThemeDraft();
+    return true;
+  }
+  return false;
+}
+
 async function selectTheme(id) {
   const target = themes.find((theme) => sameId(theme.id, id))?.id || id;
   if (sameId(target, state.theme)) return;
+  if (!(await resolveUnsavedTheme())) return;
+  if (themePreviewActive) await discardThemeDraft();
   clearThemeMessages();
   try {
     await invoke('set_theme', { id: target });
     state.theme = target;
+    resetThemeEditorState();
     await Theme.load();
     renderThemes();
+    renderThemeEditor();
   } catch (err) {
     showThemeError(String(err));
     await refreshThemesAndSettings();
@@ -1453,6 +2003,7 @@ async function refreshThemesAndSettings() {
     console.error('Не удалось загрузить тему интерфейса:', err);
   }
   renderThemes();
+  renderThemeEditor();
 }
 
 async function handleDroppedThemeFiles(files) {
@@ -1506,6 +2057,10 @@ function setupThemeControls() {
     invoke('open_themes_folder').catch((err) => showThemeError(String(err)));
   });
   createThemeTemplate.addEventListener('click', createThemeTemplateFlow);
+  themeSaveBtn.addEventListener('click', () => saveThemeDraft());
+  themeDiscardBtn.addEventListener('click', () => discardThemeDraft());
+  themeEditorForm.addEventListener('input', handleThemeEditorInput);
+  themeEditorForm.addEventListener('change', handleThemeEditorInput);
   document.addEventListener('mousedown', (e) => {
     if (themeMenu.hidden) return;
     if (themeMenu.contains(e.target) || themeList.contains(e.target.closest('.ui-lang-action'))) return;
@@ -1784,7 +2339,30 @@ window.addEventListener('blur', () => {
   if (recording) cancelRecording();
 });
 
-document.getElementById('close').addEventListener('click', () => getCurrentWindow().close());
+const settingsWindow = getCurrentWindow();
+
+async function requestCloseSettings() {
+  if (allowSettingsClose) {
+    settingsWindow.close();
+    return;
+  }
+  if (!(await resolveUnsavedTheme())) return;
+  allowSettingsClose = true;
+  settingsWindow.close();
+}
+
+if (typeof settingsWindow.onCloseRequested === 'function') {
+  settingsWindow.onCloseRequested(async (event) => {
+    if (allowSettingsClose || !themeDirty) return;
+    event.preventDefault();
+    if (await resolveUnsavedTheme()) {
+      allowSettingsClose = true;
+      settingsWindow.close();
+    }
+  });
+}
+
+document.getElementById('close').addEventListener('click', requestCloseSettings);
 
 window.addEventListener('keydown', (e) => {
   if (recording) return;
@@ -1792,6 +2370,13 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       finishConfirm(false);
+    }
+    return;
+  }
+  if (!themeMenu.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeThemeMenu();
     }
     return;
   }
@@ -1804,7 +2389,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     e.preventDefault();
-    getCurrentWindow().close();
+    requestCloseSettings();
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF' && !e.altKey && !e.shiftKey) {

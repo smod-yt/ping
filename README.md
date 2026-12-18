@@ -110,11 +110,13 @@ Built-in languages cannot be deleted or edited directly — fork them first. Del
 
 ### Theme files
 
-Ping ships with two built-in themes — Dark and Light — that are always available and have no files in the themes folder. Custom themes are JSONC files in:
+Ping ships with read-only built-in themes Dark and Light, plus a built-in editable **Custom** theme stored as `custom.json` in:
 
 ```
 %APPDATA%\ping.desktop\themes
 ```
+
+Other custom themes are also JSONC files in the same folder; the file name `custom.json` is reserved for the built-in Custom theme. `custom.json` is created with the default look on first launch and can be edited both in the file and in settings. Dark and Light can only be forked; Custom and user themes can be edited, forked (Custom too) and the user themes deleted.
 
 A theme file has a required `name` and optional sections `colors`, `fonts`, `window` and `spacing`; missing fields fall back to the built-in dark theme. Only hex colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) and plain comma-separated font names are accepted — no CSS, `eval` or arbitrary code is loaded. Example:
 
@@ -161,7 +163,9 @@ A theme file has a required `name` and optional sections `colors`, `fonts`, `win
 
 `window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically. `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
 
-Use **Настройки → Внешний вид** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete custom themes from the actions menu. Built-in themes can be forked but not edited or deleted directly; deleting the selected theme returns to the default dark theme.
+Use **Настройки → Внешний вид** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete user themes from the actions menu. Built-in Dark and Light can be forked but not edited or deleted directly; Custom can be edited in the file or in settings; deleting the selected user theme returns to the default dark theme.
+
+Below the theme list, **Настройки темы** provides real-time controls for Custom and user themes: color pickers with hex fields, interface/code fonts and sizes, collapsed/expanded window widths, minimum height, max height ratio and main spacing. Every change is previewed immediately in all Ping windows (including the notification window), and an unsaved-changes bar appears with **Сохранить** / **Отклонить** buttons. Saving writes the theme back to its JSONC file; discarding restores the saved look. Switching to another theme or closing settings with unsaved changes asks to save, discard or cancel. Dark and Light show a read-only message with a hint to fork them.
 
 ### Choosing a model
 
@@ -192,7 +196,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 - **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Настройки → Ввод**; then only the send button remains). The recognition language is chosen in **Настройки → Локализация** (system language by default). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Настройки → Локализация** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
-- **Interface themes** — Dark and Light are built in; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. Themes can be added, forked, edited and removed in **Настройки → Внешний вид**. See [Theme files](#theme-files) for the format.
+- **Interface themes** — Dark and Light are built in, plus an editable built-in Custom theme; custom JSONC themes change colors, UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Настройки → Внешний вид** (previewed in all windows with Save/Discard) or directly in their JSONC file. The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
 - **Autostart** — optionally starts Ping with Windows, hidden in the tray; toggle it in **Настройки → Запуск** or from the tray menu.
 - **Tray** — double-click opens the input window; right-click opens the menu with settings, autostart and quit.
@@ -247,6 +251,7 @@ Stack:
 | Add a theme | **Настройки → Внешний вид** → drag a JSONC file onto the drop area |
 | Fork, edit or delete a theme | **Настройки → Внешний вид** → actions menu (⋮) on the theme |
 | Create a theme template | **Настройки → Внешний вид** → **Создать шаблон темы** |
+| Edit Custom or a user theme live | **Настройки → Внешний вид** → **Настройки темы** → **Сохранить** / **Отклонить** |
 
 ## Developing the UI without a key
 

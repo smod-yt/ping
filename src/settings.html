@@ -421,6 +421,23 @@
                   <button id="create-theme-template" class="ghost-btn" type="button" data-i18n="settings.theme.create_template">Создать шаблон темы</button>
                 </div>
               </section>
+              <section class="setting-group" data-cat="appearance" data-setting="theme_editor">
+                <h2 class="setting-title" data-i18n="settings.theme.editor_title">Настройки темы</h2>
+                <p class="setting-hint" data-i18n="settings.theme.editor_hint">Изменения сразу показываются во всех окнах. Сохраните или отклоните их кнопками ниже.</p>
+                <p id="theme-editor-readonly" class="setting-hint" hidden data-i18n="settings.theme.builtin_readonly">Встроенную тему нельзя изменить. Создайте форк или выберите Custom.</p>
+                <div id="theme-change-bar" class="theme-change-bar" hidden>
+                  <span data-i18n="settings.theme.change_bar">В теме есть несохранённые изменения</span>
+                  <div class="theme-change-actions">
+                    <button id="theme-discard" class="ghost-btn" type="button" data-i18n="settings.theme.discard">Отклонить</button>
+                    <button id="theme-save" class="danger-btn" type="button" data-i18n="settings.theme.save">Сохранить</button>
+                  </div>
+                </div>
+                <div id="theme-editor">
+                  <p id="theme-editor-error" class="setting-error" role="alert" hidden></p>
+                  <div id="theme-editor-warnings" class="ui-lang-missing" hidden></div>
+                  <div id="theme-editor-form" class="theme-editor-form"></div>
+                </div>
+              </section>
               <section class="setting-group" data-cat="language" data-setting="ui_language">
                 <h2 class="setting-title" data-i18n="settings.ui_language.title">Язык интерфейса</h2>
                 <p class="setting-hint" data-i18n="settings.ui_language.hint">Язык, на котором отображаются окна и сообщения Ping. По умолчанию используется системный, а если для него нет перевода — английский. Языки можно форкать, редактировать и создавать по шаблону.</p>
@@ -491,6 +508,7 @@
         <p id="confirm-text"></p>
         <div class="modal-actions">
           <button id="confirm-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
+          <button id="confirm-secondary" class="ghost-btn" type="button" hidden></button>
           <button id="confirm-accept" class="danger-btn" type="button"></button>
         </div>
       </div>
