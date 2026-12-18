@@ -316,8 +316,7 @@ body {
 .copy-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
+  padding: 3px 6px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -347,6 +346,26 @@ body {
 
 .copy-btn svg {
   flex: 0 0 auto;
+}
+
+.copy-btn span {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition:
+    max-width 0.18s ease,
+    margin-left 0.18s ease,
+    opacity 0.15s ease;
+}
+
+.code-copy:hover span,
+.code-copy:focus-visible span,
+.code-copy.copied span {
+  max-width: 88px;
+  margin-left: 5px;
+  opacity: 1;
 }
 
 .answer pre {

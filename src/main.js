@@ -519,7 +519,7 @@ async function send() {
   answerActions = document.createElement('div');
   answerActions.className = 'answer-actions';
   answerActions.hidden = true;
-  answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button" title="Копировать ответ">${COPY_ICON}<span>Копировать ответ</span></button>`;
+  answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button" title="Копировать ответ">${COPY_ICON}</button>`;
   answerEl.append(answerBody, answerActions);
   content.append(answerEl);
 
@@ -756,6 +756,7 @@ if (SpeechRecognition) {
       input.value = (base ? base + ' ' : '') + text.trim();
       resizeInput();
       updateCalc();
+      scheduleHeight();
       disarmClose();
     };
     rec.onend = rec.onerror = () => {
