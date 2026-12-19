@@ -2,7 +2,7 @@
 
 **English** · [Russian](README.ru.md)
 
-Ping is a lightweight assistant for Windows: press the global hotkey (Ctrl+Space by default), type or dictate a question, and get an answer from a model via [OpenRouter](https://openrouter.ai) right on top of whatever you are doing. The compact window grows as the answer streams; history is not saved between sessions.
+Ping is a lightweight assistant for Windows: press the global hotkey (Ctrl+Space by default), type or dictate a question, and get an answer from the model and provider you choose — OpenRouter, OpenAI, Anthropic, Google, DeepSeek, other cloud APIs, or a local runtime — right on top of whatever you are doing. The compact window grows as the answer streams; history is not saved between sessions.
 
 ![Ping — lightweight desktop assistant in Rust](docs/Ping%20Banner%20EN.png)
 
@@ -36,7 +36,7 @@ On first launch Ping creates:
 %APPDATA%\ping.desktop\config.json
 ```
 
-Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://openrouter.ai/keys)) and a model ID from [openrouter.ai/models](https://openrouter.ai/models):
+The easiest way to configure a provider is **Settings → Providers & models** (see [Providers and models](#providers-and-models)). Existing OpenRouter configs keep working: fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://openrouter.ai/keys)) and a model ID from [openrouter.ai/models](https://openrouter.ai/models) in the file:
 
 ```json
 {
@@ -52,11 +52,19 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
   "voice_language": "",
   "close_protection": 3,
   "ui_language": "",
-  "theme": ""
+  "theme": "",
+  "active_provider": "openrouter",
+  "active_model": "openai/gpt-4o-mini",
+  "global_web_search": false,
+  "auto_detect_capabilities": true
 }
 ```
 
-- `api_key`, `model` — OpenRouter key and model ID (required).
+- `api_key`, `model` — legacy OpenRouter key and model ID; still used as the OpenRouter defaults when the active provider is OpenRouter. Models and keys for all providers are stored in the `providers` object (see below).
+- `active_provider`, `active_model` — the provider ID and model ID selected in **Settings → Providers & models**. Empty means OpenRouter with `model` as a fallback, so old config files remain valid.
+- `providers` — per-provider settings: `api_key`, optional `base_url` override, `protocol`, `auth` (`bearer`, `x-api-key` or `custom`), `auth_header`, extra `headers`, and the user model profiles (`enabled`, `visible`, `alias`, `reasoning_level`, `overrides`, `is_custom`).
+- `global_web_search` — global permission for web search (off by default). A request searches the web only when all three are true: global search, model capability, and the per-request flag (`effective_web_search = global_web_search && model.supports_web_search && request_web_search`).
+- `auto_detect_capabilities` — automatic capability detection (on by default). Priority: manual overrides → catalog metadata → model ID heuristics → safe text-only default. When off, only manual overrides apply and selecting another model does not change the flags.
 - `hotkey` — global combination such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Easy to change in **Settings → Input** by pressing the keys; the new combination takes effect immediately. When editing the file, restart Ping; an invalid value falls back to `Ctrl+Space`.
 - `system_prompt` — optional system message; empty by default and not sent when empty.
 - `screen` — which monitor opens the window: `primary` (default), `active` (monitor of the active window), `cursor` (under the mouse pointer) or `custom` (a specific monitor).
@@ -68,10 +76,10 @@ Fill in your OpenRouter API key (create one at [openrouter.ai/keys](https://open
 - `close_protection` — accidental-close protection level from `1` to `4` (default `3`): `1` off, `2` while typing or dictating, `3` also during generation, `4` also while a finished answer is shown. Each level includes the previous ones. Can be changed with the slider in **Settings → Window & screen**.
 - `ui_language` — interface language ID: `builtin:ru-RU` or `builtin:en-US` for the built-in languages, or the file name without `.json` for a user language file (for example `de-DE` or `ru-RU-fork`); empty (default) uses the system language, falling back to English if there is no translation for it. Old values with a language code such as `ru-RU` are still recognized. Chosen in **Settings → Localization**.
 - `theme` — interface theme ID: `builtin:dark`, `builtin:light`, `builtin:ocean-dark`, `builtin:ocean-light`, `builtin:violet-dark`, `builtin:violet-light`, `builtin:amber-dark`, `builtin:amber-light`, `builtin:mono-dark`, `builtin:mono-light` or `builtin:custom` for the built-in themes, or the file name without `.json` for a user theme file (for example `my-theme`); empty (default) uses the built-in dark theme. Old short values like `dark`, `light`, `custom` and built-in slugs like `ocean-dark` are still recognized. Chosen in **Settings → Appearance**.
-- `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields.
-- `PING_MOCK=1` streams a canned response instead of calling OpenRouter, for UI work without a key.
+- `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields (`OPENROUTER_API_KEY` is the OpenRouter key; `PING_MODEL` overrides the active model).
+- `PING_MOCK=1` streams a canned response instead of calling the selected provider, for UI work without a key.
 
-The config is re-read on every request; no restart is needed after editing (the hotkey can be changed in settings without restarting, or in the file with a restart). The key is stored locally only and is sent only to `openrouter.ai`.
+The config is re-read on every request, so no restart is needed after editing (the hotkey can be changed in settings without restarting, or in the file with a restart). Each API key is stored locally only and is sent only to its own provider's configured endpoint. The cached model catalog is stored separately in `%APPDATA%\ping.desktop\models-cache.json`.
 
 ### Localization files
 
@@ -168,17 +176,31 @@ Use **Settings → Appearance** to select a theme, drag and drop a theme JSONC f
 
 Below the theme list, **Theme settings** provides real-time controls for Custom and user themes: color pickers with hex fields (including `accent_contrast`), interface/code fonts and sizes, collapsed/expanded window widths with their min/max bounds, minimum height, max height ratio and main spacing. Every change is previewed immediately in all Ping windows (including the notification window), theme warnings update during preview, and invalid values are highlighted and are neither previewed nor saved until fixed. An unsaved-changes bar appears with **Save** / **Discard** buttons. Saving writes the theme back to its JSONC file; discarding restores the saved look. Switching to another theme or closing settings with unsaved changes asks to save, discard or cancel. For Custom there is also a **Reset theme** button that returns all fields to the default Dark values (then **Save** applies them or **Discard** restores the previous state). Read-only built-in themes show a message with a hint to fork them.
 
+### Providers and models
+
+Everything is configured in **Settings → Providers & models**; the selection is saved immediately.
+
+- **Presets:** OpenAI, Anthropic, Google, DeepSeek, OpenRouter; gateways and hostings Groq, Together AI, Fireworks AI, Hugging Face, Cerebras, Perplexity; direct APIs xAI (Grok), Mistral, Cohere; local runtimes Ollama, LM Studio and vLLM (no API key required); and a **Custom provider** (`base_url`, protocol, authorization format, optional headers and API key).
+- **Protocols:** `openai_compat` (`/chat/completions`), `openai_responses` (`/responses`), `anthropic_native` (`/messages`), `gemini_native` and `cohere_native` (`/v2/chat`). The provider config stores the protocol and the API root (`base_url`); Ping appends the protocol-specific paths for requests and `/models` itself, so the format is never guessed from the domain. OpenAI, Perplexity and xAI presets use the Responses API, Anthropic/Google/Cohere use their native protocols, and the rest use OpenAI-compatible endpoints. A custom provider can use any of the five protocols.
+- **Authorization:** Bearer, `x-api-key` or a custom header. Presets fill in their own defaults (for example `x-goog-api-key` for Google and the `anthropic-version` header for Anthropic).
+- **Model catalog and profile:** **Load list** calls the provider's models endpoint and caches the raw IDs plus any metadata the API returns in `models-cache.json`. **Hide list / Show list** collapses the list, **Add custom model** adds your own ID and display name, and the filter finds models by ID or name. Each model has a user profile: enabled, visible (whether it will appear in the future quick model menu in the input bar), display name/alias, reasoning level and manual overrides. Custom and profile-only entries are never overwritten by a catalog refresh.
+- **Capabilities:** images (input/vision), files, photo generation, video, audio, reasoning + level (off/low/medium/high), streaming, optional context window and output token limit. Changing a capability checkbox creates a manual override for that model; **Reset overrides** removes them. Unchecking streaming makes Ping send a non-streaming request and show the finished answer at once.
+- **Auto-detection:** with the switch on, capabilities come from the priority chain **manual override → catalog metadata → model ID heuristics → safe text-only default**. With the switch off, only manual overrides and streaming are enabled; switching the active model does not rewrite any flags, and validation still runs before sending.
+- **Web search:** the global switch only permits search. Ping sends provider-specific search parameters only when `effective_web_search` is true (`global_web_search && model.supports_web_search && request_web_search`): a web plugin for OpenRouter, the `web_search` tool for OpenAI/xAI/Perplexity Responses and Anthropic, `google_search` for Gemini, `deepseek_web_search` for DeepSeek, and `web_search_options` for OpenAI-compatible providers where you enabled search manually. If the global switch is on but the selected model does not support search, the settings page warns you and requests go without search parameters.
+- **Validation:** before a request is sent, Ping checks that a model is selected and enabled, the provider key is present where required (local runtimes and the custom provider may omit it), and the base URL is valid. Hard blocking of unsupported attachments is prepared at the capability level but has no UI yet, because the `+` attachment menu is not implemented.
+- The quick selector in the main input bar (provider, model, reasoning level, web search) is planned for a future update; for now these settings live only in the settings window.
+
 ### Choosing a model
 
 - If your key has a `$0` limit, paid models return `403 Key limit exceeded` — use models with the `:free` suffix or `openrouter/free` (the router picks an available free model itself).
 - Free models are often queued or rate-limited with 429 at the provider. If the model doesn't respond within 90 seconds, Ping shows an error; if it's silent for more than 4 seconds, a "Thinking…" hint appears.
-- Reasoning models stream their reasoning in `delta.reasoning` — Ping shows it as a collapsible block above the answer.
+- Reasoning output is shown in a collapsible block above the answer: `reasoning` / `reasoning_content` / `reasoning_details` chunks on OpenAI-compatible APIs, `thinking` blocks from Anthropic, thought parts from Gemini, and reasoning events from the Responses API.
 
 ### Tray menu
 
 Right-click the Ping icon in the system tray:
 
-- **Settings** — opens the settings window with search across categories and individual settings (**Window & screen**, **Input**, **Startup**, **Appearance**, **Localization**, **Providers & models**). In **Window & screen** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Input** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Startup** you can turn autostart with Windows on or off. In **Appearance** you choose a theme (one of the built-in themes such as Dark, Light, Ocean, Violet, Amber or Mono in dark/light variants, or a user JSONC file), drag and drop theme files, open the themes folder, create a theme template, edit/fork/delete custom themes from their actions menu, and see legibility warnings for low-contrast or invisible text. In **Localization** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). **Providers & models** is not implemented yet.
+- **Settings** — opens the settings window with search across categories and individual settings (**Window & screen**, **Input**, **Startup**, **Appearance**, **Localization**, **Providers & models**). In **Window & screen** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Input** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Startup** you can turn autostart with Windows on or off. In **Appearance** you choose a theme (one of the built-in themes such as Dark, Light, Ocean, Violet, Amber or Mono in dark/light variants, or a user JSONC file), drag and drop theme files, open the themes folder, create a theme template, edit/fork/delete custom themes from their actions menu, and see legibility warnings for low-contrast or invisible text. In **Localization** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). In **Providers & models** you select the active provider and model, enter API keys, base URLs and custom headers, load or hide the provider model catalog, add custom models, edit model profiles (visibility, alias, reasoning level, capabilities, context and output limits), switch automatic capability detection and allow web search; see [Providers and models](#providers-and-models).
 - **Autostart** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Settings → Startup**.
 - **Quit** — fully quits the app.
 
@@ -191,6 +213,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 - **Input field** — grows with multi-line text up to 120 px and then scrolls; voice dictation appends to whatever is already typed.
 - **Streaming answers** — the window grows with the answer, up to 72% of the monitor height (or the theme's max height ratio), then scrolls internally. The view follows new text only while you are at the bottom; scrolling up stops following until you scroll back to the bottom.
 - **Follow-up questions** — within one session the whole conversation is sent with each request. Closing the window resets the session; history is never written to disk.
+- **Providers and models** — choose among 17 built-in presets and a custom provider, with per-provider keys, base URLs, protocols and authorization; load and cache each provider's model list, add custom models, and keep per-model profiles (enabled/visible flags, alias, reasoning level, capabilities, context and output limits). Optional web search is applied only when the global switch, the model capability and the request flag all agree. See [Providers and models](#providers-and-models).
 - **Markdown and code** — answers are rendered as GFM (headings, lists, checklists, tables, quotes, links, inline code, code blocks) and sanitized. Code blocks are syntax-highlighted with automatic language detection, show the language name and an icon copy button that expands on hover; the full answer has an icon copy button. Links open in the system browser. Images in Markdown are not displayed (CSP forbids external images).
 - **Calculator** — type an arithmetic expression (`2+2*2`, parentheses, `^`, `**`, `%`, also `×`, `÷` and decimal commas) and the result appears inline in orange (`= 6`). `Enter` does not send such input to the model; with the caret in the field and no selection, `Ctrl+C` copies the result. Can be turned off in **Settings → Input** — then expressions are sent as regular text.
 
@@ -224,7 +247,7 @@ Ping is designed to stay out of the way: while hidden in the background it uses 
 
 Stack:
 
-- **Backend:** Rust, Tauri v2 (tray, global shortcut, opener, autostart plugins), `reqwest` with rustls and `tokio` for HTTP/SSE streaming; network requests to OpenRouter are made from Rust.
+- **Backend:** Rust, Tauri v2 (tray, global shortcut, opener, autostart plugins), `reqwest` with rustls and `tokio` for HTTP/SSE streaming; network requests to the selected provider are made from Rust.
 - **Frontend:** vanilla HTML/CSS/JavaScript, no bundler or frameworks; vendored `marked` (GFM), `DOMPurify` (sanitization) and `highlight.js` (syntax highlighting).
 - **Platform:** Windows WebView2, config in a plain JSON file under `%APPDATA%`.
 
@@ -255,6 +278,12 @@ Stack:
 | Create a theme template | **Settings → Appearance** → **Create theme template** |
 | Edit Custom or a user theme live | **Settings → Appearance** → **Theme settings** → **Save** / **Discard** |
 | Reset the Custom theme | **Settings → Appearance** → **Theme settings** → **Reset theme** |
+| Choose the provider and model | **Settings → Providers & models** → **Provider** / **Model** |
+| Enter a key or change a provider's endpoint | **Settings → Providers & models** → **Provider settings** |
+| Load or hide the model list | **Settings → Providers & models** → **Load list** / **Hide list** |
+| Add a custom model | **Settings → Providers & models** → **Add custom model** |
+| Edit model capabilities, limits or reasoning level | **Settings → Providers & models** → expand a model (chevron) |
+| Toggle capability auto-detection or web search | **Settings → Providers & models** → **Capability auto-detection** / **Web search** |
 
 ## Developing the UI without a key
 
@@ -262,12 +291,11 @@ Stack:
 $env:PING_MOCK="1"; npm run dev
 ```
 
-Instead of OpenRouter, a predefined response is streamed (`mock_stream` in `src-tauri/src/lib.rs`).
+Instead of calling the selected provider, a predefined response is streamed (`mock_stream` in `src-tauri/src/lib.rs`).
 
 ## What's not done yet
 
-- The `+` menu (attachments, screenshots, audio recording) — not implemented.
-- The settings window implements **Window & screen** (screen, position, close protection), **Input** (hotkey, calculator, voice input), **Startup** (autostart), **Appearance** (themes and files) and **Localization** (interface language and files, voice input language); **Providers & models** is still a placeholder.
-- Other providers besides OpenRouter.
+- The `+` menu (attachments, screenshots, audio recording) — not implemented. Model capability flags and validation rules exist, but there is no attachment UI yet.
+- The quick settings button in the main input bar (provider, model, reasoning level, web search, calculator mode) — planned; for now provider and model settings live in the settings window.
 - Optional local conversation saving (off by default; history is not saved now).
 - Cross-platform support (macOS/Linux); Windows is the primary target.

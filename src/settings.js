@@ -55,7 +55,15 @@ const CATEGORIES = {
   providers: {
     titleKey: 'cat.providers.title',
     descKey: 'cat.providers.desc',
-    keywords: ['провайдер', 'провайдеры', 'модель', 'модели', 'api', 'ключ', 'openrouter', 'openai', 'anthropic', 'providers', 'models'],
+    keywords: [
+      'провайдер', 'провайдеры', 'модель', 'модели', 'api', 'ключ', 'токен', 'base_url', 'url', 'протокол',
+      'openai', 'anthropic', 'google', 'gemini', 'deepseek', 'openrouter', 'groq', 'together', 'fireworks',
+      'hugging face', 'cerebras', 'perplexity', 'xai', 'grok', 'mistral', 'cohere', 'ollama', 'lm studio', 'vllm',
+      'кастомный', 'свой провайдер', 'изображения', 'фото', 'видео', 'аудио', 'файлы', 'размышления', 'стриминг',
+      'поиск в интернете', 'веб-поиск', 'контекст', 'лимит', 'автоопределение', 'каталог', 'видимость', 'алиас',
+      'providers', 'models', 'api key', 'protocol', 'custom', 'images', 'photo', 'video', 'audio', 'files',
+      'reasoning', 'streaming', 'web search', 'context', 'auto-detect', 'catalog', 'alias', 'visible',
+    ],
   },
 };
 
@@ -86,6 +94,25 @@ const SETTING_KEYWORDS = {
     'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'сохранить', 'отклонить', 'изменения',
     'theme', 'themes', 'color', 'background', 'font', 'size', 'width', 'height', 'spacing', 'window',
     'code', 'contrast', 'save', 'discard', 'changes',
+  ],
+  providers_active: [
+    'провайдер', 'модель', 'активный', 'выбор', 'provider', 'model', 'active', 'select',
+  ],
+  providers_connection: [
+    'провайдер', 'api', 'ключ', 'base_url', 'url', 'протокол', 'авторизация', 'заголовок', 'bearer', 'x-api-key',
+    'provider', 'key', 'protocol', 'authorization', 'header', 'custom',
+  ],
+  providers_search: [
+    'поиск', 'интернет', 'веб-поиск', 'web', 'search', 'online', 'effective_web_search',
+  ],
+  providers_autodetect: [
+    'автоопределение', 'возможности', 'override', 'переопределение', 'эвристика', 'каталог', 'auto', 'detect', 'capabilities',
+  ],
+  providers_catalog: [
+    'каталог', 'модели', 'список', 'загрузить', 'скрыть', 'показать', 'добавить', 'своя модель', 'видимость', 'алиас',
+    'возможности', 'изображения', 'файлы', 'фото', 'видео', 'аудио', 'размышления', 'уровень', 'стриминг', 'контекст', 'лимит',
+    'catalog', 'models', 'load', 'hide', 'show', 'add', 'custom', 'visible', 'alias', 'capabilities', 'images', 'files',
+    'photo', 'video', 'audio', 'reasoning', 'level', 'streaming', 'context', 'limit',
   ],
 };
 
@@ -327,6 +354,32 @@ const confirmText = document.getElementById('confirm-text');
 const confirmCancel = document.getElementById('confirm-cancel');
 const confirmSecondary = document.getElementById('confirm-secondary');
 const confirmAccept = document.getElementById('confirm-accept');
+const providerSelect = document.getElementById('provider-select');
+const activeModelSelect = document.getElementById('active-model-select');
+const providersActiveWarning = document.getElementById('providers-active-warning');
+const providerConnectionHint = document.getElementById('provider-connection-hint');
+const providerForm = document.getElementById('provider-form');
+const providerStatusEl = document.getElementById('provider-status');
+const providerErrorEl = document.getElementById('provider-error');
+const webSearchToggle = document.getElementById('web-search-toggle');
+const webSearchState = document.getElementById('web-search-state');
+const webSearchInfo = document.getElementById('web-search-info');
+const autoDetectToggle = document.getElementById('auto-detect-toggle');
+const autoDetectState = document.getElementById('auto-detect-state');
+const refreshModelsBtn = document.getElementById('refresh-models');
+const toggleModelsBtn = document.getElementById('toggle-models');
+const addModelToggle = document.getElementById('add-model-toggle');
+const addModelForm = document.getElementById('add-model-form');
+const addModelId = document.getElementById('add-model-id');
+const addModelAlias = document.getElementById('add-model-alias');
+const addModelSubmit = document.getElementById('add-model-submit');
+const addModelCancel = document.getElementById('add-model-cancel');
+const catalogMeta = document.getElementById('catalog-meta');
+const modelsPanel = document.getElementById('models-panel');
+const modelFilter = document.getElementById('model-filter');
+const modelList = document.getElementById('model-list');
+const providerCatalogStatus = document.getElementById('provider-catalog-status');
+const providerCatalogError = document.getElementById('provider-catalog-error');
 
 let activeId = 'window';
 let state = {
@@ -369,6 +422,21 @@ let langOpen = false;
 let langQuery = '';
 let langActive = null;
 let langScrollDragging = false;
+let providersState = null;
+const providerUi = {
+  selectedId: '',
+  editingModelId: '',
+  modelsHidden: false,
+  filter: '',
+  addOpen: false,
+  refreshing: false,
+  status: '',
+  catalogStatus: '',
+  providerError: '',
+  catalogError: '',
+  statusTimer: 0,
+  catalogStatusTimer: 0,
+};
 
 function tokensOf(query) {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -399,6 +467,11 @@ function matchesSetting(group, tokens) {
   }
   if (group.dataset.setting === 'theme') {
     haystack += ' ' + themes.map((theme) => `${themeDisplayName(theme)} ${theme.name} ${theme.id}`).join(' ');
+  }
+  if (String(group.dataset.setting || '').startsWith('providers') && providersState) {
+    haystack += ' ' + providersState.providers.map((p) => `${p.name} ${p.id} ${p.protocol}`).join(' ');
+    const current = selectedProvider();
+    if (current) haystack += ' ' + current.models.map((m) => `${m.id} ${m.alias} ${m.catalog_name}`).join(' ');
   }
   return matchesTokens(haystack.toLowerCase(), tokens);
 }
@@ -1131,6 +1204,7 @@ async function reloadLanguage() {
   renderUiLanguages();
   renderThemes();
   renderThemeEditor();
+  renderProviders();
 }
 
 async function refreshLanguagesAndSettings() {
@@ -2108,6 +2182,888 @@ function setupThemeControls() {
   setupDropZone(themeDrop, handleDroppedThemeFiles);
 }
 
+// ---------- Providers & models ----------
+
+const PROVIDER_PROTOCOLS = ['openai_compat', 'openai_responses', 'anthropic_native', 'gemini_native', 'cohere_native'];
+const PROVIDER_CATEGORY_ORDER = ['main', 'gateway', 'direct', 'local', 'custom'];
+const REASONING_LEVELS = ['off', 'low', 'medium', 'high'];
+const CAPABILITY_LABEL_KEYS = {
+  supports_images: 'images',
+  supports_files: 'files',
+  supports_photo: 'photo',
+  supports_video: 'video',
+  supports_audio: 'audio',
+  supports_reasoning: 'reasoning',
+  supports_web_search: 'web_search',
+  supports_streaming: 'streaming',
+};
+const MODEL_CAP_KEYS = Object.keys(CAPABILITY_LABEL_KEYS);
+const MODEL_OVERRIDE_KEYS = [...MODEL_CAP_KEYS, 'context_window', 'max_output_tokens'];
+const PROVIDER_EYE_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+const PROVIDER_EYE_OFF_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a17.3 17.3 0 0 1-3.2 4"/><path d="M6.5 7.8C3.8 9.4 2 12 2 12s3.8 6.5 10 6.5c1.3 0 2.5-.3 3.6-.7"/></svg>';
+const PROVIDER_CHEVRON_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+function makeEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = text;
+  return el;
+}
+
+function providerById(id) {
+  return providersState?.providers?.find((p) => p.id === id) || null;
+}
+
+function selectedProvider() {
+  if (!providersState) return null;
+  return providerById(providerUi.selectedId) || providerById(providersState.active_provider) || providersState.providers[0] || null;
+}
+
+function providerProtocolLabel(protocol) {
+  return t(`settings.providers.protocol.${protocol}`);
+}
+
+function providerAuthLabel(provider) {
+  if (provider.auth === 'custom') {
+    return provider.auth_header || (provider.protocol === 'gemini_native' ? 'x-goog-api-key' : 'X-API-Key');
+  }
+  if (provider.auth === 'x-api-key') return 'x-api-key';
+  return 'Bearer';
+}
+
+function modelDisplayName(model) {
+  return model.alias || model.catalog_name || model.id;
+}
+
+function modelOptionLabel(model) {
+  const name = modelDisplayName(model);
+  return name === model.id ? model.id : `${name} — ${model.id}`;
+}
+
+function capabilityLabel(key) {
+  return t(`settings.providers.cap.${CAPABILITY_LABEL_KEYS[key]}`);
+}
+
+function reasoningLabel(level) {
+  return t(`settings.providers.reasoning.${REASONING_LEVELS.includes(level) ? level : 'off'}`);
+}
+
+function formatTokenNumber(value) {
+  try {
+    return Number(value).toLocaleString(I18n.code || undefined);
+  } catch {
+    return String(value);
+  }
+}
+
+function parseHeadersText(text) {
+  const out = {};
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const idx = line.indexOf(':');
+    if (idx <= 0) return { ok: false, line };
+    const name = line.slice(0, idx).trim();
+    const value = line.slice(idx + 1).trim();
+    if (!name || /\s/.test(name)) return { ok: false, line };
+    out[name] = value;
+  }
+  return { ok: true, value: out };
+}
+
+function headersToText(headers) {
+  return Object.entries(headers || {})
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('\n');
+}
+
+function renderProviderMessages() {
+  if (!providerStatusEl || !providerErrorEl) return;
+  providerStatusEl.textContent = providerUi.status || '';
+  providerStatusEl.hidden = !providerUi.status;
+  providerErrorEl.textContent = providerUi.providerError || '';
+  providerErrorEl.hidden = !providerUi.providerError;
+}
+
+function renderCatalogMessages() {
+  if (!providerCatalogStatus || !providerCatalogError) return;
+  providerCatalogStatus.textContent = providerUi.catalogStatus || '';
+  providerCatalogStatus.hidden = !providerUi.catalogStatus;
+  providerCatalogError.textContent = providerUi.catalogError || '';
+  providerCatalogError.hidden = !providerUi.catalogError;
+}
+
+function setProviderNotice(kind, message) {
+  if (kind === 'status') {
+    providerUi.status = message || '';
+    clearTimeout(providerUi.statusTimer);
+    if (message) {
+      providerUi.statusTimer = setTimeout(() => {
+        providerUi.status = '';
+        renderProviderMessages();
+      }, 2500);
+    }
+  } else {
+    providerUi.providerError = message || '';
+  }
+  renderProviderMessages();
+}
+
+function setCatalogNotice(kind, message) {
+  if (kind === 'status') {
+    providerUi.catalogStatus = message || '';
+    clearTimeout(providerUi.catalogStatusTimer);
+    if (message) {
+      providerUi.catalogStatusTimer = setTimeout(() => {
+        providerUi.catalogStatus = '';
+        renderCatalogMessages();
+      }, 3000);
+    }
+  } else {
+    providerUi.catalogError = message || '';
+  }
+  renderCatalogMessages();
+}
+
+function applyProviderState(next) {
+  if (!next || !Array.isArray(next.providers)) return;
+  const previous = providerUi.selectedId || providersState?.active_provider || '';
+  providersState = next;
+  providerUi.selectedId = next.active_provider;
+  if (previous && previous !== next.active_provider) {
+    providerUi.editingModelId = '';
+    providerUi.filter = '';
+    providerUi.addOpen = false;
+    providerUi.modelsHidden = false;
+    providerUi.status = '';
+    providerUi.providerError = '';
+    providerUi.catalogStatus = '';
+    providerUi.catalogError = '';
+    addModelId.value = '';
+    addModelAlias.value = '';
+    modelFilter.value = '';
+  }
+  renderProviders();
+}
+
+function renderProviders() {
+  if (!providersState) {
+    providerSelect.replaceChildren();
+    activeModelSelect.replaceChildren();
+    providerForm.replaceChildren();
+    return;
+  }
+  const provider = selectedProvider();
+  if (!provider) return;
+  const scrollHost = document.querySelector('.settings-main');
+  const scrollTop = scrollHost ? scrollHost.scrollTop : 0;
+
+  providerSelect.replaceChildren();
+  PROVIDER_CATEGORY_ORDER.forEach((cat) => {
+    const items = providersState.providers.filter((p) => p.category === cat);
+    if (!items.length) return;
+    const group = document.createElement('optgroup');
+    group.label = t(`settings.providers.category.${cat}`);
+    items.forEach((p) => {
+      const option = document.createElement('option');
+      option.value = p.id;
+      option.textContent = p.name;
+      group.append(option);
+    });
+    providerSelect.append(group);
+  });
+  providerSelect.value = provider.id;
+
+  activeModelSelect.replaceChildren();
+  const enabledModels = provider.models.filter((m) => m.enabled);
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = enabledModels.length
+    ? t('settings.providers.model_placeholder')
+    : t('settings.providers.no_models_option');
+  activeModelSelect.append(placeholder);
+  enabledModels.forEach((m) => {
+    const option = document.createElement('option');
+    option.value = m.id;
+    option.textContent = modelOptionLabel(m);
+    activeModelSelect.append(option);
+  });
+  const activeValid = enabledModels.some((m) => m.id === providersState.active_model);
+  activeModelSelect.value = activeValid ? providersState.active_model : '';
+  activeModelSelect.disabled = enabledModels.length === 0;
+
+  let warning = '';
+  if (!activeValid) {
+    warning = t('settings.providers.warning_no_model', { provider: provider.name });
+  } else if (provider.requires_key && !String(provider.api_key || '').trim()) {
+    warning = t('settings.providers.warning_no_key', { provider: provider.name });
+  }
+  providersActiveWarning.textContent = warning;
+  providersActiveWarning.hidden = !warning;
+
+  renderProviderMessages();
+  renderProviderFlags();
+  renderProviderForm();
+  renderCatalog();
+
+  if (scrollHost) {
+    requestAnimationFrame(() => {
+      scrollHost.scrollTop = scrollTop;
+    });
+  }
+}
+
+function renderProviderFlags() {
+  if (!providersState) return;
+  webSearchToggle.checked = providersState.global_web_search === true;
+  webSearchState.textContent = providersState.global_web_search
+    ? t('settings.on')
+    : t('settings.off');
+  autoDetectToggle.checked = providersState.auto_detect === true;
+  autoDetectState.textContent = providersState.auto_detect
+    ? t('settings.providers.auto_detect_on')
+    : t('settings.providers.auto_detect_off');
+
+  const provider = selectedProvider();
+  const active = provider?.models.find((m) => m.id === providersState.active_model);
+  let info;
+  let warning = false;
+  if (!active) {
+    info = t('settings.providers.web_search_effective_off_nomodel');
+  } else if (!providersState.global_web_search) {
+    info = t('settings.providers.web_search_effective_off_global');
+  } else if (!active.capabilities.supports_web_search) {
+    info = t('settings.providers.web_search_effective_off_model');
+    warning = true;
+  } else {
+    info = t('settings.providers.web_search_effective_on', { model: modelDisplayName(active) });
+  }
+  webSearchInfo.textContent = info;
+  webSearchInfo.hidden = false;
+  webSearchInfo.classList.toggle('warning', warning);
+}
+
+function makeProviderField(labelText, control) {
+  const field = makeEl('label', 'field');
+  field.append(makeEl('span', '', labelText), control);
+  return field;
+}
+
+function makeProviderInput(id, type, value, placeholder, extraClass = '') {
+  const input = document.createElement('input');
+  if (id) input.id = id;
+  input.type = type;
+  input.className = `provider-input${extraClass ? ` ${extraClass}` : ''}`;
+  input.value = value ?? '';
+  if (placeholder) input.placeholder = placeholder;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  return input;
+}
+
+function renderProviderForm() {
+  const provider = selectedProvider();
+  if (!provider) {
+    providerForm.replaceChildren();
+    return;
+  }
+  providerConnectionHint.textContent = provider.id === 'custom'
+    ? t('settings.providers.connection_hint_custom')
+    : t('settings.providers.connection_hint');
+  providerForm.replaceChildren();
+
+  const keyLabel = provider.requires_key
+    ? t('settings.providers.api_key_label')
+    : t('settings.providers.api_key_optional');
+  const keyInput = makeProviderInput(
+    'provider-api-key',
+    'password',
+    provider.api_key,
+    t('settings.providers.api_key_placeholder'),
+  );
+  const keyRow = makeEl('div', 'provider-input-row');
+  const keyToggle = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_show'));
+  keyToggle.type = 'button';
+  keyToggle.addEventListener('click', () => {
+    const show = keyInput.type === 'password';
+    keyInput.type = show ? 'text' : 'password';
+    keyToggle.textContent = t(show ? 'settings.providers.api_key_hide' : 'settings.providers.api_key_show');
+  });
+  keyInput.addEventListener('change', () => saveProviderFields({ apiKey: keyInput.value }));
+  keyInput.setAttribute('aria-label', keyLabel);
+  keyRow.append(keyInput, keyToggle);
+  const keyField = makeEl('div', 'field');
+  keyField.append(makeEl('span', '', keyLabel), keyRow);
+  providerForm.append(keyField);
+
+  const basePlaceholder = provider.default_base_url
+    ? t('settings.providers.base_url_placeholder', { url: provider.default_base_url })
+    : t('settings.providers.base_url_required');
+  const baseInput = makeProviderInput(
+    'provider-base-url',
+    'url',
+    provider.base_url,
+    basePlaceholder,
+  );
+  baseInput.addEventListener('change', () => saveProviderFields({ baseUrl: baseInput.value }));
+  providerForm.append(makeProviderField(t('settings.providers.base_url_label'), baseInput));
+
+  if (provider.id === 'custom') {
+    const selectRow = makeEl('div', 'provider-select-row');
+    const protocolSelect = document.createElement('select');
+    protocolSelect.id = 'provider-protocol';
+    PROVIDER_PROTOCOLS.forEach((protocol) => {
+      const option = document.createElement('option');
+      option.value = protocol;
+      option.textContent = providerProtocolLabel(protocol);
+      protocolSelect.append(option);
+    });
+    protocolSelect.value = provider.protocol;
+    protocolSelect.addEventListener('change', () => saveProviderFields({ protocol: protocolSelect.value }));
+    selectRow.append(makeProviderField(t('settings.providers.protocol_label'), protocolSelect));
+
+    const authSelect = document.createElement('select');
+    authSelect.id = 'provider-auth';
+    [
+      ['bearer', t('settings.providers.auth_bearer')],
+      ['x-api-key', t('settings.providers.auth_x_api_key')],
+      ['custom', t('settings.providers.auth_custom')],
+    ].forEach(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      authSelect.append(option);
+    });
+    authSelect.value = provider.auth;
+    authSelect.addEventListener('change', () => saveProviderFields({ auth: authSelect.value }));
+    selectRow.append(makeProviderField(t('settings.providers.auth_label'), authSelect));
+    providerForm.append(selectRow);
+
+    if (provider.auth === 'custom') {
+      const authHeaderInput = makeProviderInput(
+        'provider-auth-header',
+        'text',
+        provider.auth_header,
+        provider.protocol === 'gemini_native'
+          ? 'x-goog-api-key'
+          : t('settings.providers.auth_header_placeholder'),
+      );
+      authHeaderInput.addEventListener('change', () =>
+        saveProviderFields({ authHeader: authHeaderInput.value }),
+      );
+      providerForm.append(makeProviderField(t('settings.providers.auth_header_label'), authHeaderInput));
+    }
+
+    const headersArea = document.createElement('textarea');
+    headersArea.id = 'provider-headers';
+    headersArea.className = 'provider-input provider-headers';
+    headersArea.rows = 2;
+    headersArea.value = headersToText(provider.headers);
+    headersArea.placeholder = 'X-Custom-Header: value';
+    headersArea.spellcheck = false;
+    headersArea.addEventListener('change', () => {
+      const parsed = parseHeadersText(headersArea.value);
+      if (!parsed.ok) {
+        setProviderNotice('error', t('settings.providers.headers_invalid', { line: parsed.line }));
+        return;
+      }
+      saveProviderFields({ headers: parsed.value });
+    });
+    const headersLabelText = t('settings.providers.headers_label');
+    headersArea.setAttribute('aria-label', headersLabelText);
+    const headersField = makeEl('div', 'field');
+    headersField.append(
+      makeEl('span', '', headersLabelText),
+      headersArea,
+      makeEl('p', 'provider-subhint', t('settings.providers.headers_hint')),
+    );
+    providerForm.append(headersField);
+  } else {
+    const metaRow = makeEl('div', 'provider-meta-row');
+    metaRow.append(
+      makeEl(
+        'span',
+        'provider-meta-chip',
+        `${t('settings.providers.protocol_label')}: ${providerProtocolLabel(provider.protocol)}`,
+      ),
+      makeEl(
+        'span',
+        'provider-meta-chip',
+        `${t('settings.providers.auth_label')}: ${providerAuthLabel(provider)}`,
+      ),
+    );
+    providerForm.append(metaRow);
+  }
+}
+
+function readProviderFormPatch() {
+  const provider = selectedProvider();
+  if (!provider) return null;
+  const keyEl = document.getElementById('provider-api-key');
+  const baseEl = document.getElementById('provider-base-url');
+  const patch = {
+    apiKey: keyEl ? keyEl.value : provider.api_key,
+    baseUrl: baseEl ? baseEl.value : provider.base_url,
+  };
+  if (provider.id === 'custom') {
+    const protocolEl = document.getElementById('provider-protocol');
+    const authEl = document.getElementById('provider-auth');
+    const authHeaderEl = document.getElementById('provider-auth-header');
+    const headersEl = document.getElementById('provider-headers');
+    patch.protocol = protocolEl ? protocolEl.value : provider.protocol;
+    patch.auth = authEl ? authEl.value : provider.auth;
+    patch.authHeader = authHeaderEl ? authHeaderEl.value : provider.auth_header;
+    if (headersEl) {
+      const parsed = parseHeadersText(headersEl.value);
+      if (!parsed.ok) {
+        setCatalogNotice('error', t('settings.providers.headers_invalid', { line: parsed.line }));
+        return null;
+      }
+      patch.headers = parsed.value;
+    }
+  }
+  return patch;
+}
+
+async function saveProviderFields(patch, { silent = false } = {}) {
+  const provider = selectedProvider();
+  if (!provider) return false;
+  providerUi.providerError = '';
+  renderProviderMessages();
+  const has = (key) => Object.prototype.hasOwnProperty.call(patch, key);
+  try {
+    const next = await invoke('save_provider', {
+      providerId: provider.id,
+      apiKey: has('apiKey') ? patch.apiKey : null,
+      baseUrl: has('baseUrl') ? patch.baseUrl : null,
+      protocol: has('protocol') ? patch.protocol : null,
+      auth: has('auth') ? patch.auth : null,
+      authHeader: has('authHeader') ? patch.authHeader : null,
+      headers: has('headers') ? patch.headers : null,
+    });
+    applyProviderState(next);
+    if (!silent) setProviderNotice('status', t('settings.providers.saved'));
+    return true;
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    return false;
+  }
+}
+
+async function persistCurrentProviderForm() {
+  const patch = readProviderFormPatch();
+  if (!patch) return false;
+  return saveProviderFields(patch, { silent: true });
+}
+
+async function setActiveModel(providerId, modelId) {
+  providerUi.providerError = '';
+  renderProviderMessages();
+  try {
+    const next = await invoke('set_active_model', { providerId, modelId });
+    applyProviderState(next);
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    renderProviders();
+  }
+}
+
+function selectProvider(providerId) {
+  const provider = providerById(providerId);
+  if (!provider) return;
+  const nextModel =
+    provider.models.find((m) => m.enabled && m.visible) ||
+    provider.models.find((m) => m.enabled) ||
+    null;
+  setActiveModel(provider.id, nextModel ? nextModel.id : '');
+}
+
+async function saveProviderOptions(patch) {
+  if (!providersState) return;
+  const nextWeb = Object.prototype.hasOwnProperty.call(patch, 'globalWebSearch')
+    ? patch.globalWebSearch
+    : providersState.global_web_search;
+  const nextAuto = Object.prototype.hasOwnProperty.call(patch, 'autoDetect')
+    ? patch.autoDetect
+    : providersState.auto_detect;
+  providerUi.providerError = '';
+  renderProviderMessages();
+  try {
+    const next = await invoke('set_provider_options', {
+      autoDetect: nextAuto,
+      globalWebSearch: nextWeb,
+    });
+    applyProviderState(next);
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    renderProviders();
+  }
+}
+
+async function updateModel(providerId, modelId, update) {
+  providerUi.providerError = '';
+  try {
+    const next = await invoke('update_model', { providerId, modelId, update });
+    applyProviderState(next);
+    return true;
+  } catch (err) {
+    renderProviders();
+    setProviderNotice('error', String(err));
+    return false;
+  }
+}
+
+async function refreshModels() {
+  const provider = selectedProvider();
+  if (!provider || providerUi.refreshing) return;
+  providerUi.catalogError = '';
+  providerUi.catalogStatus = '';
+  renderCatalogMessages();
+  const saved = await persistCurrentProviderForm();
+  if (!saved) return;
+  providerUi.refreshing = true;
+  renderCatalog();
+  try {
+    const next = await invoke('refresh_provider_models', { providerId: provider.id });
+    applyProviderState(next);
+    const current = selectedProvider();
+    const count = current ? current.models.filter((m) => m.in_catalog).length : 0;
+    setCatalogNotice('status', t('settings.providers.refresh_done', { count }));
+  } catch (err) {
+    setCatalogNotice('error', String(err));
+  } finally {
+    providerUi.refreshing = false;
+    renderCatalog();
+  }
+}
+
+async function addCustomModelFromForm() {
+  const provider = selectedProvider();
+  if (!provider) return;
+  providerUi.catalogError = '';
+  renderCatalogMessages();
+  const id = addModelId.value.trim();
+  const alias = addModelAlias.value.trim();
+  if (!id) {
+    addModelId.focus();
+    return;
+  }
+  try {
+    const next = await invoke('add_custom_model', {
+      providerId: provider.id,
+      modelId: id,
+      alias: alias || null,
+    });
+    providerUi.addOpen = false;
+    providerUi.filter = '';
+    providerUi.editingModelId = id;
+    addModelId.value = '';
+    addModelAlias.value = '';
+    modelFilter.value = '';
+    applyProviderState(next);
+    setCatalogNotice('status', t('settings.providers.added', { model: id }));
+    requestAnimationFrame(() => {
+      const row = [...modelList.querySelectorAll('.model-item')].find((el) => el.dataset.modelId === id);
+      if (row) row.scrollIntoView({ block: 'nearest' });
+    });
+  } catch (err) {
+    setCatalogNotice('error', String(err));
+  }
+}
+
+function renderCatalog() {
+  const provider = selectedProvider();
+  if (!provider || !providersState) return;
+  refreshModelsBtn.disabled = providerUi.refreshing;
+  refreshModelsBtn.textContent = providerUi.refreshing
+    ? t('settings.providers.loading')
+    : t(provider.catalog_updated_at ? 'settings.providers.refresh_list' : 'settings.providers.load_list');
+  toggleModelsBtn.textContent = t(providerUi.modelsHidden ? 'settings.providers.show_list' : 'settings.providers.hide_list');
+  toggleModelsBtn.setAttribute('aria-expanded', String(!providerUi.modelsHidden));
+  addModelToggle.textContent = t('settings.providers.add_model');
+  addModelForm.hidden = !providerUi.addOpen;
+  if (provider.catalog_updated_at) {
+    const count = provider.models.filter((m) => m.in_catalog).length;
+    let date = '';
+    try {
+      date = new Date(provider.catalog_updated_at * 1000).toLocaleString(I18n.code || undefined);
+    } catch {
+      date = new Date(provider.catalog_updated_at * 1000).toISOString();
+    }
+    catalogMeta.textContent = t('settings.providers.catalog_meta', { count, date });
+  } else {
+    catalogMeta.textContent = t('settings.providers.catalog_not_loaded');
+  }
+  modelsPanel.hidden = providerUi.modelsHidden;
+  if (modelFilter.value !== providerUi.filter) modelFilter.value = providerUi.filter;
+  renderCatalogMessages();
+  renderModelList();
+}
+
+function renderModelList() {
+  const provider = selectedProvider();
+  if (!provider) {
+    modelList.replaceChildren();
+    return;
+  }
+  modelList.replaceChildren();
+  if (!provider.models.length) {
+    modelList.append(makeEl('p', 'models-empty', t('settings.providers.catalog_empty')));
+    return;
+  }
+  const query = providerUi.filter.trim().toLowerCase();
+  const visible = provider.models.filter((m) => {
+    if (!query) return true;
+    return `${m.id} ${m.alias || ''} ${m.catalog_name || ''}`.toLowerCase().includes(query);
+  });
+  if (!visible.length) {
+    modelList.append(makeEl('p', 'models-empty', t('settings.providers.models_empty_filter')));
+    return;
+  }
+  visible.forEach((model) => modelList.append(buildModelRow(provider, model)));
+}
+
+function makeSwitchControl(labelText, checked, onChange) {
+  const label = makeEl('label', 'switch model-switch');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = checked;
+  input.addEventListener('change', () => onChange(input.checked));
+  label.append(input, makeEl('span', 'switch-track'), makeEl('span', 'switch-text', labelText));
+  return label;
+}
+
+function buildModelEditor(provider, model) {
+  const editor = makeEl('div', 'model-editor');
+  const overrides = model.overrides || {};
+  const caps = model.capabilities || {};
+  const hasOverrides = MODEL_OVERRIDE_KEYS.some((key) => overrides[key] !== null && overrides[key] !== undefined);
+
+  const switches = makeEl('div', 'model-switches');
+  switches.append(
+    makeSwitchControl(t('settings.providers.model_enabled'), model.enabled, (checked) =>
+      updateModel(provider.id, model.id, { enabled: checked }),
+    ),
+    makeSwitchControl(t('settings.providers.model_visible'), model.visible, (checked) =>
+      updateModel(provider.id, model.id, { visible: checked }),
+    ),
+  );
+  editor.append(switches);
+  editor.append(makeEl('p', 'provider-subhint', t('settings.providers.model_visible_hint')));
+
+  const aliasField = makeProviderField(
+    t('settings.providers.model_alias_label'),
+    makeProviderInput('', 'text', model.alias, '', 'model-alias-input'),
+  );
+  const aliasInput = aliasField.querySelector('input');
+  aliasInput.placeholder = t('settings.providers.model_alias_placeholder');
+  aliasInput.addEventListener('change', () => {
+    const value = aliasInput.value.trim();
+    updateModel(provider.id, model.id, { alias: value });
+  });
+  editor.append(aliasField);
+
+  const levelSelect = document.createElement('select');
+  REASONING_LEVELS.forEach((level) => {
+    const option = document.createElement('option');
+    option.value = level;
+    option.textContent = reasoningLabel(level);
+    levelSelect.append(option);
+  });
+  levelSelect.value = REASONING_LEVELS.includes(model.reasoning_level) ? model.reasoning_level : 'off';
+  levelSelect.disabled = !caps.supports_reasoning;
+  levelSelect.addEventListener('change', () =>
+    updateModel(provider.id, model.id, { reasoning_level: levelSelect.value }),
+  );
+  editor.append(makeProviderField(t('settings.providers.model_level'), levelSelect));
+  if (!caps.supports_reasoning) {
+    editor.append(makeEl('p', 'provider-subhint', t('settings.providers.model_reasoning_disabled')));
+  }
+
+  editor.append(makeEl('div', 'model-editor-title', t('settings.providers.caps_title')));
+  editor.append(makeEl('p', 'provider-subhint', t('settings.providers.caps_hint')));
+  const capGrid = makeEl('div', 'model-cap-grid');
+  MODEL_CAP_KEYS.forEach((key) => {
+    const overridden = overrides[key] !== null && overrides[key] !== undefined;
+    const capLabel = makeEl('label', `model-cap${overridden ? ' overridden' : ''}`);
+    if (overridden) capLabel.title = t('settings.providers.cap.overridden');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = Boolean(caps[key]);
+    input.addEventListener('change', () =>
+      updateModel(provider.id, model.id, { set_overrides: { [key]: input.checked } }),
+    );
+    capLabel.append(input, makeEl('span', '', capabilityLabel(key)));
+    capGrid.append(capLabel);
+  });
+  editor.append(capGrid);
+
+  const limits = makeEl('div', 'model-limits');
+  const makeLimitField = (key, labelKey) => {
+    const autoValue = caps[key];
+    const placeholder = autoValue
+      ? t('settings.providers.cap.auto_value', { value: formatTokenNumber(autoValue) })
+      : t('settings.providers.cap.auto_unset');
+    const input = makeProviderInput('', 'number', overrides[key] ?? '', placeholder, 'model-limit-input');
+    input.min = '1';
+    input.step = '1';
+    input.addEventListener('change', () => {
+      const raw = input.value.trim();
+      if (!raw) {
+        updateModel(provider.id, model.id, { clear_overrides: [key] });
+        return;
+      }
+      const value = Number(raw);
+      if (!Number.isInteger(value) || value <= 0) {
+        setProviderNotice('error', t('error.model_limit'));
+        renderProviders();
+        return;
+      }
+      updateModel(provider.id, model.id, { set_overrides: { [key]: value } });
+    });
+    return makeProviderField(t(labelKey), input);
+  };
+  limits.append(
+    makeLimitField('context_window', 'settings.providers.cap.context_window'),
+    makeLimitField('max_output_tokens', 'settings.providers.cap.max_output'),
+  );
+  editor.append(limits);
+
+  if (hasOverrides) {
+    const resetBtn = makeEl('button', 'ghost-btn model-reset-btn', t('settings.providers.cap.reset_overrides'));
+    resetBtn.type = 'button';
+    resetBtn.addEventListener('click', () =>
+      updateModel(provider.id, model.id, { reset_overrides: true }),
+    );
+    editor.append(resetBtn);
+  }
+  return editor;
+}
+
+function buildModelRow(provider, model) {
+  const active = providersState.active_provider === provider.id && providersState.active_model === model.id;
+  const open = providerUi.editingModelId === model.id;
+  const caps = model.capabilities || {};
+  const item = makeEl('div', `model-item${active ? ' active' : ''}${open ? ' open' : ''}`);
+  item.dataset.modelId = model.id;
+
+  const head = makeEl('div', 'model-head');
+  const useBtn = makeEl('button', 'model-use');
+  useBtn.type = 'button';
+  useBtn.title = t('settings.providers.model_use');
+  useBtn.setAttribute('aria-label', t('settings.providers.model_use'));
+  useBtn.setAttribute('aria-pressed', String(active));
+  useBtn.innerHTML = '<span class="model-use-dot" aria-hidden="true"></span>';
+  useBtn.addEventListener('click', () => {
+    if (!active) setActiveModel(provider.id, model.id);
+  });
+  head.append(useBtn);
+
+  const info = makeEl('div', 'model-info');
+  const titleRow = makeEl('div', 'model-title-row');
+  titleRow.append(makeEl('span', 'model-title', modelDisplayName(model)));
+  if (active) titleRow.append(makeEl('span', 'model-badge active', t('settings.providers.model_badge_active')));
+  if (model.is_custom) titleRow.append(makeEl('span', 'model-badge', t('settings.providers.model_badge_custom')));
+  if (model.in_catalog === false) {
+    titleRow.append(makeEl('span', 'model-badge', t('settings.providers.model_badge_not_in_catalog')));
+  }
+  if (!model.enabled) titleRow.append(makeEl('span', 'model-badge warning', t('settings.providers.model_disabled')));
+  info.append(titleRow);
+  if (modelDisplayName(model) !== model.id) info.append(makeEl('div', 'model-id', model.id));
+  head.append(info);
+
+  const actions = makeEl('div', 'model-actions');
+  const eyeBtn = makeEl('button', `model-icon-btn model-eye${model.visible ? ' on' : ''}`);
+  eyeBtn.type = 'button';
+  eyeBtn.title = t(model.visible ? 'settings.providers.model_hide_quick' : 'settings.providers.model_show_quick');
+  eyeBtn.setAttribute('aria-label', eyeBtn.title);
+  eyeBtn.setAttribute('aria-pressed', String(model.visible));
+  eyeBtn.innerHTML = model.visible ? PROVIDER_EYE_ICON : PROVIDER_EYE_OFF_ICON;
+  eyeBtn.addEventListener('click', () =>
+    updateModel(provider.id, model.id, { visible: !model.visible }),
+  );
+  const editBtn = makeEl('button', 'model-icon-btn model-edit-toggle');
+  editBtn.type = 'button';
+  editBtn.title = t('settings.providers.model_edit');
+  editBtn.setAttribute('aria-label', t('settings.providers.model_edit'));
+  editBtn.setAttribute('aria-expanded', String(open));
+  editBtn.innerHTML = PROVIDER_CHEVRON_ICON;
+  editBtn.addEventListener('click', () => {
+    providerUi.editingModelId = open ? '' : model.id;
+    renderModelList();
+  });
+  actions.append(eyeBtn, editBtn);
+  head.append(actions);
+  item.append(head);
+
+  const summary = makeEl('div', 'model-summary');
+  const activeCaps = MODEL_CAP_KEYS.filter((key) => caps[key]);
+  if (activeCaps.length) {
+    activeCaps.forEach((key) => summary.append(makeEl('span', 'model-chip', capabilityLabel(key))));
+  } else {
+    summary.append(makeEl('span', 'model-chip muted', t('settings.providers.caps_none')));
+  }
+  if (caps.supports_reasoning) {
+    summary.append(makeEl('span', 'model-chip level', `${t('settings.providers.model_level')}: ${reasoningLabel(model.reasoning_level)}`));
+  }
+  item.append(summary);
+
+  if (open) item.append(buildModelEditor(provider, model));
+  return item;
+}
+
+function setupProviderControls() {
+  providerSelect.addEventListener('change', () => selectProvider(providerSelect.value));
+  activeModelSelect.addEventListener('change', () => {
+    const provider = selectedProvider();
+    if (provider) setActiveModel(provider.id, activeModelSelect.value);
+  });
+  webSearchToggle.addEventListener('change', () =>
+    saveProviderOptions({ globalWebSearch: webSearchToggle.checked }),
+  );
+  autoDetectToggle.addEventListener('change', () =>
+    saveProviderOptions({ autoDetect: autoDetectToggle.checked }),
+  );
+  refreshModelsBtn.addEventListener('click', refreshModels);
+  toggleModelsBtn.addEventListener('click', () => {
+    providerUi.modelsHidden = !providerUi.modelsHidden;
+    renderCatalog();
+  });
+  addModelToggle.addEventListener('click', () => {
+    providerUi.addOpen = !providerUi.addOpen;
+    renderCatalog();
+    if (providerUi.addOpen) addModelId.focus();
+  });
+  addModelCancel.addEventListener('click', () => {
+    providerUi.addOpen = false;
+    addModelId.value = '';
+    addModelAlias.value = '';
+    renderCatalog();
+  });
+  addModelSubmit.addEventListener('click', addCustomModelFromForm);
+  addModelId.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCustomModelFromForm();
+    }
+  });
+  [addModelId, addModelAlias].forEach((input) => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && input === addModelAlias) {
+        e.preventDefault();
+        addCustomModelFromForm();
+      }
+    });
+  });
+  modelFilter.addEventListener('input', () => {
+    providerUi.filter = modelFilter.value;
+    renderModelList();
+  });
+}
+
 function setCloseSliderPos(pos) {
   const pct = (Math.min(3, Math.max(0, pos)) / 3) * 100;
   cpThumb.style.left = `${pct}%`;
@@ -2424,6 +3380,14 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (e.key === 'Escape' && providerUi.addOpen) {
+    e.preventDefault();
+    providerUi.addOpen = false;
+    addModelId.value = '';
+    addModelAlias.value = '';
+    renderCatalog();
+    return;
+  }
   if (e.key === 'Escape') {
     e.preventDefault();
     requestCloseSettings();
@@ -2438,11 +3402,16 @@ window.addEventListener('keydown', (e) => {
 
 async function load() {
   try {
-    const [settings, list, themeInfos] = await Promise.all([
+    const [settings, list, themeInfos, providerData] = await Promise.all([
       invoke('get_settings'),
       invoke('list_languages'),
       invoke('list_themes'),
+      invoke('get_providers'),
     ]);
+    if (providerData && Array.isArray(providerData.providers)) {
+      providersState = providerData;
+      providerUi.selectedId = providerData.active_provider;
+    }
     state = {
       hotkey: settings.hotkey,
       screen: settings.screen,
@@ -2481,4 +3450,5 @@ async function load() {
 buildVoiceLanguages();
 setupUiLanguageControls();
 setupThemeControls();
+setupProviderControls();
 load();

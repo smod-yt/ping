@@ -497,6 +497,77 @@
                   <p id="voice-lang-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
                 </div>
               </section>
+              <section class="setting-group" data-cat="providers" data-setting="providers_active">
+                <h2 class="setting-title" data-i18n="settings.providers.active_title">Провайдер и модель</h2>
+                <p class="setting-hint" data-i18n="settings.providers.active_hint">Какой провайдер и модель отвечают на вопросы. Изменения сохраняются сразу.</p>
+                <div class="provider-select-row">
+                  <label class="field">
+                    <span data-i18n="settings.providers.provider_label">Провайдер</span>
+                    <select id="provider-select"></select>
+                  </label>
+                  <label class="field">
+                    <span data-i18n="settings.providers.model_label">Модель</span>
+                    <select id="active-model-select"></select>
+                  </label>
+                </div>
+                <p id="providers-active-warning" class="provider-warning" role="status" hidden></p>
+              </section>
+              <section class="setting-group" data-cat="providers" data-setting="providers_connection">
+                <h2 class="setting-title" data-i18n="settings.providers.connection_title">Настройки провайдера</h2>
+                <p class="setting-hint" id="provider-connection-hint"></p>
+                <div id="provider-form" class="provider-form"></div>
+                <p id="provider-status" class="setting-status" role="status" hidden></p>
+                <p id="provider-error" class="setting-error" role="alert" hidden></p>
+              </section>
+              <section class="setting-group" data-cat="providers" data-setting="providers_search">
+                <h2 class="setting-title" data-i18n="settings.providers.web_search_title">Поиск в интернете</h2>
+                <p class="setting-hint" data-i18n="settings.providers.web_search_hint">Общее разрешение на поиск в интернете. Он используется, только если модель тоже поддерживает поиск; иначе запрос уходит без параметров поиска.</p>
+                <label class="switch">
+                  <input type="checkbox" id="web-search-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="web-search-state"></span>
+                </label>
+                <p id="web-search-info" class="provider-info" hidden></p>
+              </section>
+              <section class="setting-group" data-cat="providers" data-setting="providers_autodetect">
+                <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>
+                <p class="setting-hint" data-i18n="settings.providers.auto_detect_hint">Приоритет: ваши переопределения → метаданные каталога → эвристика по ID модели → безопасный дефолт (только текст). Выключите, чтобы задавать флаги вручную: выбор другой модели не будет их менять.</p>
+                <label class="switch">
+                  <input type="checkbox" id="auto-detect-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="auto-detect-state"></span>
+                </label>
+              </section>
+              <section class="setting-group" data-cat="providers" data-setting="providers_catalog">
+                <h2 class="setting-title" data-i18n="settings.providers.catalog_title">Модели</h2>
+                <p class="setting-hint" data-i18n="settings.providers.catalog_hint">Загрузите список моделей провайдера, скройте или покажите его либо добавьте свою модель. Скрытые и свои записи профиля сохраняются при обновлении каталога.</p>
+                <div class="provider-toolbar">
+                  <button id="refresh-models" class="ghost-btn" type="button"></button>
+                  <button id="toggle-models" class="ghost-btn" type="button"></button>
+                  <button id="add-model-toggle" class="ghost-btn" type="button"></button>
+                </div>
+                <div id="add-model-form" class="provider-add-form" hidden>
+                  <label class="field">
+                    <span data-i18n="settings.providers.add_model_id">ID модели</span>
+                    <input id="add-model-id" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="ID модели" data-i18n-aria-label="settings.providers.add_model_id" />
+                  </label>
+                  <label class="field">
+                    <span data-i18n="settings.providers.add_model_alias">Отображаемое имя (необязательно)</span>
+                    <input id="add-model-alias" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="Отображаемое имя" data-i18n-aria-label="settings.providers.add_model_alias" />
+                  </label>
+                  <div class="provider-form-actions">
+                    <button id="add-model-submit" class="ghost-btn provider-primary-btn" type="button" data-i18n="settings.providers.add">Добавить</button>
+                    <button id="add-model-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
+                  </div>
+                </div>
+                <p id="catalog-meta" class="provider-info"></p>
+                <div id="models-panel" class="models-panel">
+                  <input id="model-filter" class="provider-input" type="search" autocomplete="off" spellcheck="false" placeholder="Фильтр моделей по ID или имени..." data-i18n-placeholder="settings.providers.filter_placeholder" aria-label="Фильтр моделей" data-i18n-aria-label="settings.providers.filter_placeholder" />
+                  <div id="model-list" class="model-list"></div>
+                </div>
+                <p id="provider-catalog-status" class="setting-status" role="status" hidden></p>
+                <p id="provider-catalog-error" class="setting-error" role="alert" hidden></p>
+              </section>
             </div>
             <p class="empty" id="cat-empty"></p>
           </div>

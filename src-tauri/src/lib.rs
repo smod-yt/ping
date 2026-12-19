@@ -9,9 +9,8 @@ use std::{
     time::Duration,
 };
 
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
@@ -20,6 +19,9 @@ use tauri::{
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+
+mod provider_stream;
+mod providers;
 
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
@@ -115,6 +117,16 @@ struct Config {
     ui_language: String,
     #[serde(default)]
     theme: String,
+    #[serde(default)]
+    active_provider: String,
+    #[serde(default)]
+    active_model: String,
+    #[serde(default)]
+    providers: BTreeMap<String, providers::ProviderConfig>,
+    #[serde(default)]
+    global_web_search: bool,
+    #[serde(default = "default_true")]
+    auto_detect_capabilities: bool,
 }
 
 impl Default for Config {
@@ -133,6 +145,11 @@ impl Default for Config {
             close_protection: default_close_protection(),
             ui_language: String::new(),
             theme: String::new(),
+            active_provider: String::new(),
+            active_model: String::new(),
+            providers: BTreeMap::new(),
+            global_web_search: false,
+            auto_detect_capabilities: true,
         }
     }
 }
@@ -435,12 +452,17 @@ fn load_config(app: &AppHandle) -> Result<Config, String> {
     let mut cfg = read_config_file(app)?;
     if let Ok(key) = std::env::var("OPENROUTER_API_KEY") {
         if !key.trim().is_empty() {
-            cfg.api_key = key;
+            cfg.api_key = key.clone();
+            cfg.providers
+                .entry("openrouter".to_string())
+                .or_default()
+                .api_key = key;
         }
     }
     if let Ok(model) = std::env::var("PING_MODEL") {
         if !model.trim().is_empty() {
-            cfg.model = model;
+            cfg.model = model.clone();
+            cfg.active_model = model;
         }
     }
     Ok(cfg)
@@ -2913,25 +2935,29 @@ fn bump_generation(app: &AppHandle) {
 }
 
 #[tauri::command]
-async fn ask(app: AppHandle, messages: Vec<Value>) -> Result<(), String> {
+async fn ask(
+    app: AppHandle,
+    messages: Vec<Value>,
+    request_web_search: Option<bool>,
+) -> Result<(), String> {
     let mock = std::env::var("PING_MOCK").is_ok();
-    let cfg = load_config(&app)?;
-    if !mock && (cfg.api_key.trim().is_empty() || cfg.model.trim().is_empty()) {
-        let path = config_path(&app)?.display().to_string();
-        return Err(tr(
+    let plan = if mock {
+        None
+    } else {
+        let cfg = load_config(&app)?;
+        Some(providers::prepare_plan(
             &app,
-            "error.config_missing",
-            &[("path", path.as_str())],
-        ));
-    }
+            &cfg,
+            request_web_search.unwrap_or(true),
+        )?)
+    };
 
     let generation = app.state::<Gen>().0.fetch_add(1, Ordering::SeqCst) + 1;
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = if mock {
-            mock_stream(&handle, generation).await
-        } else {
-            stream_chat(&handle, cfg, messages, generation).await
+        let result = match plan {
+            None => mock_stream(&handle, generation).await,
+            Some(plan) => provider_stream::stream_chat(&handle, plan, messages, generation).await,
         };
         if current_gen(&handle) != generation {
             return;
@@ -3292,132 +3318,6 @@ async fn mock_stream(app: &AppHandle, generation: u64) -> Result<(), String> {
     Ok(())
 }
 
-async fn stream_chat(
-    app: &AppHandle,
-    cfg: Config,
-    messages: Vec<Value>,
-    generation: u64,
-) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let mut body = Vec::with_capacity(messages.len() + 1);
-    if !cfg.system_prompt.trim().is_empty() {
-        body.push(json!({ "role": "system", "content": cfg.system_prompt }));
-    }
-    body.extend(messages);
-
-    let response = client
-        .post("https://openrouter.ai/api/v1/chat/completions")
-        .bearer_auth(cfg.api_key.trim())
-        .header("X-Title", "Ping")
-        .json(&json!({
-            "model": cfg.model.trim(),
-            "messages": body,
-            "stream": true
-        }))
-        .send()
-        .await
-        .map_err(|e| tr(app, "error.network", &[("err", &e.to_string())]))?;
-
-    if !response.status().is_success() {
-        let status = response.status().to_string();
-        let text = response.text().await.unwrap_or_default();
-        let err = error_text(&text);
-        return Err(tr(
-            app,
-            "error.provider_status",
-            &[("status", &status), ("err", &err)],
-        ));
-    }
-    let is_sse = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.contains("event-stream"));
-    if !is_sse {
-        // OpenRouter can answer 200 with a plain JSON error when the upstream provider fails.
-        let text = response.text().await.unwrap_or_default();
-        let err = error_text(&text);
-        return Err(tr(app, "error.provider", &[("err", &err)]));
-    }
-
-    let mut stream = response.bytes_stream();
-    let mut buffer = String::new();
-    let mut got_content = false;
-    let mut got_reasoning = false;
-    let mut hint_at = Some(tokio::time::Instant::now() + HINT_DELAY);
-    let mut idle_at = tokio::time::Instant::now() + IDLE_TIMEOUT;
-
-    loop {
-        tokio::select! {
-            chunk = stream.next() => {
-                let Some(chunk) = chunk else { break };
-                if current_gen(app) != generation {
-                    return Ok(());
-                }
-                idle_at = tokio::time::Instant::now() + IDLE_TIMEOUT;
-                buffer.push_str(&String::from_utf8_lossy(
-                    &chunk.map_err(|e| tr(app, "error.network", &[("err", &e.to_string())]))?,
-                ));
-
-                while let Some(newline) = buffer.find('\n') {
-                    let line: String = buffer.drain(..=newline).collect();
-                    let Some(data) = line.trim().strip_prefix("data:") else {
-                        continue;
-                    };
-                    let data = data.trim();
-                    if data == "[DONE]" {
-                        return finish(app, got_content, got_reasoning);
-                    }
-                    let Ok(value) = serde_json::from_str::<Value>(data) else {
-                        continue;
-                    };
-                    if let Some(message) = value["error"]["message"].as_str() {
-                        return Err(tr(app, "error.provider", &[("err", message)]));
-                    }
-                    let delta = &value["choices"][0]["delta"];
-                    if let Some(reasoning) = delta["reasoning"].as_str().filter(|t| !t.is_empty()) {
-                        got_reasoning = true;
-                        let _ = app.emit("ping:reasoning", reasoning);
-                    }
-                    if let Some(text) = delta["content"].as_str().filter(|t| !t.is_empty()) {
-                        got_content = true;
-                        let _ = app.emit("ping:chunk", text);
-                    }
-                }
-            }
-            _ = tokio::time::sleep_until(idle_at) => {
-                return Err(tr(app, "error.timeout", &[]));
-            }
-            _ = tokio::time::sleep_until(hint_at.unwrap_or(idle_at)),
-                if hint_at.is_some() && !got_content && !got_reasoning =>
-            {
-                hint_at = None;
-                let _ = app.emit("ping:status", tr(app, "status.thinking", &[]));
-            }
-        }
-    }
-    finish(app, got_content, got_reasoning)
-}
-
-fn finish(app: &AppHandle, got_content: bool, got_reasoning: bool) -> Result<(), String> {
-    if got_content || got_reasoning {
-        Ok(())
-    } else {
-        Err(tr(app, "error.empty", &[]))
-    }
-}
-
-fn error_text(body: &str) -> String {
-    serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|value| value["error"]["message"].as_str().map(String::from))
-        .unwrap_or_else(|| body.chars().take(400).collect())
-}
-
 pub fn run() {
     tauri::Builder::default()
         .manage(Gen::default())
@@ -3592,7 +3492,14 @@ pub fn run() {
             fork_theme,
             create_theme_template,
             edit_theme,
-            open_themes_folder
+            open_themes_folder,
+            providers::get_providers,
+            providers::save_provider,
+            providers::refresh_provider_models,
+            providers::add_custom_model,
+            providers::update_model,
+            providers::set_active_model,
+            providers::set_provider_options
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ping");
