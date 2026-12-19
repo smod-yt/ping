@@ -12,10 +12,12 @@ The interface is themed too: colors, fonts, window sizes and spacing come from b
 
 ## Project
 
-Ping is a lightweight desktop assistant for Windows (cross-platform support is planned): global hotkey → input bar → streaming response from a model provider (currently OpenRouter). Stack: Rust + Tauri v2, frontend in vanilla HTML/CSS/JS with no bundler or frameworks.
+Ping is a lightweight desktop assistant for Windows (cross-platform support is planned): global hotkey → input bar → streaming response from a selected provider and model (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, other cloud APIs, local runtimes, or a custom provider). It supports five protocols, a cached model catalog with per-model user profiles/capabilities, reasoning levels, native web search with source chips, themes and localization. Stack: Rust + Tauri v2, frontend in vanilla HTML/CSS/JS with no bundler or frameworks.
 
-- `src-tauri/src/lib.rs` — commands, events, window, tray, config, provider request (currently OpenRouter), SSE stream, localization and theme storage/validation/fork/template.
-- `src/main.js`, `src/settings.js`, `src/toast.js` — UI logic for the main, settings and toast windows.
+- `src-tauri/src/lib.rs` — commands, events, window, tray, config, `ask` command, mock stream, localization and theme storage/validation/fork/template. `mod providers; mod provider_stream;`.
+- `src-tauri/src/providers.rs` — provider presets/protocols (17 presets + `custom`), provider/model config structs, catalog cache (`%APPDATA%\ping.desktop\models-cache.json`), capability resolution/heuristics/catalog parsing, provider Tauri commands (`get_providers`, `save_provider`, `refresh_provider_models`, `add_custom_model`, `update_model`, `set_active_model`, `set_provider_options`) and unit tests.
+- `src-tauri/src/provider_stream.rs` — per-protocol request building and SSE/non-streaming parsing (`openai_compat`, `openai_responses`, `anthropic_native`, `gemini_native`, `cohere_native`), reasoning-level mapping, native web search parameters, source extraction (`SearchState`), events `ping:chunk`, `ping:reasoning`, `ping:search`, `ping:sources`, `ping:status`, UTF-8-safe SSE buffering and unit tests.
+- `src/main.js`, `src/settings.js`, `src/toast.js` — UI logic for the main, settings and toast windows. `main.js` renders streaming answers, reasoning, the animated web-search indicator, source chips and Markdown link chips; `settings.js` renders all settings sections including Providers & models.
 - `src/i18n.js` — shared frontend localization loader (`I18n.load/apply/t`).
 - `src/locales/en-US.json`, `src/locales/ru-RU.json` — built-in JSONC dictionaries; keep both files' key sets in sync.
 - `src/theme.js` — shared frontend theme applier (`Theme.load/apply`: CSS variables, accent gradient/glow/contrast, color scheme, fonts, spacing).
@@ -24,14 +26,25 @@ Ping is a lightweight desktop assistant for Windows (cross-platform support is p
 - `src/vendor/` — `marked` and `DOMPurify`; do not edit manually.
 - `src-tauri/tauri.conf.json`, `capabilities/` — window, CSP, permissions.
 
-There are no automated tests, linter, or CI yet. Don't invent test commands; verify with what's available.
+Rust unit tests live in `#[cfg(test)]` modules of `providers.rs` and `provider_stream.rs`. There are no JS unit tests, e2e tests, linter or CI yet.
+
+Important current behavior for future tasks:
+
+- The top **Model** selector in settings shows only models with `enabled && visible`; hiding or disabling the active model switches to the next `enabled && visible` model or clears `active_model`. `set_active_model` and adding a custom model set `visible=true`; provider/model views force the active model visible. Do not list hidden models in that selector again.
+- `supports_photo` is photo *generation* today (planned to be removed while photo/image *attachments* stay). Images/vision are `supports_images`.
+- Capabilities resolution: manual override → catalog metadata → model-ID heuristics → safe text-only default; with auto-detect off only manual overrides + streaming apply.
+- Web search gate: `effective_web_search = global_web_search && model.supports_web_search && request_web_search`. Only then native protocol parameters and `ping:search`/`ping:sources` are produced. `request_web_search` is optional on `ask` (defaults true).
+- Settings window root scroll bug: hidden toggle inputs use `position:absolute`; keep `.switch { position: relative }` and `html, body { overflow: clip }` in `settings.css` so focusing a switch never scrolls the whole settings window.
+- Planned but NOT implemented: search engine choice (`auto|native|parallel|exa`), streamed collapsible search activity like reasoning, main-window attachment buttons + quick settings, removal of photo-generation capability. See `SPEC.md` §2 Planned and §3 Future-update constraints.
 
 ## Commands
 
 ```powershell
 npm install
 cargo check --manifest-path src-tauri/Cargo.toml   # quick Rust check
-node --check src/main.js                           # JS syntax
+cargo test --manifest-path src-tauri/Cargo.toml    # Rust unit tests
+node --check src/main.js                           # JS syntax (main window)
+node --check src/settings.js                       # JS syntax (settings window)
 npm run dev                                        # launch the app in dev mode
 npm run build                                      # release build + installer (slow)
 $env:PING_MOCK="1"; npm run dev                    # dev UI without an API key
@@ -42,41 +55,48 @@ $env:PING_MOCK="1"; .\src-tauri\target\release\ping.exe   # run the release buil
 
 During development, launch the app and check the result yourself — don't stop at static checks when behavior changed.
 
-- `npm run dev` and the built app are long-running GUI processes: start them in the background, wait for startup, check logs/process state, and close them when done. Don't leave dev servers or app instances running.
-- The window starts hidden in the tray; the default global hotkey is `Ctrl+Space`. Use `PING_MOCK=1` for UI checks without an API key and without touching the real OpenRouter config.
-- Don't edit or commit the user's `%APPDATA%\ping.desktop\config.json`; override secrets with environment variables when needed.
-- If the GUI can't be interacted with in the agent's environment (hotkey, tray, WebView2, real OpenRouter), verify what's possible (startup logs, process alive, mock mode) and explicitly state what wasn't verified live.
+- `npm run dev` and the built app are long-running GUI processes: start them in the background, wait for startup, check logs/process state, and close them when done. Don't leave dev/test instances running.
+- The window starts hidden in the tray; the default global hotkey is `Ctrl+Space`. Use `PING_MOCK=1` for UI checks without an API call: `ask` streams the canned `mock_stream` and does not validate the provider config. It still reads the user's real config path unless isolated; do not save provider settings while testing against the real config.
+- Don't edit, commit, log or print secrets from `%APPDATA%\ping.desktop\config.json` or `%APPDATA%\ping.desktop\models-cache.json`. The user's real config contains real provider keys. For provider/streaming tests, use a local mock server configured as the Custom provider with an isolated config/cache (not the user's `%APPDATA%\ping.desktop`), or unit tests.
+- WebView2 locks its user-data folder: if another Ping/release instance is running, a dev instance may fail to create the webview (HRESULT `0x8007139F`). Set a unique `WEBVIEW2_USER_DATA_FOLDER` for test instances, and only terminate processes that belong to your test instance (match the executable path under `target\debug` or your custom setup).
+- The release binary `src-tauri\target\release\ping.exe` is locked while running, so `npm run build` needs it closed. If the user had Ping running in the tray, relaunch the release binary after the build/check to restore it (or state clearly that it was closed).
+- For deep UI verification, CDP via `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=...` works; remove any temporary test-only env hooks from code before committing.
+- If the GUI can't be interacted with in the agent's environment, verify what's possible (startup logs, process alive, mock mode, unit tests) and explicitly state what wasn't verified live.
 
 Minimum verification after changes:
 
-- changed Rust — `cargo check --manifest-path src-tauri/Cargo.toml`;
-- changed JS — `node --check src/main.js`;
+- changed Rust — `cargo check --manifest-path src-tauri/Cargo.toml` and `cargo test --manifest-path src-tauri/Cargo.toml`;
+- changed JS — `node --check src/main.js` and/or `node --check src/settings.js`;
+- changed locales — both built-in JSONC files parse and have identical flattened key sets (including `error.*`, `main.*`, `settings.providers.*`); new user-visible strings must be plain text and present in both;
 - changed themes — JSONC parses, all built-in themes have the same color keys and no contrast warnings (verify in `PING_MOCK=1` where possible);
-- changed UI behavior — verify the scenario in `PING_MOCK=1` where possible;
-- after finishing any code change — run `npm run build`, confirm it succeeds, then launch `.\src-tauri\target\release\ping.exe`, check it starts without crashing, and close it. A failed build blocks the commit.
+- changed UI behavior — verify the scenario in `PING_MOCK=1` and/or with a local mock provider where possible (provider/model settings, search animation/sources require a local mock provider or an isolated config with a real key);
+- after finishing any code change — run `npm run build`, confirm it succeeds, then launch `.\src-tauri\target\release\ping.exe`, check it starts without crashing, and close it (restore the user's running release instance if applicable). A failed build blocks the commit.
 
 ## How to change
 
 - Make the minimal change within the existing architecture. Don't add a framework, bundler, dependencies, settings, or abstractions without a request.
 - Follow the contracts in `SPEC.md`: Tauri command/event names, config format, error texts, and window behavior. When changing a contract, update both sides (Rust and JS), but do not edit `SPEC.md` yourself unless explicitly asked.
-- Don't edit `SPEC.md` unless the user explicitly asks to update `SPEC.md` in the current message (for example, in a separate prompt). This applies to ordinary dialogue, ideas, and implementation tasks alike. If a task changes a contract, inform the user in the final response that `SPEC.md` needs an update. If explicitly asked to record an idea, put it only in the `Planned` section and never present plans as existing behavior.
+- Don't edit `SPEC.md` unless the user explicitly asks to update `SPEC.md` in the current message (for example, in a separate prompt). This applies to ordinary dialogue, ideas, and implementation tasks alike. If a task changes a contract, inform the user in the final response that `SPEC.md` needs an update. If explicitly asked to record an idea, put it only in the `Planned` section (and the matching future-update constraints) and never present plans as existing behavior.
+- Providers/protocols: presets live in `PRESETS` (`src-tauri/src/providers.rs`); request building and parsing are isolated per `Protocol` in `src-tauri/src/provider_stream.rs`. Keep `protocol` + `base_url` in config and build paths from the protocol — never guess from the domain. Preserve old configs (optional fields with defaults; unknown override fields ignored). Provider settings must remain backward compatible with legacy top-level OpenRouter `api_key`/`model` and env overrides.
+- Streaming and search invariants: check the generation token before emitting content/reasoning/sources for both SSE and non-streaming responses; keep SSE buffering UTF-8-safe (split on raw `\n` bytes); emit `ping:search {active:true}` only when `effective_web_search`; emit `ping:search {active:false}` before the first content chunk and on finish/timeout/pre-content HTTP failure; frontend must reset search state on cancel/error/done/reset and per new answer. Only `http`/`https` source URLs may be shown/opened; sources are deduplicated and capped at 20.
+- Planned extensions (search engine selector `auto|native|parallel|exa`, streamed collapsible search activity, attachment buttons + previews + quick settings in the main window, removing photo-generation capability while keeping photo attachments) are described in `SPEC.md` §2 and §3 Future-update constraints. Do not implement them unless the user asks; when asked, keep new config fields optional, don't leak provider keys to the main window (quick settings needs a non-secret provider/model summary), and reuse the existing `SearchState`/`ping:search`/`ping:sources` and capability-resolution architecture.
 - Localization rules: add new/changed strings to both `src/locales/en-US.json` (English) and `src/locales/ru-RU.json` (Russian) as JSONC with the same keys; don't hardcode user-visible text in HTML/JS/Rust (internal logs aside). Missing keys in user files fall back to built-in English; validation allows missing/unknown keys, sanitizes markup while reading, and renders via `textContent`. Never accept arbitrary file paths from the frontend: language IDs are single safe file names inside `%APPDATA%\ping.desktop\languages`. The template command must keep deriving all keys from built-in `en-US` (prefilled values) so new features automatically appear in the template.
 - Theme rules: colors/fonts/sizes/spacing come from the built-in themes in `src/themes/` and user JSONC files in `%APPDATA%\ping.desktop\themes`; use existing color tokens before inventing new ones. If an element needs a unique color outside the standard tokens, add it to all built-in themes (Rust/JS key lists + theme editor fields + both locale files) in the same change, keeping built-in theme color key sets identical; never accept arbitrary paths from the frontend (theme IDs are single safe file names inside the themes folder; `custom` is reserved). Built-in theme names must stay localized in both built-in locale files, and the theme template must keep deriving all keys/values from the default built-in dark theme so new color keys automatically appear in it. Built-in themes are read-only except Custom. Don't hardcode theme-specific colors in CSS when a token exists; `accent_contrast` is a theme color token for icons/text on accent controls (light on dark themes, dark on light themes), and glow is derived from the validated accent color.
 - Update `README.md` automatically in the same task when user-visible behavior, controls, launch, config fields, or the ready/not-ready feature list change. Describe only what works now, in README style (concise, user-facing, no internal contract details), and don't duplicate plans from `SPEC.md`. Leave README alone for purely internal changes.
-- `SPEC.md` §2 lists planned future updates (attachments, remaining settings, other providers, optional local saving, cross-platform). Don't implement them unasked; when implementing one, follow the future-update constraints in `SPEC.md` §3, keep old `config.json` readable (new fields must be optional with defaults), and keep local saving off unless the user explicitly saves.
+- `SPEC.md` §2 lists planned future updates (main-window attachments and quick settings, search engine selection, streamed collapsible search activity, removing photo generation, audio recording, optional local saving, cross-platform). Don't implement them unasked; when implementing one, follow the future-update constraints in `SPEC.md` §3, keep old `config.json` readable (new fields must be optional with defaults), and keep local saving off unless the user explicitly saves.
 - When adding UI strings for a feature, write both built-in translations at once (`en-US` and `ru-RU`) and make sure the translation template includes the new keys (it is generated from `en-US` automatically).
-- Preserve security: don't log or commit `api_key` or any future provider keys (they live only in the user's `%APPDATA%\ping.desktop\config.json` or environment variables), don't weaken CSP, sanitize Markdown via `DOMPurify`, open external links only through `opener` and only for `http:`, `https:`, `mailto:`.
-- Build UI according to `DESIGN_SYSTEM.md`. Don't implement sections described there but not yet existing (`+` menu, attachments, audio recording) unless the task asks for it.
+- Preserve security: don't log or commit `api_key` or any future provider/search keys (they live only in the user's `%APPDATA%\ping.desktop\config.json` or environment variables). Each provider key is sent only to its own configured endpoint. Don't weaken CSP; sanitize Markdown via `DOMPurify`; build source chips/DOM from provider data with `textContent`/DOM APIs, never `innerHTML` with external strings; open external links only through `opener` and only for `http:`, `https:`, `mailto:`. Provider settings state may return keys to the settings webview only; main-window quick settings must use a non-secret summary command.
+- Build UI according to `DESIGN_SYSTEM.md` using existing color tokens (warnings use the existing amber `#f5be3c`). Don't implement sections described as planned (`+`/attachment buttons, quick settings, audio recording, streamed search log, search engine selector) unless the task asks for it. Keep settings switch fixes in place (`overflow: clip` on root, `position: relative` on `.switch`) and ensure the settings window stays scrollable only in `.settings-main`.
 - Don't touch `node_modules/`, `src-tauri/target/`, `src-tauri/gen/`, or others' uncommitted changes.
 - Comments — only for "why" when it's not obvious from the code; in the language of the surrounding code.
 
 ## Done when
 
 - behavior matches `SPEC.md` and the user's task;
-- Rust/JS pass the available checks from the section above;
+- Rust passes `cargo check` and `cargo test`; JS passes `node --check`; locale key sets still match;
 - `npm run build` succeeds and the release app launches without crashing;
-- the task was verified by actually running the app where the environment allows;
-- errors and generation cancellation are handled, stale streams are not rendered in the UI;
+- the task was verified by actually running the app where the environment allows (mock mode and/or isolated local mock provider — never the user's real keys/config);
+- errors, search state and generation cancellation are handled; stale chunks, sources and search indicators are not rendered or left stuck;
 - user-visible changes are reflected in `README.md`; `SPEC.md` is edited only on an explicit user request in the current message;
 - new/changed UI strings exist in both built-in locales with English and Russian values and appear in the generated template;
 - new/changed UI colors use existing tokens or were added to all built-in themes with dark/light variants, editor fields and both built-in locales, and appear in the generated theme template; built-in theme names are localized and built-in themes have no contrast warnings;
