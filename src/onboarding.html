@@ -148,9 +148,236 @@
               <div class="ob-card ob-window">
                 <div class="ob-field">
                   <span data-i18n="settings.screen.title"></span>
-                  <select id="ob-screen"></select>
                   <p class="ob-hint" data-i18n="settings.screen.hint"></p>
+                  <div class="options options-grid screen-grid" role="radiogroup" aria-label="Invocation screen" data-i18n-aria-label="settings.screen.title">
+                                    <label class="option screen-option">
+                                      <input type="radio" name="ob-screen" value="primary" />
+                                      <span class="screen-card">
+                                        <span class="screen-art art-primary">
+                                          <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                                            <g class="mon">
+                                              <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon-hl hl-left">
+                                              <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base-on" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon">
+                                              <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base" d="M97 63 H133" />
+                                            </g>
+                                            <g class="ping ping-left">
+                                              <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g transform="translate(40 30)">
+                                              <g class="cursor-shift">
+                                                <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                                                <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                                              </g>
+                                            </g>
+                                          </svg>
+                                        </span>
+                                        <span class="screen-label" data-i18n="screen.primary">Основной</span>
+                                      </span>
+                                    </label>
+                                    <label class="option screen-option">
+                                      <input type="radio" name="ob-screen" value="active" />
+                                      <span class="screen-card">
+                                        <span class="screen-art art-active">
+                                          <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                                            <g class="mon">
+                                              <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon-hl hl-left">
+                                              <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base-on" d="M27 63 H63" />
+                                            </g>
+                                            <g class="appwin">
+                                              <rect class="win-bg" x="32" y="23" width="26" height="14" rx="2" />
+                                              <rect class="win-bar-base" x="32" y="23" width="26" height="4" rx="2" />
+                                              <rect class="win-bar-base" x="32" y="25" width="26" height="2" />
+                                              <rect class="win-frame" x="32" y="23" width="26" height="14" rx="2" />
+                                              <rect class="win-avatar" x="35" y="29" width="3" height="3" rx="0.7" />
+                                              <rect class="win-line" x="40" y="29.4" width="12" height="1.4" rx="0.7" />
+                                              <rect class="win-line dim" x="40" y="32.6" width="8" height="1.2" rx="0.6" />
+                                              <g class="win-hl hl-left">
+                                                <rect class="win-bar-on" x="32" y="23" width="26" height="4" rx="2" />
+                                                <rect class="win-bar-on" x="32" y="25" width="26" height="2" />
+                                                <rect class="win-frame-on" x="32" y="23" width="26" height="14" rx="2" />
+                                              </g>
+                                            </g>
+                                            <g class="mon">
+                                              <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base" d="M97 63 H133" />
+                                            </g>
+                                            <g class="mon-hl hl-right">
+                                              <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base-on" d="M97 63 H133" />
+                                            </g>
+                                            <g class="appwin">
+                                              <rect class="win-bg" x="102" y="23" width="26" height="14" rx="2" />
+                                              <rect class="win-bar-base" x="102" y="23" width="26" height="4" rx="2" />
+                                              <rect class="win-bar-base" x="102" y="25" width="26" height="2" />
+                                              <rect class="win-frame" x="102" y="23" width="26" height="14" rx="2" />
+                                              <rect class="win-avatar" x="105" y="29" width="3" height="3" rx="0.7" />
+                                              <rect class="win-line" x="110" y="29.4" width="12" height="1.4" rx="0.7" />
+                                              <rect class="win-line dim" x="110" y="32.6" width="8" height="1.2" rx="0.6" />
+                                              <g class="win-hl hl-right">
+                                                <rect class="win-bar-on" x="102" y="23" width="26" height="4" rx="2" />
+                                                <rect class="win-bar-on" x="102" y="25" width="26" height="2" />
+                                                <rect class="win-frame-on" x="102" y="23" width="26" height="14" rx="2" />
+                                              </g>
+                                            </g>
+                                            <g class="ping ping-left">
+                                              <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g class="ping ping-right">
+                                              <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g transform="translate(42 32)">
+                                              <g class="cursor-shift">
+                                                <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                                                <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                                              </g>
+                                            </g>
+                                          </svg>
+                                        </span>
+                                        <span class="screen-label" data-i18n="screen.active">Активный</span>
+                                      </span>
+                                    </label>
+                                    <label class="option screen-option">
+                                      <input type="radio" name="ob-screen" value="cursor" />
+                                      <span class="screen-card">
+                                        <span class="screen-art art-cursor">
+                                          <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                                            <g class="mon">
+                                              <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon-hl hl-left">
+                                              <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base-on" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon">
+                                              <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base" d="M97 63 H133" />
+                                            </g>
+                                            <g class="mon-hl hl-right">
+                                              <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base-on" d="M97 63 H133" />
+                                            </g>
+                                            <g class="ping ping-left">
+                                              <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g class="ping ping-right">
+                                              <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g transform="translate(40 31)">
+                                              <g class="cursor-shift">
+                                                <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                                              </g>
+                                            </g>
+                                          </svg>
+                                        </span>
+                                        <span class="screen-label" data-i18n="screen.cursor">Под курсором</span>
+                                      </span>
+                                    </label>
+                                    <label class="option screen-option">
+                                      <input type="radio" name="ob-screen" value="custom" />
+                                      <span class="screen-card">
+                                        <span class="screen-art art-custom">
+                                          <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                                            <g class="mon">
+                                              <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon-hl hl-left">
+                                              <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                                              <path class="base-on" d="M27 63 H63" />
+                                            </g>
+                                            <g class="mon">
+                                              <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                                              <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                                              <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base" d="M97 63 H133" />
+                                            </g>
+                                            <g class="mon-hl hl-right">
+                                              <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                                              <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                                              <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                                              <path class="base-on" d="M97 63 H133" />
+                                            </g>
+                                            <g class="check-badge check-left">
+                                              <circle class="check-halo" cx="45" cy="30" r="10.5" />
+                                              <circle class="check-circle" cx="45" cy="30" r="7.5" />
+                                              <path class="check-mark" d="M41.8 30.3 L44.2 32.7 L48.6 27.7" />
+                                            </g>
+                                            <g class="check-badge check-right">
+                                              <circle class="check-halo" cx="115" cy="30" r="10.5" />
+                                              <circle class="check-circle" cx="115" cy="30" r="7.5" />
+                                              <path class="check-mark" d="M111.8 30.3 L114.2 32.7 L118.6 27.7" />
+                                            </g>
+                                            <g class="ping ping-left">
+                                              <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                            <g class="ping ping-right">
+                                              <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                                              <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                                            </g>
+                                          </svg>
+                                        </span>
+                                        <span class="screen-label" data-i18n="screen.custom">Выбранный</span>
+                                      </span>
+                                    </label>
+                                  </div>
+                  <label class="ob-field ob-monitor-field" id="ob-monitor-field" hidden>
+                    <span data-i18n="settings.monitor.label"></span>
+                    <select id="ob-monitor-select"></select>
+                  </label>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="placement">
+            <div class="ob-inner">
+              <h1 class="ob-title" data-i18n="onboarding.placement.title"></h1>
+              <p class="ob-lead" data-i18n="onboarding.placement.hint"></p>
+              <div class="ob-card ob-window ob-placement">
                 <div class="ob-field">
                   <span data-i18n="settings.position.title"></span>
                   <div class="ob-position-picker">
@@ -176,13 +403,42 @@
                 </div>
                 <div class="ob-field">
                   <span data-i18n="settings.close_protection.title"></span>
-                  <div class="ob-levels" id="ob-levels" role="radiogroup" aria-label="Accidental close protection" data-i18n-aria-label="settings.close_protection.title">
-                    <button class="ob-level-btn" data-level="1" type="button" role="radio" data-i18n="settings.close_protection.short_1"></button>
-                    <button class="ob-level-btn" data-level="2" type="button" role="radio" data-i18n="settings.close_protection.short_2"></button>
-                    <button class="ob-level-btn" data-level="3" type="button" role="radio" data-i18n="settings.close_protection.short_3"></button>
-                    <button class="ob-level-btn" data-level="4" type="button" role="radio" data-i18n="settings.close_protection.short_4"></button>
+                  <div class="level-slider" id="ob-cp">
+                    <div class="level-now">
+                      <div class="level-now-head">
+                        <span id="ob-cp-level"></span>
+                        <strong id="ob-cp-name"></strong>
+                      </div>
+                      <p id="ob-cp-desc"></p>
+                    </div>
+                    <div class="level-control">
+                      <div
+                        class="level-track"
+                        id="ob-cp-track"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Accidental close protection"
+                        data-i18n-aria-label="settings.close_protection.title"
+                        aria-valuemin="1"
+                        aria-valuemax="4"
+                        aria-valuenow="3"
+                      >
+                        <div class="level-rail" aria-hidden="true"></div>
+                        <div class="level-fill" id="ob-cp-fill" aria-hidden="true"></div>
+                        <span class="level-dot" data-level="1" aria-hidden="true"></span>
+                        <span class="level-dot" data-level="2" aria-hidden="true"></span>
+                        <span class="level-dot" data-level="3" aria-hidden="true"></span>
+                        <span class="level-dot" data-level="4" aria-hidden="true"></span>
+                        <div class="level-thumb" id="ob-cp-thumb" aria-hidden="true"></div>
+                      </div>
+                      <div class="level-labels" id="ob-cp-labels" aria-hidden="true">
+                        <span data-level="1" style="--p: 0" data-i18n="settings.close_protection.short_1"></span>
+                        <span data-level="2" style="--p: 0.3333" data-i18n="settings.close_protection.short_2"></span>
+                        <span data-level="3" style="--p: 0.6667" data-i18n="settings.close_protection.short_3"></span>
+                        <span data-level="4" style="--p: 1" data-i18n="settings.close_protection.short_4"></span>
+                      </div>
+                    </div>
                   </div>
-                  <p id="ob-protection-desc" class="ob-hint"></p>
                   <p id="ob-window-error" class="ob-error" role="alert" hidden></p>
                 </div>
               </div>
@@ -262,7 +518,7 @@
           id="ob-dots"
           role="progressbar"
           aria-valuemin="1"
-          aria-valuemax="6"
+          aria-valuemax="7"
           aria-valuenow="1"
           aria-label="Setup steps"
           data-i18n-aria-label="onboarding.steps_aria"

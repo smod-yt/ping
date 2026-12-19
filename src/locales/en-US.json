@@ -18,6 +18,10 @@
         "desc": "Interface language, voice input and translation files.",
         "title": "Localization"
       },
+      "other": {
+        "desc": "Additional actions, including running the setup wizard again.",
+        "title": "Other"
+      },
       "providers": {
         "desc": "Providers, API keys, models and the system prompt for answers.",
         "title": "Providers & models"
@@ -152,6 +156,10 @@
         "title": "Interface language"
       },
       "next": "Next",
+      "placement": {
+        "hint": "Choose where the window appears and when it asks to confirm closing.",
+        "title": "Window and closing"
+      },
       "provider": {
         "hint": "Ping sends requests directly to the provider you choose. The key is kept only on your computer.",
         "key_hint": "The key is stored in secure storage and sent only to {provider}.",
@@ -186,9 +194,8 @@
         "subtitle": "Lightweight assistant for Windows"
       },
       "window": {
-        "hint": "Choose where Ping appears, how the window is positioned and when it asks to confirm closing.",
-        "monitors": "Monitors",
-        "title": "Window and screen"
+        "hint": "Which monitor to open Ping on.",
+        "title": "Invocation screen"
       },
       "window_title": "Ping — Initial setup"
     },

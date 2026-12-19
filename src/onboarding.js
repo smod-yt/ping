@@ -4,7 +4,7 @@ const { listen } = window.__TAURI__.event;
 
 const t = I18n.t;
 
-const STEPS = ['welcome', 'language', 'provider', 'window', 'appearance', 'done'];
+const STEPS = ['welcome', 'language', 'provider', 'window', 'placement', 'appearance', 'done'];
 const REASONING_LEVELS = ['off', 'disabled', 'low', 'medium', 'high'];
 const POSITION_VALUES = [
   'top-left',
@@ -74,13 +74,29 @@ const testBtn = document.getElementById('ob-test');
 const testStatus = document.getElementById('ob-test-status');
 const providerError = document.getElementById('ob-error');
 
-const screenSelect = document.getElementById('ob-screen');
+const screenRadios = [...document.querySelectorAll('input[name="ob-screen"]')];
+const monitorField = document.getElementById('ob-monitor-field');
+const monitorSelect = document.getElementById('ob-monitor-select');
 const screenMap = document.getElementById('ob-screen-map');
 const positionRadios = [...document.querySelectorAll('input[name="ob-position"]')];
 const positionCurrent = document.getElementById('ob-position-current');
-const levelBtns = [...document.querySelectorAll('#ob-levels .ob-level-btn')];
-const protectionDesc = document.getElementById('ob-protection-desc');
+const cpRoot = document.getElementById('ob-cp');
+const cpTrack = document.getElementById('ob-cp-track');
+const cpFill = document.getElementById('ob-cp-fill');
+const cpThumb = document.getElementById('ob-cp-thumb');
+const cpLevel = document.getElementById('ob-cp-level');
+const cpName = document.getElementById('ob-cp-name');
+const cpDesc = document.getElementById('ob-cp-desc');
+const cpDots = [...cpTrack.querySelectorAll('.level-dot')];
+const cpLabels = [...document.querySelectorAll('#ob-cp-labels span')];
 const windowError = document.getElementById('ob-window-error');
+
+const CLOSE_PROTECTION = {
+  1: { nameKey: 'settings.close_protection.level_1.name', descKey: 'settings.close_protection.level_1.desc' },
+  2: { nameKey: 'settings.close_protection.level_2.name', descKey: 'settings.close_protection.level_2.desc' },
+  3: { nameKey: 'settings.close_protection.level_3.name', descKey: 'settings.close_protection.level_3.desc' },
+  4: { nameKey: 'settings.close_protection.level_4.name', descKey: 'settings.close_protection.level_4.desc' },
+};
 
 const themesEl = document.getElementById('ob-themes');
 const themeError = document.getElementById('ob-theme-error');
@@ -115,6 +131,9 @@ let autostartSaving = false;
 let keySavePromise = null;
 let connectionSavePromise = null;
 let manualActivation = null;
+let cpDragging = false;
+let cpPointerId = null;
+let cpRaw = 2;
 const providerUi = {
   busy: false,
   loading: false,
@@ -236,6 +255,7 @@ function renderDots() {
     dot.setAttribute('aria-hidden', 'true');
     dots.append(dot);
   });
+  dots.setAttribute('aria-valuemax', String(STEPS.length));
   dots.setAttribute('aria-valuenow', String(step + 1));
   dots.setAttribute('aria-valuetext', t('onboarding.step_of', {
     current: step + 1,
@@ -257,6 +277,7 @@ function renderStep() {
   if (current === 'language') renderLanguages();
   if (current === 'provider') renderProviderStep();
   if (current === 'window') renderWindowStep();
+  if (current === 'placement') renderPlacementStep();
   if (current === 'appearance') {
     renderThemes();
     renderHotkey();
@@ -778,57 +799,115 @@ function showWindowError(message) {
   windowError.hidden = !message;
 }
 
+function setCloseSliderPos(pos) {
+  const pct = (Math.min(3, Math.max(0, pos)) / 3) * 100;
+  cpThumb.style.left = `${pct}%`;
+  cpFill.style.width = `${pct}%`;
+}
+
+function setCloseSliderMarks(level) {
+  cpDots.forEach((dot) => {
+    const l = Number(dot.dataset.level);
+    dot.classList.toggle('on', l <= level);
+    dot.classList.toggle('current', l === level);
+  });
+  cpLabels.forEach((label) => {
+    const l = Number(label.dataset.level);
+    label.classList.toggle('on', l <= level);
+    label.classList.toggle('current', l === level);
+  });
+}
+
 function renderProtection() {
   const level = Math.min(4, Math.max(1, Math.round(Number(settings.close_protection) || 3)));
   settings.close_protection = level;
-  levelBtns.forEach((btn) => {
-    const active = Number(btn.dataset.level) === level;
-    btn.classList.toggle('selected', active);
-    btn.setAttribute('aria-checked', String(active));
-  });
-  const name = t(`settings.close_protection.level_${level}.name`);
-  const desc = t(`settings.close_protection.level_${level}.desc`);
-  protectionDesc.textContent = `${t('settings.close_protection.level', { level })} — ${name}. ${desc}`;
+  const info = CLOSE_PROTECTION[level];
+  const name = t(info.nameKey);
+  cpLevel.textContent = t('settings.close_protection.level', { level });
+  cpName.textContent = name;
+  cpDesc.textContent = t(info.descKey);
+  cpTrack.setAttribute('aria-valuenow', String(level));
+  cpTrack.setAttribute('aria-valuetext', t('settings.close_protection.valuetext', { level, name }));
+  setCloseSliderMarks(level);
+  if (!cpDragging) setCloseSliderPos(level - 1);
+}
+
+async function commitProtection(level) {
+  const next = Math.min(4, Math.max(1, Math.round(level)));
+  const changed = next !== settings.close_protection;
+  settings.close_protection = next;
+  renderProtection();
+  if (changed) {
+    showWindowError('');
+    try {
+      await invoke('set_close_protection', { level: next });
+    } catch (err) {
+      showWindowError(String(err));
+    }
+  }
+}
+
+function closeRawFromX(clientX) {
+  const rect = cpTrack.getBoundingClientRect();
+  const tRaw = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return tRaw * 3;
+}
+
+// Pulls the thumb toward the nearest point as the pointer approaches it.
+function closeMagneticPos(raw) {
+  const nearest = Math.round(raw);
+  const dist = Math.abs(raw - nearest);
+  if (dist >= 0.5) return raw;
+  const pull = (1 - dist / 0.5) ** 1.6;
+  return raw + (nearest - raw) * pull;
+}
+
+function dragCloseSlider(clientX) {
+  cpRaw = closeRawFromX(clientX);
+  setCloseSliderPos(closeMagneticPos(cpRaw));
+  setCloseSliderMarks(Math.round(cpRaw) + 1);
+}
+
+function endCloseDrag(cancelled) {
+  if (!cpDragging) return;
+  cpDragging = false;
+  cpRoot.classList.remove('dragging');
+  try {
+    cpTrack.releasePointerCapture(cpPointerId);
+  } catch {}
+  cpPointerId = null;
+  if (cancelled) renderProtection();
+  else commitProtection(Math.round(cpRaw) + 1);
 }
 
 function renderWindowStep() {
-  showWindowError('');
-  screenSelect.replaceChildren();
-  [
-    ['primary', t('screen.primary')],
-    ['active', t('screen.active')],
-    ['cursor', t('screen.cursor')],
-  ].forEach(([value, label]) => {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    screenSelect.append(option);
-  });
-  if (monitors.length > 1 || settings.screen === 'custom') {
-    const group = document.createElement('optgroup');
-    group.label = t('onboarding.window.monitors');
-    monitors.forEach((monitor, index) => {
-      const option = document.createElement('option');
-      option.value = `monitor:${monitor.id}`;
-      option.textContent =
-        t('settings.monitor.option', {
-          n: index + 1,
-          w: monitor.width,
-          h: monitor.height,
-        }) + (monitor.primary ? t('settings.monitor.primary') : '');
-      group.append(option);
-    });
-    screenSelect.append(group);
-  }
-  let screenValue = ['primary', 'active', 'cursor'].includes(settings.screen)
+  const screenValue = ['primary', 'active', 'cursor', 'custom'].includes(settings.screen)
     ? settings.screen
     : 'primary';
-  if (settings.screen === 'custom') {
-    const found = monitors.find((m) => m.id === settings.monitor) || monitors[0];
-    screenValue = found ? `monitor:${found.id}` : 'primary';
+  screenRadios.forEach((radio) => {
+    radio.checked = radio.value === screenValue;
+  });
+  monitorField.hidden = screenValue !== 'custom';
+  monitorSelect.replaceChildren();
+  monitors.forEach((monitor, index) => {
+    const option = document.createElement('option');
+    option.value = monitor.id;
+    option.textContent =
+      t('settings.monitor.option', {
+        n: index + 1,
+        w: monitor.width,
+        h: monitor.height,
+      }) + (monitor.primary ? t('settings.monitor.primary') : '');
+    monitorSelect.append(option);
+  });
+  if (!monitors.some((monitor) => monitor.id === settings.monitor) && monitors.length) {
+    settings.monitor = monitors[0].id;
   }
-  screenSelect.value = screenValue;
+  monitorSelect.value = settings.monitor || '';
+}
 
+function renderPlacementStep() {
+  showWindowError('');
   const position = POSITION_VALUES.includes(settings.position) ? settings.position : 'center-below';
   positionRadios.forEach((radio) => {
     radio.checked = radio.value === position;
@@ -851,13 +930,16 @@ async function savePlacement() {
   }
 }
 
-function onScreenChange() {
-  const value = screenSelect.value;
-  if (value.startsWith('monitor:')) {
-    settings.screen = 'custom';
-    settings.monitor = value.slice('monitor:'.length);
-  } else {
-    settings.screen = value;
+function onScreenChange(radio) {
+  if (!radio.checked) return;
+  settings.screen = radio.value;
+  if (settings.screen === 'custom' && !settings.monitor && monitors.length) {
+    settings.monitor = monitors[0].id;
+  }
+  monitorField.hidden = settings.screen !== 'custom';
+  monitorSelect.value = settings.monitor || '';
+  if (settings.screen === 'custom') {
+    requestAnimationFrame(() => monitorField.scrollIntoView({ block: 'nearest' }));
   }
   savePlacement();
 }
@@ -1182,7 +1264,13 @@ function bindEvents() {
   webSearchToggle.addEventListener('change', onWebSearchChange);
   testBtn.addEventListener('click', testConnection);
 
-  screenSelect.addEventListener('change', onScreenChange);
+  screenRadios.forEach((radio) => {
+    radio.addEventListener('change', () => onScreenChange(radio));
+  });
+  monitorSelect.addEventListener('change', () => {
+    settings.monitor = monitorSelect.value;
+    savePlacement();
+  });
   positionRadios.forEach((radio) => {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
@@ -1192,18 +1280,40 @@ function bindEvents() {
       savePlacement();
     });
   });
-  levelBtns.forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const level = Math.min(4, Math.max(1, Number(btn.dataset.level) || 1));
-      settings.close_protection = level;
-      showWindowError('');
-      renderProtection();
-      try {
-        await invoke('set_close_protection', { level });
-      } catch (err) {
-        showWindowError(String(err));
-      }
-    });
+  cpTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    cpTrack.focus({ preventScroll: true });
+    try {
+      cpTrack.setPointerCapture(e.pointerId);
+    } catch {}
+    cpDragging = true;
+    cpPointerId = e.pointerId;
+    cpRoot.classList.add('dragging');
+    dragCloseSlider(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (cpDragging && e.pointerId === cpPointerId) dragCloseSlider(e.clientX);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!cpDragging || e.pointerId !== cpPointerId) return;
+    dragCloseSlider(e.clientX);
+    endCloseDrag(false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (!cpDragging || e.pointerId !== cpPointerId) return;
+    endCloseDrag(true);
+  });
+  cpTrack.addEventListener('keydown', (e) => {
+    let next = Math.min(4, Math.max(1, Math.round(Number(settings.close_protection) || 3)));
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+    else if (e.key === 'Home') next = 1;
+    else if (e.key === 'End') next = 4;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    commitProtection(next);
   });
 
   hotkeyBtn.addEventListener('click', () => {

@@ -52,6 +52,14 @@ const CATEGORIES = {
       'file', 'folder', 'delete', 'translation',
     ],
   },
+  other: {
+    titleKey: 'cat.other.title',
+    descKey: 'cat.other.desc',
+    keywords: [
+      'прочее', 'другое', 'разное', 'мастер', 'настройка', 'первичная', 'заново', 'дополнительно',
+      'other', 'misc', 'more', 'wizard', 'setup', 'onboarding', 'restart',
+    ],
+  },
   providers: {
     titleKey: 'cat.providers.title',
     descKey: 'cat.providers.desc',

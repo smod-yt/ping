@@ -12,7 +12,7 @@ Ping is a lightweight assistant for Windows: press the global hotkey (Ctrl+Space
 
 Release builds are distributed as Windows installers (`Ping_<version>_x64-setup.exe` for NSIS or `Ping_<version>_x64_en-US.msi` for MSI). Run the installer and follow the wizard. Ping is installed for the current user; Windows 10/11 and the WebView2 runtime are required (WebView2 is included in Windows 11).
 
-On first launch Ping opens a short setup wizard with step dots and Back / Next buttons: welcome, interface language (system language when supported, otherwise English), provider with API key and model (plus reasoning level, web search and a **Test connection** button), window and screen (invocation screen, window position, accidental close protection), theme with invocation hotkey and autostart, and a final summary. You can skip the wizard, and reopen it later from **Settings → Providers & models → Setup wizard**; everything can also be changed in settings.
+On first launch Ping opens a short setup wizard with step dots and Back / Next buttons: welcome, interface language (system language when supported, otherwise English), provider with API key and model (plus reasoning level, web search and a **Test connection** button), window and screen (invocation screen, window position, accidental close protection), theme with invocation hotkey and autostart, and a final summary. You can skip the wizard, and reopen it later from **Settings → Other → Setup wizard**; everything can also be changed in settings.
 
 ### Build from source
 
@@ -176,7 +176,7 @@ A theme file has a required `name` and optional sections `colors`, `fonts`, `win
 }
 ```
 
-`window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically; built-in themes use common system fonts (Segoe UI for the interface, Consolas for code), and on light themes the code background matches the main window background. `accent_contrast` sets the icon/text color on accent controls such as the microphone button (light on dark themes, dark on light themes). `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
+`window` controls the collapsed input width and expanded chat width with their min/max bounds in DIPs (monitor DPI and screen bounds are respected, so the window never overflows a smaller monitor); `max_height_ratio` is the share of monitor height the window may occupy. `fonts.ui` and `fonts.code` are used for regular text and code separately, with fallback stacks appended automatically; built-in themes use common system fonts (Segoe UI for the interface, Consolas for code), and on light themes the code background matches the main window background. `accent_contrast` sets the icon/text color on accent controls such as the microphone button (white on the built-in themes, so icons and switch knobs stay readable on the orange accent). `spacing` adjusts the main content paddings/gap and input bar paddings. If a text color is too close to the background it is used on, the theme gets a yellow warning icon with an explanation in the tooltip (expanding lists the warnings; an exact match says the text will not be visible), and missing fields are listed too.
 
 Use **Settings → Appearance** to select a theme, drag and drop a theme JSONC file (replacement by file name asks for confirmation), open the themes folder, create a template, and edit/fork/delete user themes from the actions menu. **Create theme template** creates `new-theme.json` (or `new-theme-2.json` and so on) prefilled with all current keys and the default Dark theme values. All built-in themes except Custom can be forked but not edited or deleted directly; Custom can be edited in the file or in settings; deleting the selected user theme returns to the default dark theme.
 
@@ -295,7 +295,7 @@ Stack:
 | Choose the provider and model | **Settings → Providers & models** → **Provider** / **Model** |
 | Enter a key or change a provider's endpoint | **Settings → Providers & models** → **Provider settings** |
 | Test the provider connection | **Settings → Providers & models** → **Test connection** |
-| Run the setup wizard again | **Settings → Providers & models** → **Setup wizard** → **Open setup wizard** |
+| Run the setup wizard again | **Settings → Other** → **Setup wizard** → **Open setup wizard** |
 | Load or hide the model list | **Settings → Providers & models** → **Load list** / **Hide list** |
 | Add a custom model | **Settings → Providers & models** → **Add custom model** |
 | Delete a model from the list | **Settings → Providers & models** → trash button on the model |
