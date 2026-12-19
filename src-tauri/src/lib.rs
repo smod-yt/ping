@@ -24,6 +24,7 @@ use tauri_plugin_opener::OpenerExt;
 mod provider_stream;
 mod providers;
 mod search;
+mod secrets;
 
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
@@ -101,10 +102,16 @@ fn default_search_engine() -> String {
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub(crate) struct SearchKeys {
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub parallel: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub exa: String,
+}
+
+impl SearchKeys {
+    fn is_empty(&self) -> bool {
+        self.parallel.is_empty() && self.exa.is_empty()
+    }
 }
 
 fn normalize_close_protection(level: u8) -> u8 {
@@ -113,6 +120,7 @@ fn normalize_close_protection(level: u8) -> u8 {
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
+    #[serde(default, skip_serializing)]
     api_key: String,
     model: String,
     hotkey: String,
@@ -149,7 +157,7 @@ struct Config {
     auto_detect_capabilities: bool,
     #[serde(default = "default_search_engine")]
     web_search_engine: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "SearchKeys::is_empty")]
     search_keys: SearchKeys,
 }
 
@@ -510,11 +518,92 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("config.json"))
 }
 
+pub(crate) fn secret_store(app: &AppHandle) -> Result<secrets::SecretStore, String> {
+    let path = config_path(app)?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| "no config directory".to_string())?;
+    Ok(secrets::SecretStore::open(dir))
+}
+
+pub(crate) fn secret_error_text(app: &AppHandle, err: secrets::SecretError) -> String {
+    let key = match err {
+        secrets::SecretError::InvalidKey => "error.secret_invalid_key",
+        secrets::SecretError::Missing => "error.secret_missing",
+        secrets::SecretError::Unavailable => "error.secret_unavailable",
+        secrets::SecretError::Store => "error.secret_store",
+    };
+    tr(app, key, &[])
+}
+
+fn migrate_legacy_secrets_with(
+    cfg: &mut Config,
+    store: &secrets::SecretStore,
+) -> Result<bool, secrets::SecretError> {
+    let mut changed = false;
+    let mut pending: BTreeMap<String, String> = BTreeMap::new();
+    for (id, provider) in cfg.providers.iter_mut() {
+        let key = provider.api_key.trim().to_string();
+        if !key.is_empty() {
+            let target = secrets::provider_secret_key(id);
+            pending.entry(target.clone()).or_insert(key);
+            provider.api_key.clear();
+            provider.secret_ref = Some(target);
+            changed = true;
+        }
+    }
+    let legacy = cfg.api_key.trim().to_string();
+    if !legacy.is_empty() {
+        cfg.api_key.clear();
+        changed = true;
+        let target = secrets::provider_secret_key("openrouter");
+        if !pending.contains_key(&target) {
+            if store.get(&target)?.is_none() {
+                pending.insert(target.clone(), legacy);
+            }
+            cfg.providers
+                .entry("openrouter".to_string())
+                .or_default()
+                .secret_ref = Some(target);
+        }
+    }
+    let parallel = cfg.search_keys.parallel.trim().to_string();
+    if !parallel.is_empty() {
+        cfg.search_keys.parallel.clear();
+        pending.insert(secrets::SEARCH_PARALLEL.to_string(), parallel);
+        changed = true;
+    }
+    let exa = cfg.search_keys.exa.trim().to_string();
+    if !exa.is_empty() {
+        cfg.search_keys.exa.clear();
+        pending.insert(secrets::SEARCH_EXA.to_string(), exa);
+        changed = true;
+    }
+    for (key, value) in pending {
+        store.set(&key, &value)?;
+    }
+    Ok(changed)
+}
+
+fn migrate_legacy_secrets(app: &AppHandle, cfg: &mut Config) -> Result<(), String> {
+    let store = secret_store(app)?;
+    if migrate_legacy_secrets_with(cfg, &store)
+        .map_err(|err| secret_error_text(app, err))?
+    {
+        save_config_file(app, cfg)?;
+    }
+    Ok(())
+}
+
 fn read_config_file(app: &AppHandle) -> Result<Config, String> {
     let path = config_path(app)?;
     if path.exists() {
-        serde_json::from_str::<Config>(&fs::read_to_string(&path).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("{}: {e}", path.display()))
+        let mut cfg = serde_json::from_str::<Config>(
+            &fs::read_to_string(&path).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+        migrate_legacy_secrets(app, &mut cfg)?;
+        Ok(cfg)
     } else {
         let cfg = Config::default();
         fs::write(&path, serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
@@ -531,6 +620,16 @@ fn save_config_file(app: &AppHandle, cfg: &Config) -> Result<(), String> {
 
 fn load_config(app: &AppHandle) -> Result<Config, String> {
     let mut cfg = read_config_file(app)?;
+    let store = secret_store(app)?;
+    for (key, slot) in [
+        (secrets::SEARCH_PARALLEL, &mut cfg.search_keys.parallel),
+        (secrets::SEARCH_EXA, &mut cfg.search_keys.exa),
+    ] {
+        *slot = store
+            .get(key)
+            .map_err(|err| secret_error_text(app, err))?
+            .unwrap_or_default();
+    }
     if let Ok(key) = std::env::var("OPENROUTER_API_KEY") {
         if !key.trim().is_empty() {
             cfg.api_key = key.clone();
@@ -4865,6 +4964,11 @@ pub fn run() {
             providers::set_active_model,
             providers::set_provider_options,
             providers::set_search_options,
+            providers::set_secret,
+            providers::delete_secret,
+            providers::has_secret,
+            providers::mask_secret,
+            providers::delete_model,
             providers::get_quick_settings
         ])
         .run(tauri::generate_context!())
@@ -4912,5 +5016,83 @@ mod tests {
         assert_eq!(&cropped[8..12], &[9, 9, 9, 255]);
         assert_eq!(&cropped[12..16], &[10, 10, 10, 255]);
         assert!(crop_rgba(&pixels, 4, 4, 4, 4, 2, 2).is_err());
+    }
+
+    struct TestBackend {
+        values: Mutex<BTreeMap<String, String>>,
+    }
+
+    impl secrets::SecretBackend for TestBackend {
+        fn source(&self) -> secrets::SecretSource {
+            secrets::SecretSource::Keyring
+        }
+        fn probe(&self) -> bool {
+            true
+        }
+        fn get(&self, key: &str) -> Result<Option<String>, secrets::SecretError> {
+            Ok(self.values.lock().unwrap().get(key).cloned())
+        }
+        fn set(&self, key: &str, value: &str) -> Result<(), secrets::SecretError> {
+            self.values
+                .lock()
+                .unwrap()
+                .insert(key.to_string(), value.to_string());
+            Ok(())
+        }
+        fn delete(&self, key: &str) -> Result<(), secrets::SecretError> {
+            self.values.lock().unwrap().remove(key);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn legacy_keys_migrate_to_secret_refs_and_never_serialize() {
+        let mut cfg = Config::default();
+        cfg.api_key = "legacy-top-level".into();
+        cfg.search_keys.parallel = "parallel-secret".into();
+        cfg.search_keys.exa = "exa-secret".into();
+        let mut provider = providers::ProviderConfig::default();
+        provider.api_key = "provider-secret".into();
+        cfg.providers.insert("openrouter".into(), provider);
+        let backend = std::sync::Arc::new(TestBackend {
+            values: Mutex::new(BTreeMap::new()),
+        });
+        struct Shared(std::sync::Arc<TestBackend>);
+        impl secrets::SecretBackend for Shared {
+            fn source(&self) -> secrets::SecretSource {
+                self.0.source()
+            }
+            fn probe(&self) -> bool {
+                self.0.probe()
+            }
+            fn get(&self, key: &str) -> Result<Option<String>, secrets::SecretError> {
+                self.0.get(key)
+            }
+            fn set(&self, key: &str, value: &str) -> Result<(), secrets::SecretError> {
+                self.0.set(key, value)
+            }
+            fn delete(&self, key: &str) -> Result<(), secrets::SecretError> {
+                self.0.delete(key)
+            }
+        }
+        let store = secrets::SecretStore::new(Box::new(Shared(backend.clone())), None);
+        assert!(migrate_legacy_secrets_with(&mut cfg, &store).unwrap());
+        assert_eq!(store.get("provider:openrouter").unwrap().as_deref(), Some("provider-secret"));
+        assert_eq!(store.get(secrets::SEARCH_PARALLEL).unwrap().as_deref(), Some("parallel-secret"));
+        assert_eq!(store.get(secrets::SEARCH_EXA).unwrap().as_deref(), Some("exa-secret"));
+        assert!(cfg.api_key.is_empty());
+        assert!(cfg.search_keys.parallel.is_empty());
+        assert!(cfg.search_keys.exa.is_empty());
+        let serialized = serde_json::to_value(&cfg).unwrap();
+        let text = serialized.to_string();
+        assert!(!text.contains("provider-secret"));
+        assert!(!text.contains("legacy-top-level"));
+        assert!(!text.contains("parallel-secret"));
+        assert!(!text.contains("exa-secret"));
+        assert!(serialized.get("api_key").is_none());
+        assert!(serialized.get("search_keys").is_none());
+        let provider = &serialized["providers"]["openrouter"];
+        assert!(provider.get("api_key").is_none());
+        assert_eq!(provider["secret_ref"], "provider:openrouter");
     }
 }

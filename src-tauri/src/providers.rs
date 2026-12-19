@@ -13,10 +13,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
-use super::search::{engine_key, resolve_engine, ResolvedEngine, SearchEngine};
+use super::search::{resolve_engine, ResolvedEngine, SearchEngine};
+use super::secrets::{
+    self, is_valid_secret_key, provider_secret_key, redact_text, SEARCH_EXA, SEARCH_PARALLEL,
+};
 use super::{
-    config_path, load_config, read_config_file, save_config_file, tr, write_atomic, Config,
-    SearchKeys,
+    config_path, load_config, read_config_file, save_config_file, secret_error_text, secret_store,
+    tr, write_atomic, Config,
 };
 
 const CUSTOM_ID: &str = "custom";
@@ -357,8 +360,11 @@ pub(crate) fn normalize_base_url(raw: &str) -> Option<String> {
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub(crate) struct ProviderConfig {
-    #[serde(default)]
+    // Legacy plaintext field: read only for migration into the OS secret store.
+    #[serde(default, skip_serializing)]
     pub api_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_ref: Option<String>,
     #[serde(default)]
     pub base_url: String,
     #[serde(default)]
@@ -529,7 +535,11 @@ pub(crate) struct ResolvedProvider {
     pub supports_catalog: bool,
 }
 
-fn resolve_provider(preset: &'static ProviderPreset, cfg: &Config) -> ResolvedProvider {
+fn resolve_provider(
+    app: &AppHandle,
+    preset: &'static ProviderPreset,
+    cfg: &Config,
+) -> Result<ResolvedProvider, String> {
     let saved = cfg.providers.get(preset.id);
     let protocol = saved
         .and_then(|p| Protocol::parse(&p.protocol))
@@ -549,6 +559,29 @@ fn resolve_provider(preset: &'static ProviderPreset, cfg: &Config) -> ResolvedPr
     let mut api_key = saved
         .map(|p| p.api_key.trim().to_string())
         .unwrap_or_default();
+    if api_key.is_empty() {
+        let store = secret_store(app)?;
+        let canonical = provider_secret_key(preset.id);
+        let mut candidates = vec![canonical.clone()];
+        if let Some(saved_ref) = saved
+            .and_then(|p| p.secret_ref.clone())
+            .filter(|value| is_valid_secret_key(value))
+        {
+            if saved_ref != canonical {
+                candidates.insert(0, saved_ref);
+            }
+        }
+        for key in candidates {
+            match store.get(&key) {
+                Ok(Some(value)) if !value.trim().is_empty() => {
+                    api_key = value;
+                    break;
+                }
+                Ok(_) => {}
+                Err(err) => return Err(secret_error_text(app, err)),
+            }
+        }
+    }
     if preset.id == "openrouter" && api_key.is_empty() {
         api_key = cfg.api_key.trim().to_string();
     }
@@ -562,7 +595,7 @@ fn resolve_provider(preset: &'static ProviderPreset, cfg: &Config) -> ResolvedPr
             headers.push((k.clone(), v.clone()));
         }
     }
-    ResolvedProvider {
+    Ok(ResolvedProvider {
         protocol,
         base_url,
         auth,
@@ -571,7 +604,7 @@ fn resolve_provider(preset: &'static ProviderPreset, cfg: &Config) -> ResolvedPr
         headers,
         requires_key: preset.requires_key,
         supports_catalog: preset.supports_catalog,
-    }
+    })
 }
 
 /// Builds request headers (preset defaults, extra headers and authorization).
@@ -1002,10 +1035,24 @@ pub(crate) struct ProviderView {
     auth: String,
     auth_header: String,
     headers: BTreeMap<String, String>,
-    api_key: String,
+    has_key: bool,
+    key_mask: String,
+    secret_ref: String,
     requires_key: bool,
     catalog_updated_at: Option<u64>,
     models: Vec<ModelView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SearchKeyView {
+    has_key: bool,
+    mask: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SearchKeysView {
+    parallel: SearchKeyView,
+    exa: SearchKeyView,
 }
 
 #[derive(Serialize)]
@@ -1016,7 +1063,8 @@ pub(crate) struct ProviderState {
     auto_detect: bool,
     effective_web_search: bool,
     web_search_engine: String,
-    search_keys: SearchKeys,
+    search_keys: SearchKeysView,
+    secret_status: secrets::SecretStatus,
     providers: Vec<ProviderView>,
 }
 
@@ -1079,8 +1127,8 @@ fn build_provider_view(
     cached: Option<&CatalogEntry>,
     auto_detect: bool,
     app: &AppHandle,
-) -> ProviderView {
-    let resolved = resolve_provider(preset, cfg);
+) -> Result<ProviderView, String> {
+    let resolved = resolve_provider(app, preset, cfg)?;
     let saved = cfg.providers.get(preset.id);
     let active_provider = active_provider_id(cfg);
     let active_model = if preset.id == active_provider {
@@ -1138,7 +1186,16 @@ fn build_provider_view(
             preset.flavor,
         ));
     }
-    ProviderView {
+    let has_key = !resolved.api_key.trim().is_empty();
+    let key_mask = if has_key {
+        secrets::mask_secret(&resolved.api_key)
+    } else {
+        String::new()
+    };
+    let secret_ref = saved
+        .and_then(|p| p.secret_ref.clone())
+        .unwrap_or_default();
+    Ok(ProviderView {
         id: preset.id.to_string(),
         name: provider_display_name(app, preset),
         category: preset.category.to_string(),
@@ -1149,14 +1206,36 @@ fn build_provider_view(
         auth: resolved.auth.clone(),
         auth_header: resolved.auth_header.clone(),
         headers: saved.map(|p| p.headers.clone()).unwrap_or_default(),
-        api_key: resolved.api_key.clone(),
+        has_key,
+        key_mask,
+        secret_ref,
         requires_key: resolved.requires_key,
         catalog_updated_at: cached.map(|c| c.updated_at).filter(|t| *t > 0),
         models,
-    }
+    })
 }
 
-fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> ProviderState {
+fn search_key_view(
+    app: &AppHandle,
+    store: &secrets::SecretStore,
+    key: &str,
+) -> Result<SearchKeyView, String> {
+    let value = store
+        .get(key)
+        .map_err(|err| secret_error_text(app, err))?;
+    Ok(match value {
+        Some(value) if !value.trim().is_empty() => SearchKeyView {
+            has_key: true,
+            mask: secrets::mask_secret(&value),
+        },
+        _ => SearchKeyView {
+            has_key: false,
+            mask: String::new(),
+        },
+    })
+}
+
+fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> Result<ProviderState, String> {
     let auto_detect = cfg.auto_detect_capabilities;
     let active_provider = active_provider_id(cfg);
     let active_model = active_model_id(cfg, &active_provider);
@@ -1171,7 +1250,7 @@ fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> ProviderS
                 app,
             )
         })
-        .collect();
+        .collect::<Result<Vec<_>, _>>()?;
     let model_supports_search = providers
         .iter()
         .find(|p| p.id == active_provider)
@@ -1182,16 +1261,23 @@ fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> ProviderS
         .unwrap_or(SearchEngine::Auto)
         .as_str()
         .to_string();
-    ProviderState {
+    let store = secret_store(app)?;
+    let search_keys = SearchKeysView {
+        parallel: search_key_view(app, &store, SEARCH_PARALLEL)?,
+        exa: search_key_view(app, &store, SEARCH_EXA)?,
+    };
+    let secret_status = store.status();
+    Ok(ProviderState {
         active_provider,
         active_model,
         global_web_search: cfg.global_web_search,
         auto_detect,
         effective_web_search,
         web_search_engine,
-        search_keys: cfg.search_keys.clone(),
+        search_keys,
+        secret_status,
         providers,
-    }
+    })
 }
 
 // ---------- Catalog file ----------
@@ -1621,6 +1707,7 @@ pub(crate) struct GenerationPlan {
     pub reasoning_level: ReasoningLevel,
     pub effective_web_search: bool,
     pub search_engine: ResolvedEngine,
+    pub provider_key: String,
     pub search_key: String,
     pub capabilities: ModelCapabilities,
 }
@@ -1632,7 +1719,7 @@ pub(crate) fn prepare_plan(
 ) -> Result<GenerationPlan, String> {
     let provider_id = active_provider_id(cfg);
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(app, "error.provider_not_found", &[]))?;
-    let provider = resolve_provider(preset, cfg);
+    let provider = resolve_provider(app, preset, cfg)?;
     let provider_name = provider_display_name(app, preset);
     if provider.requires_key && provider.api_key.trim().is_empty() {
         return Err(tr(
@@ -1691,7 +1778,16 @@ pub(crate) fn prepare_plan(
     let effective_web_search =
         web_search_enabled(cfg.global_web_search, search_available, request_web_search);
     let search_key = if effective_web_search && search_engine.is_external() {
-        engine_key(cfg, search_engine)
+        let store = secret_store(app)?;
+        let key_name = match search_engine {
+            ResolvedEngine::Parallel => SEARCH_PARALLEL,
+            ResolvedEngine::Exa => SEARCH_EXA,
+            ResolvedEngine::Native => "",
+        };
+        store
+            .get(key_name)
+            .map_err(|err| secret_error_text(app, err))?
+            .unwrap_or_default()
     } else {
         String::new()
     };
@@ -1713,6 +1809,7 @@ pub(crate) fn prepare_plan(
         reasoning_level,
         effective_web_search,
         search_engine,
+        provider_key: provider.api_key.clone(),
         search_key,
         capabilities: caps,
     })
@@ -1724,7 +1821,7 @@ pub(crate) fn prepare_plan(
 pub(crate) fn get_providers(app: AppHandle) -> Result<ProviderState, String> {
     let cfg = read_config_file(&app)?;
     let cache = read_catalog_cache(&app);
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[derive(Serialize)]
@@ -1765,7 +1862,7 @@ pub(crate) struct QuickSettings {
 pub(crate) fn get_quick_settings(app: AppHandle) -> Result<QuickSettings, String> {
     let cfg = read_config_file(&app)?;
     let cache = read_catalog_cache(&app);
-    let state = build_state(&app, &cfg, &cache);
+    let state = build_state(&app, &cfg, &cache)?;
     let providers = state
         .providers
         .into_iter()
@@ -1835,7 +1932,7 @@ pub(crate) fn save_provider(
 ) -> Result<ProviderState, String> {
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let mut cfg = read_config_file(&app)?;
-    let previous_endpoint = resolve_provider(preset, &cfg);
+    let previous_endpoint = resolve_provider(&app, preset, &cfg)?;
     let entry = cfg.providers.entry(preset.id.to_string()).or_default();
     if entry.protocol.is_empty() {
         entry.protocol = preset.protocol.as_str().to_string();
@@ -1848,7 +1945,21 @@ pub(crate) fn save_provider(
     }
 
     if let Some(key) = api_key {
-        entry.api_key = key.trim().to_string();
+        let trimmed = key.trim();
+        let secret_key = provider_secret_key(preset.id);
+        let store = secret_store(&app)?;
+        if trimmed.is_empty() {
+            store
+                .delete(&secret_key)
+                .map_err(|err| secret_error_text(&app, err))?;
+            entry.secret_ref = None;
+        } else {
+            store
+                .set(&secret_key, trimmed)
+                .map_err(|err| secret_error_text(&app, err))?;
+            entry.secret_ref = Some(secret_key);
+        }
+        entry.api_key.clear();
     }
     if let Some(raw_url) = base_url {
         let trimmed = raw_url.trim();
@@ -1911,15 +2022,15 @@ pub(crate) fn save_provider(
             entry.headers = cleaned;
         }
     }
-    // Keep the legacy OpenRouter fields synchronized for old configs and env overrides.
+    // The legacy top-level OpenRouter key lives only in the secret store now.
     if preset.id == "openrouter" {
-        cfg.api_key = entry.api_key.clone();
+        cfg.api_key.clear();
     }
     cfg.active_provider = active_provider_id(&cfg);
     cfg.active_model = active_model_id(&cfg, &cfg.active_provider);
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
-    let current_endpoint = resolve_provider(preset, &cfg);
+    let current_endpoint = resolve_provider(&app, preset, &cfg)?;
     let mut cache = read_catalog_cache(&app);
     // A cached catalog belongs to the endpoint/protocol it was fetched from.
     if (previous_endpoint.protocol != current_endpoint.protocol
@@ -1928,7 +2039,7 @@ pub(crate) fn save_provider(
     {
         write_catalog_cache(&app, &cache)?;
     }
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[tauri::command]
@@ -1939,7 +2050,7 @@ pub(crate) async fn refresh_provider_models(
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let name = provider_display_name(&app, preset);
     let cfg_with_env = load_config(&app)?;
-    let provider = resolve_provider(preset, &cfg_with_env);
+    let provider = resolve_provider(&app, preset, &cfg_with_env)?;
     if provider.requires_key && provider.api_key.trim().is_empty() {
         return Err(tr(&app, "error.provider_key_missing", &[("provider", name.as_str())]));
     }
@@ -1951,21 +2062,26 @@ pub(crate) async fn refresh_provider_models(
     }
     let url = models_url(provider.protocol, &provider.base_url);
     let headers = build_header_map(&app, &provider)?;
+    let secret = provider.api_key.as_str();
+    let network_err = |err: &dyn std::fmt::Display| {
+        let text = redact_text(&err.to_string(), &[secret]);
+        tr(&app, "error.provider_network", &[("provider", name.as_str()), ("err", &text)])
+    };
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(45))
         .build()
-        .map_err(|e| tr(&app, "error.provider_network", &[("provider", name.as_str()), ("err", &e.to_string())]))?;
+        .map_err(|e| network_err(&e))?;
     let response = client
         .get(&url)
         .headers(headers)
         .send()
         .await
-        .map_err(|e| tr(&app, "error.provider_network", &[("provider", name.as_str()), ("err", &e.to_string())]))?;
+        .map_err(|e| network_err(&e))?;
     if !response.status().is_success() {
         let status = response.status().to_string();
         let body = response.text().await.unwrap_or_default();
-        let err = error_message(&body);
+        let err = redact_text(&error_message(&body), &[secret]);
         return Err(tr(
             &app,
             "error.provider_status",
@@ -1975,7 +2091,7 @@ pub(crate) async fn refresh_provider_models(
     let body = response
         .text()
         .await
-        .map_err(|e| tr(&app, "error.provider_network", &[("provider", name.as_str()), ("err", &e.to_string())]))?;
+        .map_err(|e| network_err(&e))?;
     let root: Value = serde_json::from_str(&body)
         .map_err(|_| tr(&app, "error.models_parse", &[("provider", name.as_str())]))?;
     let models = parse_catalog(provider.protocol, preset.flavor, &root);
@@ -1993,7 +2109,7 @@ pub(crate) async fn refresh_provider_models(
     write_catalog_cache(&app, &cache)?;
     let cfg = read_config_file(&app)?;
     let _ = app.emit("ping:settings", ());
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 fn error_message(body: &str) -> String {
@@ -2151,7 +2267,7 @@ pub(crate) fn update_model(
     let mut active_model = active_model_id(&cfg, &active_provider);
     let active_becomes_unavailable = update.enabled == Some(false) || update.visible == Some(false);
     if active_provider == preset.id && active_model == model_id && active_becomes_unavailable {
-        let state = build_state(&app, &cfg, &cache);
+        let state = build_state(&app, &cfg, &cache)?;
         let replacement = state
             .providers
             .iter()
@@ -2164,7 +2280,7 @@ pub(crate) fn update_model(
     cfg.model = cfg.active_model.clone();
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[tauri::command]
@@ -2213,7 +2329,7 @@ pub(crate) fn add_custom_model(
     cfg.model = cfg.active_model.clone();
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[tauri::command]
@@ -2258,16 +2374,9 @@ pub(crate) fn set_active_model(
     cfg.active_provider = preset.id.to_string();
     cfg.active_model = model_id;
     cfg.model = cfg.active_model.clone();
-    if preset.id == "openrouter" {
-        if let Some(key) = cfg.providers.get("openrouter").map(|p| p.api_key.clone()) {
-            if !key.trim().is_empty() {
-                cfg.api_key = key;
-            }
-        }
-    }
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[tauri::command]
@@ -2284,18 +2393,198 @@ pub(crate) fn set_search_options(
         "exa" => SearchEngine::Exa,
         _ => return Err(tr(&app, "error.search_engine", &[])),
     };
-    let mut cfg = read_config_file(&app)?;
-    cfg.web_search_engine = parsed.as_str().to_string();
+    let store = secret_store(&app)?;
     if let Some(key) = parallel_key {
-        cfg.search_keys.parallel = key.trim().to_string();
+        let key = key.trim();
+        if key.is_empty() {
+            store
+                .delete(SEARCH_PARALLEL)
+                .map_err(|err| secret_error_text(&app, err))?;
+        } else {
+            store
+                .set(SEARCH_PARALLEL, key)
+                .map_err(|err| secret_error_text(&app, err))?;
+        }
     }
     if let Some(key) = exa_key {
-        cfg.search_keys.exa = key.trim().to_string();
+        let key = key.trim();
+        if key.is_empty() {
+            store
+                .delete(SEARCH_EXA)
+                .map_err(|err| secret_error_text(&app, err))?;
+        } else {
+            store
+                .set(SEARCH_EXA, key)
+                .map_err(|err| secret_error_text(&app, err))?;
+        }
     }
+    let mut cfg = read_config_file(&app)?;
+    cfg.web_search_engine = parsed.as_str().to_string();
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     let cache = read_catalog_cache(&app);
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
+}
+
+fn validate_secret_key(app: &AppHandle, key: &str) -> Result<String, String> {
+    let key = key.trim();
+    if !is_valid_secret_key(key) {
+        return Err(tr(app, "error.secret_invalid_key", &[]));
+    }
+    if let Some(id) = key.strip_prefix(secrets::PROVIDER_PREFIX) {
+        if preset_by_id(id).is_none() {
+            return Err(tr(app, "error.secret_invalid_key", &[]));
+        }
+    }
+    Ok(key.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn set_secret(
+    app: AppHandle,
+    key: String,
+    value: String,
+) -> Result<ProviderState, String> {
+    let key = validate_secret_key(&app, &key)?;
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(tr(&app, "error.secret_empty", &[]));
+    }
+    let store = secret_store(&app)?;
+    store
+        .set(&key, trimmed)
+        .map_err(|err| secret_error_text(&app, err))?;
+    let mut cfg = read_config_file(&app)?;
+    if let Some(id) = key.strip_prefix(secrets::PROVIDER_PREFIX) {
+        cfg.providers
+            .entry(id.to_string())
+            .or_default()
+            .secret_ref = Some(key.clone());
+        if id == "openrouter" {
+            cfg.api_key.clear();
+        }
+        save_config_file(&app, &cfg)?;
+    }
+    let _ = app.emit("ping:settings", ());
+    let cache = read_catalog_cache(&app);
+    build_state(&app, &cfg, &cache)
+}
+
+#[tauri::command]
+pub(crate) fn delete_secret(app: AppHandle, key: String) -> Result<ProviderState, String> {
+    let key = validate_secret_key(&app, &key)?;
+    let store = secret_store(&app)?;
+    store
+        .delete(&key)
+        .map_err(|err| secret_error_text(&app, err))?;
+    let mut cfg = read_config_file(&app)?;
+    let mut changed = false;
+    if let Some(id) = key.strip_prefix(secrets::PROVIDER_PREFIX) {
+        if let Some(entry) = cfg.providers.get_mut(id) {
+            if entry.secret_ref.as_deref() == Some(key.as_str()) {
+                entry.secret_ref = None;
+                changed = true;
+            }
+            if !entry.api_key.is_empty() {
+                entry.api_key.clear();
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        save_config_file(&app, &cfg)?;
+    }
+    let _ = app.emit("ping:settings", ());
+    let cache = read_catalog_cache(&app);
+    build_state(&app, &cfg, &cache)
+}
+
+#[tauri::command]
+pub(crate) fn has_secret(app: AppHandle, key: String) -> Result<bool, String> {
+    let key = validate_secret_key(&app, &key)?;
+    let store = secret_store(&app)?;
+    let value = store
+        .get(&key)
+        .map_err(|err| secret_error_text(&app, err))?;
+    Ok(value.is_some_and(|value| !value.trim().is_empty()))
+}
+
+#[tauri::command]
+pub(crate) fn mask_secret(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let key = validate_secret_key(&app, &key)?;
+    let store = secret_store(&app)?;
+    let value = store
+        .get(&key)
+        .map_err(|err| secret_error_text(&app, err))?;
+    Ok(value
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| secrets::mask_secret(&value)))
+}
+
+#[tauri::command]
+pub(crate) fn delete_model(
+    app: AppHandle,
+    provider_id: String,
+    model_id: String,
+) -> Result<ProviderState, String> {
+    let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
+    let model_id = model_id.trim().to_string();
+    let mut cfg = read_config_file(&app)?;
+    let mut cache = read_catalog_cache(&app);
+    let in_catalog = cache
+        .providers
+        .get(preset.id)
+        .is_some_and(|entry| entry.models.iter().any(|m| m.id == model_id));
+    let has_profile = cfg
+        .providers
+        .get(preset.id)
+        .is_some_and(|p| p.models.contains_key(&model_id));
+    let active_provider = active_provider_id(&cfg);
+    let active_model = active_model_id(&cfg, &active_provider);
+    let is_active = active_provider == preset.id && active_model == model_id;
+    if !in_catalog && !has_profile && !is_active {
+        return Err(tr(
+            &app,
+            "error.model_not_found",
+            &[
+                ("model", model_id.as_str()),
+                ("provider", provider_display_name(&app, preset).as_str()),
+            ],
+        ));
+    }
+    let mut cache_changed = false;
+    if let Some(entry) = cache.providers.get_mut(preset.id) {
+        let before = entry.models.len();
+        entry.models.retain(|model| model.id != model_id);
+        cache_changed = entry.models.len() != before;
+    }
+    if let Some(provider) = cfg.providers.get_mut(preset.id) {
+        provider.models.remove(&model_id);
+    }
+    if is_active {
+        cfg.active_model.clear();
+        cfg.model.clear();
+    }
+    let state = build_state(&app, &cfg, &cache)?;
+    if is_active {
+        let replacement = state
+            .providers
+            .iter()
+            .find(|p| p.id == preset.id)
+            .and_then(|p| pick_visible_model(&p.models, &model_id));
+        cfg.active_model = replacement.unwrap_or_default();
+        cfg.model = cfg.active_model.clone();
+    }
+    cfg.active_provider = active_provider.clone();
+    if !is_active && cfg.model == model_id {
+        cfg.model = active_model_id(&cfg, &active_provider);
+    }
+    save_config_file(&app, &cfg)?;
+    if cache_changed {
+        write_catalog_cache(&app, &cache)?;
+    }
+    let _ = app.emit("ping:settings", ());
+    build_state(&app, &cfg, &cache)
 }
 
 #[tauri::command]
@@ -2312,7 +2601,7 @@ pub(crate) fn set_provider_options(
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     let cache = read_catalog_cache(&app);
-    Ok(build_state(&app, &cfg, &cache))
+    build_state(&app, &cfg, &cache)
 }
 
 #[cfg(test)]

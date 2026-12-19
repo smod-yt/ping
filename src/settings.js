@@ -374,6 +374,8 @@ const activeModelSelect = document.getElementById('active-model-select');
 const providersActiveWarning = document.getElementById('providers-active-warning');
 const providerConnectionHint = document.getElementById('provider-connection-hint');
 const providerForm = document.getElementById('provider-form');
+const secretStatusEl = document.getElementById('secret-status');
+const searchSecretStatusEl = document.getElementById('search-secret-status');
 const providerStatusEl = document.getElementById('provider-status');
 const providerErrorEl = document.getElementById('provider-error');
 const webSearchToggle = document.getElementById('web-search-toggle');
@@ -384,6 +386,8 @@ const searchParallelKey = document.getElementById('search-parallel-key');
 const searchExaKey = document.getElementById('search-exa-key');
 const searchParallelToggle = document.getElementById('search-parallel-toggle');
 const searchExaToggle = document.getElementById('search-exa-toggle');
+const searchParallelDelete = document.getElementById('search-parallel-delete');
+const searchExaDelete = document.getElementById('search-exa-delete');
 const searchEngineWarning = document.getElementById('search-engine-warning');
 const autoDetectToggle = document.getElementById('auto-detect-toggle');
 const autoDetectState = document.getElementById('auto-detect-state');
@@ -2251,6 +2255,8 @@ const PROVIDER_EYE_OFF_ICON =
   '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a17.3 17.3 0 0 1-3.2 4"/><path d="M6.5 7.8C3.8 9.4 2 12 2 12s3.8 6.5 10 6.5c1.3 0 2.5-.3 3.6-.7"/></svg>';
 const PROVIDER_CHEVRON_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const PROVIDER_TRASH_ICON =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>';
 
 function makeEl(tag, className, text) {
   const el = document.createElement(tag);
@@ -2445,7 +2451,7 @@ function renderProviders() {
   let warning = '';
   if (!activeValid) {
     warning = t('settings.providers.warning_no_model', { provider: provider.name });
-  } else if (provider.requires_key && !String(provider.api_key || '').trim()) {
+  } else if (provider.requires_key && !provider.has_key) {
     warning = t('settings.providers.warning_no_key', { provider: provider.name });
   }
   providersActiveWarning.textContent = warning;
@@ -2463,6 +2469,22 @@ function renderProviders() {
   }
 }
 
+function renderSecretStatus() {
+  const source = providersState?.secret_status?.source || 'unavailable';
+  const key =
+    source === 'keyring'
+      ? 'settings.providers.secret_storage_keyring'
+      : source === 'dpapi'
+        ? 'settings.providers.secret_storage_dpapi'
+        : 'settings.providers.secret_storage_unavailable';
+  [secretStatusEl, searchSecretStatusEl].forEach((el) => {
+    if (!el) return;
+    el.textContent = t(key);
+    el.className = `provider-subhint${source === 'unavailable' ? ' provider-warning' : ''}`;
+    el.hidden = false;
+  });
+}
+
 function renderProviderFlags() {
   if (!providersState) return;
   webSearchToggle.checked = providersState.global_web_search === true;
@@ -2478,13 +2500,27 @@ function renderProviderFlags() {
     ? providersState.web_search_engine
     : 'auto';
   const keys = providersState.search_keys || {};
+  const parallel = keys.parallel || { has_key: false, mask: '' };
+  const exa = keys.exa || { has_key: false, mask: '' };
   searchEngineSelect.value = engine;
-  if (document.activeElement !== searchParallelKey) searchParallelKey.value = keys.parallel || '';
-  if (document.activeElement !== searchExaKey) searchExaKey.value = keys.exa || '';
+  if (document.activeElement !== searchParallelKey) {
+    searchParallelKey.value = '';
+    searchParallelKey.placeholder = parallel.has_key
+      ? t('settings.providers.api_key_saved_placeholder', { mask: parallel.mask })
+      : t('settings.providers.api_key_placeholder');
+  }
+  if (document.activeElement !== searchExaKey) {
+    searchExaKey.value = '';
+    searchExaKey.placeholder = exa.has_key
+      ? t('settings.providers.api_key_saved_placeholder', { mask: exa.mask })
+      : t('settings.providers.api_key_placeholder');
+  }
+  if (searchParallelDelete) searchParallelDelete.hidden = !parallel.has_key;
+  if (searchExaDelete) searchExaDelete.hidden = !exa.has_key;
   let engineWarning = '';
-  if (engine === 'parallel' && !String(keys.parallel || '').trim()) {
+  if (engine === 'parallel' && !parallel.has_key) {
     engineWarning = t('settings.providers.search_engine_warning', { engine: 'Parallel' });
-  } else if (engine === 'exa' && !String(keys.exa || '').trim()) {
+  } else if (engine === 'exa' && !exa.has_key) {
     engineWarning = t('settings.providers.search_engine_warning', { engine: 'Exa' });
   }
   searchEngineWarning.textContent = engineWarning;
@@ -2493,8 +2529,8 @@ function renderProviderFlags() {
   const provider = selectedProvider();
   const active = provider?.models.find((m) => m.id === providersState.active_model);
   const nativeOk = Boolean(active && active.capabilities.supports_web_search);
-  const hasParallel = Boolean(String(keys.parallel || '').trim());
-  const hasExa = Boolean(String(keys.exa || '').trim());
+  const hasParallel = Boolean(parallel.has_key);
+  const hasExa = Boolean(exa.has_key);
   const externalConfigured = engine === 'parallel'
     ? hasParallel
     : engine === 'exa'
@@ -2516,6 +2552,7 @@ function renderProviderFlags() {
   webSearchInfo.textContent = info;
   webSearchInfo.hidden = false;
   webSearchInfo.classList.toggle('warning', warning);
+  renderSecretStatus();
 }
 
 function makeProviderField(labelText, control) {
@@ -2553,8 +2590,10 @@ function renderProviderForm() {
   const keyInput = makeProviderInput(
     'provider-api-key',
     'password',
-    provider.api_key,
-    t('settings.providers.api_key_placeholder'),
+    '',
+    provider.has_key
+      ? t('settings.providers.api_key_saved_placeholder', { mask: provider.key_mask })
+      : t('settings.providers.api_key_placeholder'),
   );
   const keyRow = makeEl('div', 'provider-input-row');
   const keyToggle = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_show'));
@@ -2564,9 +2603,22 @@ function renderProviderForm() {
     keyInput.type = show ? 'text' : 'password';
     keyToggle.textContent = t(show ? 'settings.providers.api_key_hide' : 'settings.providers.api_key_show');
   });
-  keyInput.addEventListener('change', () => saveProviderFields({ apiKey: keyInput.value }));
+  keyInput.addEventListener('change', () => {
+    const value = keyInput.value.trim();
+    if (!value) {
+      keyInput.value = '';
+      return;
+    }
+    saveSecret(`provider:${provider.id}`, value);
+  });
   keyInput.setAttribute('aria-label', keyLabel);
   keyRow.append(keyInput, keyToggle);
+  if (provider.has_key) {
+    const keyDelete = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_delete'));
+    keyDelete.type = 'button';
+    keyDelete.addEventListener('click', () => deleteSecret(`provider:${provider.id}`));
+    keyRow.append(keyDelete);
+  }
   const keyField = makeEl('div', 'field');
   keyField.append(makeEl('span', '', keyLabel), keyRow);
   providerForm.append(keyField);
@@ -2674,10 +2726,8 @@ function renderProviderForm() {
 function readProviderFormPatch() {
   const provider = selectedProvider();
   if (!provider) return null;
-  const keyEl = document.getElementById('provider-api-key');
   const baseEl = document.getElementById('provider-base-url');
   const patch = {
-    apiKey: keyEl ? keyEl.value : provider.api_key,
     baseUrl: baseEl ? baseEl.value : provider.base_url,
   };
   if (provider.id === 'custom') {
@@ -2709,7 +2759,7 @@ async function saveProviderFields(patch, { silent = false } = {}) {
   try {
     const next = await invoke('save_provider', {
       providerId: provider.id,
-      apiKey: has('apiKey') ? patch.apiKey : null,
+      apiKey: null,
       baseUrl: has('baseUrl') ? patch.baseUrl : null,
       protocol: has('protocol') ? patch.protocol : null,
       auth: has('auth') ? patch.auth : null,
@@ -2718,6 +2768,38 @@ async function saveProviderFields(patch, { silent = false } = {}) {
     });
     applyProviderState(next);
     if (!silent) setProviderNotice('status', t('settings.providers.saved'));
+    return true;
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    return false;
+  }
+}
+
+async function saveSecret(key, value) {
+  providerUi.providerError = '';
+  renderProviderMessages();
+  try {
+    const next = await invoke('set_secret', { key, value });
+    if (key === 'search:parallel') searchParallelKey.value = '';
+    if (key === 'search:exa') searchExaKey.value = '';
+    applyProviderState(next);
+    setProviderNotice('status', t('settings.providers.saved'));
+    return true;
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    return false;
+  }
+}
+
+async function deleteSecret(key) {
+  providerUi.providerError = '';
+  renderProviderMessages();
+  try {
+    const next = await invoke('delete_secret', { key });
+    if (key === 'search:parallel') searchParallelKey.value = '';
+    if (key === 'search:exa') searchExaKey.value = '';
+    applyProviderState(next);
+    setProviderNotice('status', t('settings.providers.saved'));
     return true;
   } catch (err) {
     setProviderNotice('error', String(err));
@@ -2799,6 +2881,31 @@ async function updateModel(providerId, modelId, update) {
     renderProviders();
     setProviderNotice('error', String(err));
     return false;
+  }
+}
+
+async function deleteModel(providerId, modelId) {
+  const provider = providerById(providerId);
+  const model = provider?.models.find((m) => m.id === modelId);
+  if (!provider || !model) return;
+  const ok = await askConfirm({
+    title: t('settings.providers.model_delete_title'),
+    text: t('settings.providers.model_delete_text', {
+      model: modelDisplayName(model),
+      provider: provider.name,
+    }),
+    acceptLabel: t('common.delete'),
+  });
+  if (!ok) return;
+  providerUi.catalogError = '';
+  renderCatalogMessages();
+  try {
+    const next = await invoke('delete_model', { providerId, modelId });
+    if (providerUi.editingModelId === modelId) providerUi.editingModelId = '';
+    applyProviderState(next);
+    setCatalogNotice('status', t('settings.providers.deleted', { model: modelDisplayName(model) }));
+  } catch (err) {
+    setCatalogNotice('error', String(err));
   }
 }
 
@@ -3071,6 +3178,12 @@ function buildModelRow(provider, model) {
   eyeBtn.addEventListener('click', () =>
     updateModel(provider.id, model.id, { visible: !model.visible }),
   );
+  const deleteBtn = makeEl('button', 'model-icon-btn model-delete-btn');
+  deleteBtn.type = 'button';
+  deleteBtn.title = t('settings.providers.model_delete');
+  deleteBtn.setAttribute('aria-label', t('settings.providers.model_delete'));
+  deleteBtn.innerHTML = PROVIDER_TRASH_ICON;
+  deleteBtn.addEventListener('click', () => deleteModel(provider.id, model.id));
   const editBtn = makeEl('button', 'model-icon-btn model-edit-toggle');
   editBtn.type = 'button';
   editBtn.title = t('settings.providers.model_edit');
@@ -3081,7 +3194,7 @@ function buildModelRow(provider, model) {
     providerUi.editingModelId = open ? '' : model.id;
     renderModelList();
   });
-  actions.append(eyeBtn, editBtn);
+  actions.append(eyeBtn, deleteBtn, editBtn);
   head.append(actions);
   item.append(head);
 
@@ -3116,10 +3229,24 @@ function setupProviderControls() {
   searchEngineSelect.addEventListener('change', () =>
     saveSearchOptions({ engine: searchEngineSelect.value }),
   );
-  searchParallelKey.addEventListener('change', () =>
-    saveSearchOptions({ parallelKey: searchParallelKey.value }),
-  );
-  searchExaKey.addEventListener('change', () => saveSearchOptions({ exaKey: searchExaKey.value }));
+  searchParallelKey.addEventListener('change', () => {
+    const value = searchParallelKey.value.trim();
+    if (!value) {
+      searchParallelKey.value = '';
+      return;
+    }
+    saveSecret('search:parallel', value);
+  });
+  searchExaKey.addEventListener('change', () => {
+    const value = searchExaKey.value.trim();
+    if (!value) {
+      searchExaKey.value = '';
+      return;
+    }
+    saveSecret('search:exa', value);
+  });
+  searchParallelDelete?.addEventListener('click', () => deleteSecret('search:parallel'));
+  searchExaDelete?.addEventListener('click', () => deleteSecret('search:exa'));
   [
     [searchParallelToggle, searchParallelKey],
     [searchExaToggle, searchExaKey],

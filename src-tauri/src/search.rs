@@ -4,6 +4,7 @@ use reqwest::Client;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use super::secrets::redact_text;
 use super::Config;
 
 pub(crate) const MAX_SEARCH_RESULTS: usize = 10;
@@ -95,10 +96,6 @@ pub(crate) fn resolve_engine(cfg: &Config, model_supports_native: bool) -> Resol
             }
         }
     }
-}
-
-pub(crate) fn engine_key(cfg: &Config, engine: ResolvedEngine) -> String {
-    key_for(cfg, engine).to_string()
 }
 
 fn truncate_chars(text: &str, max: usize) -> String {
@@ -237,13 +234,17 @@ async fn search_at(
         .json(&body)
         .send()
         .await
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| redact_text(&err.to_string(), &[key]))?;
     if !response.status().is_success() {
         let status = response.status().to_string();
         let text = response.text().await.unwrap_or_default();
-        return Err(format!("{status}: {}", search_error_body(&text)));
+        let body = redact_text(&search_error_body(&text), &[key]);
+        return Err(format!("{status}: {body}"));
     }
-    let text = response.text().await.map_err(|err| err.to_string())?;
+    let text = response
+        .text()
+        .await
+        .map_err(|err| redact_text(&err.to_string(), &[key]))?;
     let value: Value = serde_json::from_str(&text).map_err(|_| "invalid search response".to_string())?;
     Ok(parse(&value))
 }

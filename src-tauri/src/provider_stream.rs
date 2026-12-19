@@ -10,13 +10,25 @@ use super::providers::{
     GenerationPlan, ModelCapabilities, PresetFlavor, Protocol, ReasoningLevel,
 };
 use super::search::{self, ResolvedEngine, SearchResult};
+use super::secrets::redact_text;
 use super::{current_gen, tr, HINT_DELAY, IDLE_TIMEOUT};
 
+fn redacted(plan: &GenerationPlan, text: &str) -> String {
+    redact_text(
+        text,
+        &[
+            plan.provider_key.as_str(),
+            plan.search_key.as_str(),
+        ],
+    )
+}
+
 fn provider_error(app: &AppHandle, plan: &GenerationPlan, err: &str) -> String {
+    let err = redacted(plan, err);
     tr(
         app,
         "error.provider",
-        &[("provider", plan.provider_name.as_str()), ("err", err)],
+        &[("provider", plan.provider_name.as_str()), ("err", &err)],
     )
 }
 
@@ -1657,6 +1669,7 @@ async fn run_external_search(
     {
         Ok(results) => results,
         Err(err) => {
+            let err = redacted(plan, &err.to_string());
             if current_gen(app) != generation {
                 return Ok(false);
             }
@@ -1769,14 +1782,15 @@ pub(crate) async fn stream_chat(
         Ok(response) => response,
         Err(err) => {
             search.stop(app);
-            return Err(tr(app, "error.network", &[("err", &err.to_string())]));
+            let err = redacted(&plan, &err.to_string());
+            return Err(tr(app, "error.network", &[("err", &err)]));
         }
     };
 
     if !response.status().is_success() {
         let status = response.status().to_string();
         let text = response.text().await.unwrap_or_default();
-        let err = error_message(&text);
+        let err = redacted(&plan, &error_message(&text));
         search.stop(app);
         return Err(tr(
             app,
@@ -1798,10 +1812,10 @@ pub(crate) async fn stream_chat(
     let mut got_reasoning = false;
 
     if !plan.supports_streaming || !is_sse {
-        let text = response
-            .text()
-            .await
-            .map_err(|e| tr(app, "error.network", &[("err", &e.to_string())]))?;
+        let text = response.text().await.map_err(|e| {
+            let err = redacted(&plan, &e.to_string());
+            tr(app, "error.network", &[("err", &err)])
+        })?;
         if current_gen(app) != generation {
             return Ok(());
         }
@@ -1834,7 +1848,10 @@ pub(crate) async fn stream_chat(
                     return Ok(());
                 }
                 idle_at = tokio::time::Instant::now() + IDLE_TIMEOUT;
-                let bytes = chunk.map_err(|e| tr(app, "error.network", &[("err", &e.to_string())]))?;
+                let bytes = chunk.map_err(|e| {
+                    let err = redacted(&plan, &e.to_string());
+                    tr(app, "error.network", &[("err", &err)])
+                })?;
                 buffer.extend_from_slice(&bytes);
 
                 while let Some(pos) = buffer.iter().position(|&b| b == b'\n') {
@@ -1908,6 +1925,7 @@ mod tests {
             reasoning_level,
             effective_web_search,
             search_engine: ResolvedEngine::Native,
+            provider_key: String::new(),
             search_key: String::new(),
             capabilities: Default::default(),
         }

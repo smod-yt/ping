@@ -531,6 +531,7 @@
                 <h2 class="setting-title" data-i18n="settings.providers.connection_title">Настройки провайдера</h2>
                 <p class="setting-hint" id="provider-connection-hint"></p>
                 <div id="provider-form" class="provider-form"></div>
+                <p id="secret-status" class="provider-subhint" hidden></p>
                 <p id="provider-status" class="setting-status" role="status" hidden></p>
                 <p id="provider-error" class="setting-error" role="alert" hidden></p>
               </section>
@@ -560,6 +561,7 @@
                     <div class="provider-input-row">
                       <input id="search-parallel-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Parallel" data-i18n-aria-label="settings.providers.search_parallel_key_label" />
                       <button id="search-parallel-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
+                      <button id="search-parallel-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" hidden>Удалить ключ</button>
                     </div>
                   </label>
                   <label class="field">
@@ -567,10 +569,12 @@
                     <div class="provider-input-row">
                       <input id="search-exa-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Exa" data-i18n-aria-label="settings.providers.search_exa_key_label" />
                       <button id="search-exa-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
+                      <button id="search-exa-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" hidden>Удалить ключ</button>
                     </div>
                   </label>
                 </div>
-                <p class="provider-subhint" data-i18n="settings.providers.search_keys_hint">Ключи хранятся только в config.json и отправляются только своему движку поиска.</p>
+                <p class="provider-subhint" data-i18n="settings.providers.search_keys_hint">Ключи хранятся в защищённом хранилище и отправляются только своему движку поиска.</p>
+                <p id="search-secret-status" class="provider-subhint" hidden></p>
                 <p id="search-engine-warning" class="provider-warning" role="status" hidden></p>
               </section>
               <section class="setting-group" data-cat="providers" data-setting="providers_autodetect">
