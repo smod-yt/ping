@@ -11,7 +11,7 @@
         "title": "Appearance"
       },
       "input": {
-        "desc": "Hotkey, calculator mode and voice input.",
+        "desc": "Invocation hotkeys, calculator mode and voice input.",
         "title": "Input"
       },
       "language": {
@@ -19,7 +19,7 @@
         "title": "Localization"
       },
       "providers": {
-        "desc": "Providers, API keys and models for answers.",
+        "desc": "Providers, API keys, models and the system prompt for answers.",
         "title": "Providers & models"
       },
       "startup": {
@@ -56,6 +56,7 @@
       "config_missing": "Set api_key and model in {path}",
       "empty": "The model returned an empty response",
       "hotkey_assign": "Failed to assign the combination: {err}",
+      "hotkey_conflict": "This key combination is already assigned to the other hotkey.",
       "hotkey_parse": "Could not recognize the key combination",
       "lang_builtin_delete": "A built-in language cannot be deleted.",
       "lang_builtin_edit": "A built-in language cannot be edited ? create a fork first.",
@@ -390,6 +391,12 @@
         "hint": "Launch Ping automatically when signing in to Windows. The app starts minimized to the tray.",
         "title": "Autostart"
       },
+      "system_prompt": {
+        "hint": "System instruction sent to the model before every request. If the field is empty, no system message is sent. Changes are saved automatically.",
+        "label": "System message",
+        "placeholder": "For example: answer briefly and to the point",
+        "title": "System prompt"
+      },
       "theme": {
         "added": "Theme “{name}” added.",
         "bg_canvas": "window background",
@@ -512,6 +519,10 @@
         "unavailable": "Unavailable: WebView2 on this system does not support speech recognition (Web Speech API).",
         "unavailable_short": "Unavailable"
       },
+      "voice_hotkey": {
+        "hint": "Opens the window and starts dictating right away. If voice input is off or unavailable, the window opens with a notification. Esc cancels.",
+        "title": "Voice input hotkey"
+      },
       "voice_language": {
         "close_list": "Hide language list",
         "empty": "Language not found.",
@@ -532,7 +543,8 @@
     },
     // Close confirmation toast
     "toast": {
-      "close_confirm": "Repeat the action to close"
+      "close_confirm": "Repeat the action to close",
+      "voice_unavailable": "Voice input is unavailable or disabled"
     },
     // Tray menu
     "tray": {

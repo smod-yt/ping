@@ -2466,6 +2466,16 @@ body {
   line-height: 1.45;
 }
 
+.system-prompt {
+  height: auto;
+  min-height: 84px;
+  padding: 8px 10px;
+  resize: vertical;
+  font-family: var(--font-ui);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.45;
+}
+
 .provider-input-row {
   display: flex;
   gap: 8px;

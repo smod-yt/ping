@@ -1,7 +1,14 @@
 const { listen } = window.__TAURI__.event;
 const toast = document.getElementById('toast');
+let currentKey = 'toast.close_confirm';
 
-listen('toast:show', () => {
+function renderToast() {
+  toast.textContent = I18n.t(currentKey);
+}
+
+listen('toast:show', (event) => {
+  currentKey = typeof event.payload === 'string' && event.payload ? event.payload : 'toast.close_confirm';
+  renderToast();
   toast.classList.remove('show');
   void toast.offsetWidth;
   toast.classList.add('show');
@@ -14,6 +21,7 @@ async function refreshLanguage() {
     await I18n.load();
     I18n.apply();
   } catch {}
+  renderToast();
 }
 
 async function refreshTheme() {

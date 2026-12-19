@@ -43,6 +43,7 @@ The easiest way to configure a provider is **Settings → Providers & models** (
   "api_key": "sk-or-v1-...",
   "model": "openai/gpt-4o-mini",
   "hotkey": "Ctrl+Space",
+  "voice_hotkey": "Ctrl+Shift+Space",
   "system_prompt": "",
   "screen": "primary",
   "monitor": "",
@@ -72,8 +73,9 @@ The easiest way to configure a provider is **Settings → Providers & models** (
 - `web_search_engine` — search engine choice: `auto` (default), `native`, `parallel` or `exa`. `auto` uses the provider's native search when the model supports it, otherwise a configured external engine (Parallel first, then Exa). External engines work with any chat model: they search the web themselves and pass numbered sources to the model as context.
 - `search_keys` — API keys for the external search engines (`parallel`, `exa`). They are stored only in `config.json`, sent only to the matching search API, and never returned to the main window.
 - `auto_detect_capabilities` — automatic capability detection (on by default). Priority: manual overrides → catalog metadata → model ID heuristics → safe text-only default. When off, only manual overrides apply and selecting another model does not change the flags.
-- `hotkey` — global combination such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Easy to change in **Settings → Input** by pressing the keys; the new combination takes effect immediately. When editing the file, restart Ping; an invalid value falls back to `Ctrl+Space`.
-- `system_prompt` — optional system message; empty by default and not sent when empty.
+- `hotkey` — global combination that shows or hides the window, such as `Ctrl+Space`, `Alt+Space`, `Ctrl+Shift+Space`. Easy to change in **Settings → Input** by pressing the keys; the new combination takes effect immediately. When editing the file, restart Ping; an invalid value falls back to `Ctrl+Space`.
+- `voice_hotkey` — global combination that opens the window and starts voice input right away (default `Ctrl+Shift+Space`). If voice input is disabled or unavailable, the window still opens and a notification appears. Configured in **Settings → Input**; when editing the file, restart Ping. Both hotkeys must be different.
+- `system_prompt` — optional system message, empty by default and not sent when empty. Can be edited in **Settings → Providers & models → System prompt**; changes are saved automatically.
 - `screen` — which monitor opens the window: `primary` (default), `active` (monitor of the active window), `cursor` (under the mouse pointer) or `custom` (a specific monitor).
 - `monitor` — identifier of the monitor for `screen: "custom"`; chosen in settings, empty means primary.
 - `position` — where the window appears: `center-below` (default, slightly below center), `center-above`, `top-center`, `bottom-center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`. Top positions grow downward with the input bar staying at the top and the chat growing below it; bottom positions grow upward with the input bar staying at the bottom.
@@ -187,6 +189,7 @@ Below the theme list, **Theme settings** provides real-time controls for Custom 
 
 Everything is configured in **Settings → Providers & models**; the selection is saved immediately.
 
+- **System prompt:** the **System prompt** field sends your instruction to the model before every request. It is saved automatically; an empty field means no system message is sent.
 - **Presets:** OpenAI, Anthropic, Google, DeepSeek, OpenRouter; gateways and hostings Groq, Together AI, Fireworks AI, Hugging Face, Cerebras, Perplexity; direct APIs xAI (Grok), Mistral, Cohere; local runtimes Ollama, LM Studio and vLLM (no API key required); and a **Custom provider** (`base_url`, protocol, authorization format, optional headers and API key).
 - **Protocols:** `openai_compat` (`/chat/completions`), `openai_responses` (`/responses`), `anthropic_native` (`/messages`), `gemini_native` and `cohere_native` (`/v2/chat`). The provider config stores the protocol and the API root (`base_url`); Ping appends the protocol-specific paths for requests and `/models` itself, so the format is never guessed from the domain. OpenAI, Perplexity and xAI presets use the Responses API, Anthropic/Google/Cohere use their native protocols, and the rest use OpenAI-compatible endpoints. A custom provider can use any of the five protocols.
 - **Authorization:** Bearer, `x-api-key` or a custom header. Presets fill in their own defaults (for example `x-goog-api-key` for Google and the `anthropic-version` header for Anthropic).
@@ -209,7 +212,7 @@ Everything is configured in **Settings → Providers & models**; the selection i
 
 Right-click the Ping icon in the system tray:
 
-- **Settings** — opens the settings window with search across categories and individual settings (**Window & screen**, **Input**, **Startup**, **Appearance**, **Localization**, **Providers & models**). In **Window & screen** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Input** you can set the global hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Startup** you can turn autostart with Windows on or off. In **Appearance** you choose a theme (one of the built-in themes such as Dark, Light, Ocean, Violet, Amber or Mono in dark/light variants, or a user JSONC file), drag and drop theme files, open the themes folder, create a theme template, edit/fork/delete custom themes from their actions menu, and see legibility warnings for low-contrast or invisible text. In **Localization** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). In **Providers & models** you select the active provider and model, enter API keys, base URLs and custom headers, load or hide the provider model catalog, add custom models, edit model profiles (visibility, alias, reasoning level, capabilities, context and output limits), switch automatic capability detection and allow web search; see [Providers and models](#providers-and-models).
+- **Settings** — opens the settings window with search across categories and individual settings (**Window & screen**, **Input**, **Startup**, **Appearance**, **Localization**, **Providers & models**). In **Window & screen** you can choose the screen on cards with animated diagrams (primary, active, under cursor, or a specific monitor), pick the window position on a screen diagram, and set the accidental-close protection level with a four-point slider. In **Input** you can set the window hotkey and the voice input hotkey (press the keys instead of typing) and toggle calculator mode and voice input; if voice input is not supported, its toggle is disabled with an explanation. In **Providers & models** you can also edit the system prompt that is sent with every request. In **Startup** you can turn autostart with Windows on or off. In **Appearance** you choose a theme (one of the built-in themes such as Dark, Light, Ocean, Violet, Amber or Mono in dark/light variants, or a user JSONC file), drag and drop theme files, open the themes folder, create a theme template, edit/fork/delete custom themes from their actions menu, and see legibility warnings for low-contrast or invisible text. In **Localization** you choose the interface language (system language by default, falling back to English), add localization JSONC files by drag and drop, open the localization folder, create a translation template, edit/fork/delete languages from their actions menu (with confirmation for deletion), and choose the voice input language with a dropdown input: typing filters the languages, and empty or unknown input is not saved (popular languages first, plus many more). In **Providers & models** you select the active provider and model, enter API keys, base URLs and custom headers, load or hide the provider model catalog, add custom models, edit model profiles (visibility, alias, reasoning level, capabilities, context and output limits), switch automatic capability detection and allow web search; see [Providers and models](#providers-and-models).
 - **Autostart** — toggles starting Ping with Windows (a checkmark ✓ means enabled); the same setting is available in **Settings → Startup**.
 - **Quit** — fully quits the app.
 
@@ -217,7 +220,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
 ## Features
 
-- **Global hotkey** — `Ctrl+Space` (configurable in settings) shows or hides the window from anywhere. Each opening starts a new session.
+- **Global hotkey** — `Ctrl+Space` (configurable in settings) shows or hides the window from anywhere. Each opening starts a new session. A second hotkey, `Ctrl+Shift+Space` by default, opens the window and immediately starts voice input; if voice input is disabled or unavailable, the window opens and a notification explains it.
 - **Screen and position** — the window can open on the primary monitor, the monitor with the active window, the monitor under the cursor, or a chosen monitor, and at a chosen position (slightly above/below center, top/bottom center, corners). Top positions grow downward with the input bar staying at the top, bottom positions grow upward with the input bar staying at the bottom; the close confirmation toast appears on the opposite side of the window.
 - **Input field** — grows with multi-line text up to 120 px and then scrolls; voice dictation appends to whatever is already typed.
 - **Streaming answers** — the window grows with the answer, up to 72% of the monitor height (or the theme's max height ratio), then scrolls internally. The view follows new text only while you are at the bottom; scrolling up stops following until you scroll back to the bottom.
@@ -231,7 +234,7 @@ Ping does not start with a visible window: it lives in the tray and waits for th
 
   ![Inline calculator](docs/calc.png)
 
-- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Settings → Input**; then only the send button remains). The recognition language is chosen in **Settings → Localization** (system language by default; falls back to `ru-RU` if WebView2 reports no language). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
+- **Voice input** — microphone button using the Web Speech API (hidden if WebView2 doesn't support it or voice input is turned off in **Settings → Input**; then only the send button remains). The voice input hotkey (default `Ctrl+Shift+Space`, configurable in **Settings → Input**) opens the window and starts dictation right away; when voice input is off or unavailable, the notification says so. The recognition language is chosen in **Settings → Localization** (system language by default; falls back to `ru-RU` if WebView2 reports no language). While recording, `Space` stops recording, `Enter` stops and sends; sending a message or hiding the window also ends recording.
 - **Interface localization** — Russian and English are built in; you can add more languages as JSONC files in **Settings → Localization** (drag and drop onto the language area), fork or edit them, create a ready template, and remove added ones with confirmation. Missing keys fall back to English and are shown as a warning. The interface uses the system language by default and falls back to English if no translation exists for it. See [Localization files](#localization-files) for the file format.
 - **Interface themes** — Dark, Light, Ocean, Violet, Amber and Mono (each in dark and light variants) are built in, plus an editable built-in Custom theme; built-in names are localized; custom JSONC themes change colors (including `accent_contrast`), UI and code fonts/sizes, collapsed/expanded window widths and main spacing. Custom and user themes can be edited live in **Settings → Appearance** (previewed in all windows with Save/Discard) or directly in their JSONC file; Custom can be reset to the Dark defaults. Switching between light and dark themes smoothly transitions colors (respecting reduced motion). The window adapts to monitor DPI and size, and theme warnings flag low-contrast or invisible text. See [Theme files](#theme-files) for the format.
 - **Cancellation** — the send button turns into a stop button during generation; `Esc`, clicking outside, or the hotkey do not cancel generation or hide the window.
@@ -268,6 +271,7 @@ Stack:
 | Action | Control |
 | --- | --- |
 | Show/hide window | `Ctrl+Space` (or your configured `hotkey`) |
+| Open window and start voice input | `Ctrl+Shift+Space` (or your configured `voice_hotkey`) |
 | Send | `Enter` |
 | Line break | `Shift+Enter` |
 | Stop recording and send | `Enter` while dictating |
@@ -277,7 +281,8 @@ Stack:
 | Open tray menu | Right-click the tray icon |
 | Open settings | Right-click the tray icon → **Settings** (search: `Ctrl+F`, close: `Esc`) |
 | Change screen, position or close protection | **Settings → Window & screen** |
-| Change hotkey, calculator or voice input | **Settings → Input** |
+| Change window/voice hotkeys, calculator or voice input | **Settings → Input** |
+| Edit the system prompt | **Settings → Providers & models** → **System prompt** |
 | Enable or disable autostart | **Settings → Startup** (or tray → **Autostart**) |
 | Change interface language | **Settings → Localization** → **Interface language** |
 | Add an interface language | **Settings → Localization** → drag a JSONC file onto the drop area |

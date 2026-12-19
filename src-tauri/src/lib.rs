@@ -87,6 +87,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_voice_hotkey() -> String {
+    "Ctrl+Shift+Space".into()
+}
+
 fn default_close_protection() -> u8 {
     3
 }
@@ -112,6 +116,8 @@ struct Config {
     api_key: String,
     model: String,
     hotkey: String,
+    #[serde(default = "default_voice_hotkey")]
+    voice_hotkey: String,
     system_prompt: String,
     #[serde(default = "default_screen")]
     screen: String,
@@ -153,6 +159,7 @@ impl Default for Config {
             api_key: String::new(),
             model: String::new(),
             hotkey: "Ctrl+Space".into(),
+            voice_hotkey: default_voice_hotkey(),
             system_prompt: String::new(),
             screen: default_screen(),
             monitor: String::new(),
@@ -177,6 +184,8 @@ impl Default for Config {
 #[derive(Serialize)]
 struct Settings {
     hotkey: String,
+    voice_hotkey: String,
+    system_prompt: String,
     screen: String,
     monitor: String,
     position: String,
@@ -401,6 +410,7 @@ struct MonitorInfo {
 #[derive(Default)]
 struct HotkeyState {
     current: Mutex<String>,
+    current_voice: Mutex<String>,
     suspended: AtomicBool,
 }
 
@@ -2809,6 +2819,13 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let cfg = read_config_file(&app)?;
     Ok(Settings {
         hotkey: app.state::<HotkeyState>().current.lock().unwrap().clone(),
+        voice_hotkey: app
+            .state::<HotkeyState>()
+            .current_voice
+            .lock()
+            .unwrap()
+            .clone(),
+        system_prompt: cfg.system_prompt,
         screen: normalize_screen(&cfg.screen),
         monitor: cfg.monitor,
         position: normalize_position(&cfg.position),
@@ -2888,6 +2905,15 @@ fn set_input(
 }
 
 #[tauri::command]
+fn set_system_prompt(app: AppHandle, system_prompt: String) -> Result<(), String> {
+    let mut cfg = read_config_file(&app)?;
+    cfg.system_prompt = system_prompt;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
 fn set_close_protection(app: AppHandle, level: u8) -> Result<(), String> {
     let mut cfg = read_config_file(&app)?;
     cfg.close_protection = normalize_close_protection(level);
@@ -2936,6 +2962,13 @@ fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
         .collect())
 }
 
+fn hotkey_conflicts(a: &str, b: &str) -> bool {
+    match (a.parse::<Shortcut>(), b.parse::<Shortcut>()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 #[tauri::command]
 async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
     let text = hotkey.trim().to_string();
@@ -2945,6 +2978,10 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
     let state = app.state::<HotkeyState>();
     let old_text = state.current.lock().unwrap().clone();
     let old: Option<Shortcut> = old_text.parse().ok();
+    let voice_text = state.current_voice.lock().unwrap().clone();
+    if hotkey_conflicts(&text, &voice_text) {
+        return Err(tr(&app, "error.hotkey_conflict", &[]));
+    }
     let suspended = state.suspended.load(Ordering::SeqCst);
     if !suspended {
         if let Some(old) = old {
@@ -2955,12 +2992,24 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
         if let Some(old) = old {
             let _ = app.global_shortcut().register(old);
         }
+        if suspended {
+            if let Ok(voice) = voice_text.parse::<Shortcut>() {
+                let _ = app.global_shortcut().register(voice);
+            }
+        }
         state.suspended.store(false, Ordering::SeqCst);
         return Err(tr(
             &app,
             "error.hotkey_assign",
             &[("err", &err.to_string())],
         ));
+    }
+    if suspended {
+        if let Ok(voice) = voice_text.parse::<Shortcut>() {
+            if let Err(err) = app.global_shortcut().register(voice) {
+                eprintln!("Не удалось восстановить {voice_text}: {err}");
+            }
+        }
     }
     state.suspended.store(false, Ordering::SeqCst);
     *state.current.lock().unwrap() = text.clone();
@@ -2971,10 +3020,64 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn set_voice_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
+    let text = hotkey.trim().to_string();
+    let shortcut: Shortcut = text
+        .parse()
+        .map_err(|_| tr(&app, "error.hotkey_parse", &[]))?;
+    let state = app.state::<HotkeyState>();
+    let old_text = state.current_voice.lock().unwrap().clone();
+    let old: Option<Shortcut> = old_text.parse().ok();
+    let main_text = state.current.lock().unwrap().clone();
+    if hotkey_conflicts(&text, &main_text) {
+        return Err(tr(&app, "error.hotkey_conflict", &[]));
+    }
+    let suspended = state.suspended.load(Ordering::SeqCst);
+    if !suspended {
+        if let Some(old) = old {
+            let _ = app.global_shortcut().unregister(old);
+        }
+    }
+    if let Err(err) = app.global_shortcut().register(shortcut) {
+        if suspended {
+            if let Ok(main) = main_text.parse::<Shortcut>() {
+                let _ = app.global_shortcut().register(main);
+            }
+        }
+        if let Some(old) = old {
+            let _ = app.global_shortcut().register(old);
+        }
+        state.suspended.store(false, Ordering::SeqCst);
+        return Err(tr(
+            &app,
+            "error.hotkey_assign",
+            &[("err", &err.to_string())],
+        ));
+    }
+    if suspended {
+        if let Ok(main) = main_text.parse::<Shortcut>() {
+            if let Err(err) = app.global_shortcut().register(main) {
+                eprintln!("Не удалось восстановить {main_text}: {err}");
+            }
+        }
+    }
+    state.suspended.store(false, Ordering::SeqCst);
+    *state.current_voice.lock().unwrap() = text.clone();
+    let mut cfg = read_config_file(&app)?;
+    cfg.voice_hotkey = text.clone();
+    save_config_file(&app, &cfg)?;
+    Ok(text)
+}
+
+#[tauri::command]
 async fn suspend_hotkey(app: AppHandle) -> Result<(), String> {
     let state = app.state::<HotkeyState>();
     let text = state.current.lock().unwrap().clone();
     if let Ok(shortcut) = text.parse::<Shortcut>() {
+        let _ = app.global_shortcut().unregister(shortcut);
+    }
+    let voice_text = state.current_voice.lock().unwrap().clone();
+    if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
         let _ = app.global_shortcut().unregister(shortcut);
     }
     state.suspended.store(true, Ordering::SeqCst);
@@ -2993,7 +3096,15 @@ fn restore_current_hotkey(app: &AppHandle) {
     }
     let text = state.current.lock().unwrap().clone();
     if let Ok(shortcut) = text.parse::<Shortcut>() {
-        let _ = app.global_shortcut().register(shortcut);
+        if let Err(err) = app.global_shortcut().register(shortcut) {
+            eprintln!("Не удалось восстановить {text}: {err}");
+        }
+    }
+    let voice_text = state.current_voice.lock().unwrap().clone();
+    if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
+        if let Err(err) = app.global_shortcut().register(shortcut) {
+            eprintln!("Не удалось восстановить {voice_text}: {err}");
+        }
     }
 }
 
@@ -4322,22 +4433,36 @@ fn place_toast(app: &AppHandle) {
     ) else {
         return;
     };
-    let x = mp.x + (ms.width as i32 - ts.width as i32) / 2;
+    let mut x = mp.x + (ms.width as i32 - ts.width as i32) / 2;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
-    let y = if top_anchor {
+    let mut y = if top_anchor {
         mp.y + ms.height as i32
     } else {
         mp.y - ts.height as i32
     };
+    if let Ok(Some(monitor)) = main.current_monitor() {
+        let work = monitor.work_area();
+        let scale = main.scale_factor().unwrap_or(1.0);
+        let margin = (8.0 * scale).round() as i32;
+        let min_x = work.position.x + margin;
+        let max_x = (work.position.x + work.size.width as i32 - ts.width as i32 - margin)
+            .max(min_x);
+        let min_y = work.position.y + margin;
+        let max_y = (work.position.y + work.size.height as i32 - ts.height as i32 - margin)
+            .max(min_y);
+        x = x.clamp(min_x, max_x);
+        y = y.clamp(min_y, max_y);
+    }
     let _ = toast.set_position(PhysicalPosition::new(x, y));
 }
 
 // The toast window is shown/hidden together with the main one, without activation.
 #[tauri::command]
-fn show_toast(app: AppHandle) {
+fn show_toast(app: AppHandle, message: Option<String>) {
     place_toast(&app);
     if let Some(toast) = app.get_webview_window("toast") {
-        let _ = toast.emit("toast:show", ());
+        set_toast_visible(&toast, true);
+        let _ = toast.emit("toast:show", message);
     }
 }
 
@@ -4345,6 +4470,7 @@ fn show_toast(app: AppHandle) {
 fn hide_toast(app: AppHandle) {
     if let Some(toast) = app.get_webview_window("toast") {
         let _ = toast.emit("toast:hide", ());
+        set_toast_visible(&toast, false);
     }
 }
 
@@ -4400,6 +4526,19 @@ fn toggle(app: &AppHandle) {
     } else {
         show_window(app, &window);
     }
+}
+
+fn toggle_voice(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let closing = app.state::<Closing>().0.load(Ordering::SeqCst) != 0;
+    if window.is_visible().unwrap_or(false) && !closing {
+        let _ = window.set_focus();
+    } else {
+        show_window(app, &window);
+    }
+    let _ = window.emit("ping:voice_start", ());
 }
 
 fn open_settings(app: &AppHandle) {
@@ -4483,9 +4622,15 @@ pub fn run() {
         ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        toggle(app);
+                        let state = app.state::<HotkeyState>();
+                        let voice = state.current_voice.lock().unwrap().clone();
+                        if voice.parse::<Shortcut>().ok().as_ref() == Some(shortcut) {
+                            toggle_voice(app);
+                        } else {
+                            toggle(app);
+                        }
                     }
                 })
                 .build(),
@@ -4500,10 +4645,26 @@ pub fn run() {
             } else {
                 "Ctrl+Space".to_string()
             };
-            *handle.state::<HotkeyState>().current.lock().unwrap() = hotkey.clone();
+            let voice_hotkey = if cfg.voice_hotkey.trim().parse::<Shortcut>().is_ok() {
+                cfg.voice_hotkey.trim().to_string()
+            } else {
+                default_voice_hotkey()
+            };
+            {
+                let state = handle.state::<HotkeyState>();
+                *state.current.lock().unwrap() = hotkey.clone();
+                *state.current_voice.lock().unwrap() = voice_hotkey.clone();
+            }
             let shortcut: Shortcut = hotkey.parse().unwrap();
             if let Err(err) = app.global_shortcut().register(shortcut) {
                 eprintln!("Не удалось зарегистрировать {hotkey}: {err}");
+            }
+            if let Ok(voice_shortcut) = voice_hotkey.parse::<Shortcut>() {
+                if !hotkey_conflicts(&hotkey, &voice_hotkey) {
+                    if let Err(err) = app.global_shortcut().register(voice_shortcut) {
+                        eprintln!("Не удалось зарегистрировать {voice_hotkey}: {err}");
+                    }
+                }
             }
             let toast = tauri::WebviewWindowBuilder::new(
                 app,
@@ -4669,8 +4830,10 @@ pub fn run() {
             set_placement,
             list_monitors,
             set_hotkey,
+            set_voice_hotkey,
             suspend_hotkey,
             restore_hotkey,
+            set_system_prompt,
             list_languages,
             get_ui_language,
             set_ui_language,
@@ -4711,6 +4874,22 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_config_gets_default_voice_hotkey() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"api_key":"","model":"","hotkey":"Ctrl+Space","system_prompt":""}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.voice_hotkey, "Ctrl+Shift+Space");
+        assert!(cfg.system_prompt.is_empty());
+    }
+
+    #[test]
+    fn hotkey_conflict_compares_parsed_shortcuts() {
+        assert!(hotkey_conflicts("Ctrl+Shift+Space", "Ctrl+Shift+Space"));
+        assert!(!hotkey_conflicts("Ctrl+Space", "Ctrl+Shift+Space"));
+    }
 
     #[test]
     fn stale_dialog_guard_release_is_ignored() {

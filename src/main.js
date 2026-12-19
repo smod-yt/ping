@@ -69,6 +69,7 @@ let closeProtection = 3;
 let pendingAttachments = [];
 let attachSeq = 0;
 let menuOpen = null;
+let settingsReady = Promise.resolve();
 
 function updatePlaceholder() {
   input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
@@ -108,7 +109,7 @@ function refreshTheme() {
 }
 
 function syncSettings() {
-  invoke('get_settings')
+  settingsReady = invoke('get_settings')
     .then((settings) => {
       panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position));
       calculatorOn = settings.calculator !== false;
@@ -121,6 +122,7 @@ function syncSettings() {
       return Promise.all([refreshLanguage(), refreshTheme()]);
     })
     .catch(() => {});
+  return settingsReady;
 }
 
 function formatBytes(size) {
@@ -786,6 +788,7 @@ function syncHeight() {
 let lastProtected = false;
 let closeArmed = false;
 let closeTimer = 0;
+let flashToastTimer = 0;
 
 // Levels are cumulative: 2 — input/voice, 3 — generation, 4 — finished answer.
 function isProtected() {
@@ -824,6 +827,14 @@ function closeNow() {
   invoke('hide_window').catch(() => {});
 }
 
+function showToastMessage(key) {
+  clearTimeout(flashToastTimer);
+  invoke('show_toast', { message: key }).catch(() => {});
+  flashToastTimer = setTimeout(() => {
+    if (!closeArmed) invoke('hide_toast').catch(() => {});
+  }, CONFIRM_MS);
+}
+
 // While protected the first request only arms closing; repeating any close
 // action within CONFIRM_MS closes.
 function requestClose() {
@@ -832,7 +843,8 @@ function requestClose() {
     return;
   }
   closeArmed = true;
-  invoke('show_toast').catch(() => {});
+  clearTimeout(flashToastTimer);
+  invoke('show_toast', { message: 'toast.close_confirm' }).catch(() => {});
   clearTimeout(closeTimer);
   closeTimer = setTimeout(disarmClose, CONFIRM_MS);
 }
@@ -1195,6 +1207,7 @@ async function send() {
 function reset() {
   stopListening();
   disarmClose();
+  clearTimeout(flashToastTimer);
   messages = [];
   busy = false;
   clearAttachments();
@@ -1432,6 +1445,7 @@ listen('ping:theme', (event) => {
 listen('ping:closing', (event) => {
   stopListening();
   disarmClose();
+  clearTimeout(flashToastTimer);
   panel.classList.remove('visible');
   setTimeout(() => {
     invoke('finish_hide', { token: event.payload }).catch(() => {});
@@ -1467,6 +1481,40 @@ function applyVoiceButton() {
   micBtn.hidden = !available;
 }
 
+function startVoiceInput() {
+  if (!SpeechRecognition || !voiceInputOn || recognition) return false;
+  const base = input.value.trim();
+  const rec = new SpeechRecognition();
+  rec.lang = voiceLanguage || navigator.language || 'ru-RU';
+  rec.interimResults = true;
+  rec.continuous = true;
+  rec.onresult = (event) => {
+    let text = '';
+    for (const result of event.results) text += result[0].transcript;
+    input.value = (base ? base + ' ' : '') + text.trim();
+    resizeInput();
+    updateCalc();
+    scheduleHeight();
+    disarmClose();
+  };
+  rec.onend = rec.onerror = () => {
+    if (recognition !== rec) return;
+    recognition = null;
+    setListening(false);
+    input.focus();
+  };
+  recognition = rec;
+  setListening(true);
+  try {
+    rec.start();
+    return true;
+  } catch {
+    recognition = null;
+    setListening(false);
+    return false;
+  }
+}
+
 if (SpeechRecognition) {
   micBtn.addEventListener('click', () => {
     if (recognition) {
@@ -1474,36 +1522,27 @@ if (SpeechRecognition) {
       input.focus();
       return;
     }
-    const base = input.value.trim();
-    const rec = new SpeechRecognition();
-    rec.lang = voiceLanguage || navigator.language || 'ru-RU';
-    rec.interimResults = true;
-    rec.continuous = true;
-    rec.onresult = (event) => {
-      let text = '';
-      for (const result of event.results) text += result[0].transcript;
-      input.value = (base ? base + ' ' : '') + text.trim();
-      resizeInput();
-      updateCalc();
-      scheduleHeight();
-      disarmClose();
-    };
-    rec.onend = rec.onerror = () => {
-      if (recognition !== rec) return;
-      recognition = null;
-      setListening(false);
-      input.focus();
-    };
-    recognition = rec;
-    setListening(true);
-    try {
-      rec.start();
-    } catch {
-      recognition = null;
-      setListening(false);
-    }
+    startVoiceInput();
   });
 }
+
+function startVoiceFromHotkey() {
+  settingsReady.then(() => {
+    if (!SpeechRecognition || !voiceInputOn) {
+      showToastMessage('toast.voice_unavailable');
+      input.focus();
+      return;
+    }
+    if (recognition) {
+      input.focus();
+      return;
+    }
+    if (!startVoiceInput()) showToastMessage('toast.voice_unavailable');
+    input.focus();
+  });
+}
+
+listen('ping:voice_start', startVoiceFromHotkey);
 
 window.addEventListener('focus', () => {
   invoke('set_dialog_open', { on: false }).catch(() => {});

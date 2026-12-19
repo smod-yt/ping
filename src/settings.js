@@ -19,7 +19,7 @@ const CATEGORIES = {
     titleKey: 'cat.input.title',
     descKey: 'cat.input.desc',
     keywords: [
-      'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space',
+      'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space', 'shift',
       'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
       'input', 'calculator', 'voice', 'microphone', 'speech',
     ],
@@ -61,8 +61,10 @@ const CATEGORIES = {
       'hugging face', 'cerebras', 'perplexity', 'xai', 'grok', 'mistral', 'cohere', 'ollama', 'lm studio', 'vllm',
       'кастомный', 'свой провайдер', 'изображения', 'фото', 'видео', 'аудио', 'файлы', 'размышления', 'стриминг',
       'поиск в интернете', 'веб-поиск', 'контекст', 'лимит', 'автоопределение', 'каталог', 'видимость', 'алиас',
+      'системный', 'промпт', 'промт', 'инструкция', 'сообщение', 'роль',
       'providers', 'models', 'api key', 'protocol', 'custom', 'images', 'photo', 'video', 'audio', 'files',
       'reasoning', 'streaming', 'web search', 'context', 'auto-detect', 'catalog', 'alias', 'visible',
+      'system prompt', 'prompt', 'instruction', 'message', 'role',
     ],
   },
 };
@@ -76,6 +78,10 @@ const SETTING_KEYWORDS = {
     'draft', 'close', 'protection', 'generation', 'answer',
   ],
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space', 'shortcut'],
+  voice_hotkey: [
+    'голос', 'голосовой', 'диктовка', 'микрофон', 'горячая', 'клавиша', 'сочетание', 'вызов',
+    'voice', 'hotkey', 'dictation', 'shortcut', 'ctrl', 'shift', 'space',
+  ],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
   voice_language: ['язык', 'голосовой', 'голос', 'диктовка', 'речь', 'распознавание', 'speech', 'voice', 'language', 'locale', 'локализация'],
@@ -97,6 +103,10 @@ const SETTING_KEYWORDS = {
   ],
   providers_active: [
     'провайдер', 'модель', 'активный', 'выбор', 'provider', 'model', 'active', 'select',
+  ],
+  system_prompt: [
+    'системный', 'промпт', 'промт', 'инструкция', 'сообщение', 'роль', 'поведение',
+    'system', 'prompt', 'instruction', 'message', 'role',
   ],
   providers_connection: [
     'провайдер', 'api', 'ключ', 'base_url', 'url', 'протокол', 'авторизация', 'заголовок', 'bearer', 'x-api-key',
@@ -312,6 +322,11 @@ const monitorSelect = document.getElementById('monitor-select');
 const hotkeyBtn = document.getElementById('hotkey-btn');
 const hotkeyValue = document.getElementById('hotkey-value');
 const hotkeyError = document.getElementById('hotkey-error');
+const voiceHotkeyBtn = document.getElementById('voice-hotkey-btn');
+const voiceHotkeyValue = document.getElementById('voice-hotkey-value');
+const voiceHotkeyError = document.getElementById('voice-hotkey-error');
+const systemPromptInput = document.getElementById('system-prompt');
+const systemPromptError = document.getElementById('system-prompt-error');
 const versionEl = document.getElementById('version');
 const screenRadios = [...document.querySelectorAll('input[name="screen"]')];
 const positionRadios = [...document.querySelectorAll('input[name="position"]')];
@@ -390,6 +405,8 @@ const providerCatalogError = document.getElementById('provider-catalog-error');
 let activeId = 'window';
 let state = {
   hotkey: 'Ctrl+Space',
+  voiceHotkey: 'Ctrl+Shift+Space',
+  systemPrompt: '',
   screen: 'primary',
   monitor: '',
   position: 'center-below',
@@ -419,7 +436,10 @@ let allowSettingsClose = false;
 let langMenuEntryId = null;
 let themeMenuEntryId = null;
 let recording = false;
+let recordingTarget = 'main';
 let suspendReady = Promise.resolve();
+let promptSaveTimer = 0;
+let systemPromptDirty = false;
 let cpDragging = false;
 let cpPointerId = null;
 let cpRaw = 2;
@@ -542,16 +562,35 @@ function formatHotkey(value) {
     .join(' + ');
 }
 
-function renderHotkey() {
-  if (recording) return;
-  hotkeyBtn.classList.remove('recording');
-  hotkeyBtn.setAttribute('aria-pressed', 'false');
-  hotkeyValue.textContent = formatHotkey(state.hotkey);
+const HOTKEY_FIELDS = {
+  main: { btn: hotkeyBtn, value: hotkeyValue, error: hotkeyError, stateKey: 'hotkey' },
+  voice: {
+    btn: voiceHotkeyBtn,
+    value: voiceHotkeyValue,
+    error: voiceHotkeyError,
+    stateKey: 'voiceHotkey',
+  },
+};
+
+function renderHotkeyField(target) {
+  const field = HOTKEY_FIELDS[target];
+  if (!field) return;
+  if (recording && recordingTarget === target) return;
+  field.btn.classList.remove('recording');
+  field.btn.setAttribute('aria-pressed', 'false');
+  field.value.textContent = formatHotkey(state[field.stateKey]);
 }
 
-function showHotkeyError(message) {
-  hotkeyError.hidden = !message;
-  hotkeyError.textContent = message || '';
+function renderHotkey() {
+  renderHotkeyField('main');
+  renderHotkeyField('voice');
+}
+
+function showHotkeyError(message, target = recordingTarget) {
+  const field = HOTKEY_FIELDS[target];
+  if (!field) return;
+  field.error.hidden = !message;
+  field.error.textContent = message || '';
 }
 
 function renderControls() {
@@ -582,6 +621,8 @@ function renderControls() {
   }
   monitorSelect.value = state.monitor;
   renderHotkey();
+  if (document.activeElement !== systemPromptInput) systemPromptInput.value = state.systemPrompt;
+  systemPromptError.hidden = true;
   calculatorToggle.checked = state.calculator;
   calculatorState.textContent = state.calculator ? t('settings.calculator.on') : t('settings.calculator.off');
   voiceToggle.disabled = !SPEECH_SUPPORTED;
@@ -3252,20 +3293,23 @@ function codeToKey(code) {
   return code;
 }
 
-async function startRecording() {
+async function startRecording(target = 'main') {
   if (recording) return;
+  const field = HOTKEY_FIELDS[target];
+  if (!field) return;
   recording = true;
-  showHotkeyError('');
-  hotkeyBtn.classList.add('recording');
-  hotkeyBtn.setAttribute('aria-pressed', 'true');
-  hotkeyValue.textContent = t('settings.hotkey.recording');
+  recordingTarget = target;
+  showHotkeyError('', target);
+  field.btn.classList.add('recording');
+  field.btn.setAttribute('aria-pressed', 'true');
+  field.value.textContent = t('settings.hotkey.recording');
   suspendReady = invoke('suspend_hotkey').catch(() => {});
 }
 
 function cancelRecording() {
   if (!recording) return;
   recording = false;
-  renderHotkey();
+  renderHotkeyField(recordingTarget);
   invoke('restore_hotkey').catch(() => {});
 }
 
@@ -3273,6 +3317,7 @@ async function recordKey(e) {
   if (!recording) return;
   e.preventDefault();
   e.stopPropagation();
+  e.stopImmediatePropagation();
   if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
   if (e.key === 'Escape' || e.code === 'Escape') {
     cancelRecording();
@@ -3290,19 +3335,18 @@ async function recordKey(e) {
     return;
   }
   const combo = [...mods, key].join('+');
+  const target = recordingTarget;
+  const field = HOTKEY_FIELDS[target];
   recording = false;
-  hotkeyValue.textContent = t('settings.hotkey.saving');
+  field.value.textContent = t('settings.hotkey.saving');
   await suspendReady;
   try {
-    state.hotkey = await invoke('set_hotkey', { hotkey: combo });
-    hotkeyBtn.classList.remove('recording');
-    hotkeyBtn.setAttribute('aria-pressed', 'false');
-    renderHotkey();
+    const command = target === 'voice' ? 'set_voice_hotkey' : 'set_hotkey';
+    state[field.stateKey] = await invoke(command, { hotkey: combo });
+    renderHotkeyField(target);
   } catch (err) {
-    hotkeyBtn.classList.remove('recording');
-    hotkeyBtn.setAttribute('aria-pressed', 'false');
-    renderHotkey();
-    showHotkeyError(String(err));
+    renderHotkeyField(target);
+    showHotkeyError(String(err), target);
   }
 }
 
@@ -3387,7 +3431,35 @@ listen('ping:autostart', (event) => {
 
 hotkeyBtn.addEventListener('click', () => {
   if (recording) cancelRecording();
-  else startRecording();
+  else startRecording('main');
+});
+
+voiceHotkeyBtn.addEventListener('click', () => {
+  if (recording) cancelRecording();
+  else startRecording('voice');
+});
+
+function saveSystemPrompt() {
+  clearTimeout(promptSaveTimer);
+  promptSaveTimer = 0;
+  systemPromptDirty = false;
+  state.systemPrompt = systemPromptInput.value;
+  systemPromptError.hidden = true;
+  return invoke('set_system_prompt', { systemPrompt: state.systemPrompt }).catch((err) => {
+    systemPromptError.textContent = String(err);
+    systemPromptError.hidden = false;
+  });
+}
+
+systemPromptInput.addEventListener('input', () => {
+  state.systemPrompt = systemPromptInput.value;
+  systemPromptDirty = true;
+  clearTimeout(promptSaveTimer);
+  promptSaveTimer = setTimeout(saveSystemPrompt, 500);
+});
+
+systemPromptInput.addEventListener('change', () => {
+  if (systemPromptDirty) saveSystemPrompt();
 });
 
 window.addEventListener('blur', () => {
@@ -3401,6 +3473,7 @@ async function requestCloseSettings() {
     settingsWindow.close();
     return;
   }
+  if (systemPromptDirty) await saveSystemPrompt();
   if (!(await resolveUnsavedTheme())) return;
   allowSettingsClose = true;
   settingsWindow.close();
@@ -3476,6 +3549,8 @@ async function load() {
     }
     state = {
       hotkey: settings.hotkey,
+      voiceHotkey: settings.voice_hotkey || 'Ctrl+Shift+Space',
+      systemPrompt: settings.system_prompt || '',
       screen: settings.screen,
       monitor: settings.monitor,
       position: settings.position,
