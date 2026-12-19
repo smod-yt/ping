@@ -237,7 +237,10 @@ async fn search_at(
         .map_err(|err| redact_text(&err.to_string(), &[key]))?;
     if !response.status().is_success() {
         let status = response.status().to_string();
-        let text = response.text().await.unwrap_or_default();
+        let text = response
+            .text()
+            .await
+            .map_err(|err| redact_text(&err.to_string(), &[key]))?;
         let body = redact_text(&search_error_body(&text), &[key]);
         return Err(format!("{status}: {body}"));
     }
@@ -393,5 +396,113 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].snippet, "snippet one");
         assert_eq!(out[1].snippet, "fallback text");
+    }
+
+    #[test]
+    fn parsers_cap_results_and_skip_invalid_items() {
+        let many: Vec<Value> = (0..25)
+            .map(|i| json!({ "url": format!("https://e{i}.example/"), "title": format!("T{i}") }))
+            .collect();
+        let out = parse_parallel_results(&json!({ "results": many }));
+        assert_eq!(out.len(), MAX_SEARCH_RESULTS);
+        let exa = json!({
+            "results": [
+                { "title": "no url" },
+                { "url": "  " },
+                { "url": "https://ok.example", "title": "" }
+            ]
+        });
+        let out = parse_exa_results(&exa);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].url, "https://ok.example");
+        assert!(out[0].title.is_empty());
+    }
+
+    #[tokio::test]
+    async fn search_errors_are_localized_safe_and_redacted() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let client = Client::builder().build().unwrap();
+        let err = search_at(
+            &client,
+            ResolvedEngine::Parallel,
+            "http://127.0.0.1:9/search",
+            "  ",
+            "q",
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, "missing API key");
+        let err = external_search(&client, ResolvedEngine::Native, "k", "q")
+            .await
+            .unwrap_err();
+        assert_eq!(err, "native engine is not external");
+
+        for (status_line, body, expected) in [
+            (
+                "401 Unauthorized",
+                r#"{"error":{"message":"bad key secret-key-123"}}"#,
+                "401",
+            ),
+            (
+                "500 Internal Server Error",
+                "<html>oops secret-key-123</html>",
+                "500",
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let body = body.to_string();
+            let status_line = status_line.to_string();
+            let handle = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let response = format!(
+                    "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+            });
+            let err = search_at(
+                &client,
+                ResolvedEngine::Exa,
+                &format!("http://{addr}/search"),
+                "secret-key-123",
+                "q",
+            )
+            .await
+            .unwrap_err();
+            handle.join().unwrap();
+            assert!(err.contains(expected), "{err}");
+            assert!(err.contains("[redacted]"), "{err}");
+            assert!(!err.contains("secret-key-123"), "{err}");
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let body = "not json";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        });
+        let err = search_at(
+            &client,
+            ResolvedEngine::Parallel,
+            &format!("http://{addr}/search"),
+            "k",
+            "q",
+        )
+        .await
+        .unwrap_err();
+        handle.join().unwrap();
+        assert_eq!(err, "invalid search response");
     }
 }

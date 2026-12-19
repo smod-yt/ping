@@ -1808,6 +1808,25 @@ body {
   line-height: 1.4;
 }
 
+.settings-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: #ff7a3c;
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.4;
+}
+
+.settings-load-error[hidden] {
+  display: none;
+}
+
 .empty[hidden] {
   display: none;
 }

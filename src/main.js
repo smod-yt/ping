@@ -60,6 +60,7 @@ const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 
 const t = I18n.t;
+const { evaluateExpression, linkCitations } = window.PingPure;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
 
 let calculatorOn = true;
@@ -121,7 +122,10 @@ function syncSettings() {
       syncProtected();
       return Promise.all([refreshLanguage(), refreshTheme()]);
     })
-    .catch(() => {});
+    .catch((err) => {
+      console.error('Failed to load settings:', err);
+      showError(t('settings.load_error', { err: String(err) }));
+    });
   return settingsReady;
 }
 
@@ -499,90 +503,6 @@ function resizeInput() {
   input.style.height = Math.min(input.scrollHeight, MAX_INPUT_H) + 'px';
 }
 
-// Minimal recursive-descent arithmetic evaluator (no eval): + - * / % ^ ** × ÷, parentheses.
-function evaluateExpression(src) {
-  const s = src.replace(/×/g, '*').replace(/÷/g, '/');
-  let i = 0;
-  const fail = () => {
-    throw new Error('invalid expression');
-  };
-  const skip = () => {
-    while (i < s.length && /\s/.test(s[i])) i++;
-  };
-  function primary() {
-    skip();
-    if (s[i] === '(') {
-      i++;
-      const v = expr();
-      skip();
-      if (s[i] !== ')') fail();
-      i++;
-      return v;
-    }
-    const m = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)/.exec(s.slice(i));
-    if (!m) fail();
-    i += m[0].length;
-    return Number(m[0].replace(',', '.'));
-  }
-  function power() {
-    const base = primary();
-    skip();
-    if (s[i] === '^' || (s[i] === '*' && s[i + 1] === '*')) {
-      i += s[i] === '^' ? 1 : 2;
-      return Math.pow(base, unary());
-    }
-    return base;
-  }
-  function unary() {
-    skip();
-    if (s[i] === '+') {
-      i++;
-      return unary();
-    }
-    if (s[i] === '-') {
-      i++;
-      return -unary();
-    }
-    return power();
-  }
-  function term() {
-    let v = unary();
-    for (;;) {
-      skip();
-      const c = s[i];
-      if (c === '*' || c === '/' || c === '%') {
-        i++;
-        const r = unary();
-        v = c === '*' ? v * r : c === '/' ? v / r : v % r;
-      } else return v;
-    }
-  }
-  function expr() {
-    let v = term();
-    for (;;) {
-      skip();
-      const c = s[i];
-      if (c === '+') {
-        i++;
-        v += term();
-      } else if (c === '-') {
-        i++;
-        v -= term();
-      } else return v;
-    }
-  }
-  try {
-    const v = expr();
-    skip();
-    if (i !== s.length || !Number.isFinite(v)) return null;
-    const rounded = Number(v.toPrecision(12));
-    const str = String(Object.is(rounded, -0) ? 0 : rounded);
-    return src.includes(',') ? str.replace('.', ',') : str;
-  } catch {
-    return null;
-  }
-}
-
 function calcFor(value) {
   if (!calculatorOn) return null;
   const trimmed = value.trim();
@@ -611,38 +531,7 @@ const esc = (s) =>
 // GFM via marked (tables, lists, headings, quotes, links, code); DOMPurify strips unsafe HTML.
 marked.setOptions({ gfm: true, breaks: true });
 const SANITIZE_OPTS = { FORBID_TAGS: ['img'], FORBID_ATTR: ['style'] };
-// Turns [n] citation markers into clickable links pointing at the collected sources.
-function linkCitations(src) {
-  if (!sources.length) return src;
-  let inFence = false;
-  return src
-    .split('\n')
-    .map((line) => {
-      if (/^(```|~~~)/.test(line.trimStart())) {
-        inFence = !inFence;
-        return line;
-      }
-      if (inFence) return line;
-      return line
-        .split(/(`+[^`]*`+)/g)
-        .map((part) => {
-          if (!part || part.startsWith('`')) return part;
-          return part.replace(/\[(\d{1,2})\](?!\(|:)/g, (match, num, offset, str) => {
-            const source = sources[Number(num) - 1];
-            if (!source) return match;
-            if (offset > 0 && str[offset - 1] === '!') return match;
-            const url = source.url.replace(/[()\s]/g, (c) =>
-              c === '(' ? '%28' : c === ')' ? '%29' : '%20',
-            );
-            return `[${num}](${url})`;
-          });
-        })
-        .join('');
-    })
-    .join('\n');
-}
-
-const md = (src) => DOMPurify.sanitize(marked.parse(linkCitations(src)), SANITIZE_OPTS);
+const md = (src) => DOMPurify.sanitize(marked.parse(linkCitations(src, sources)), SANITIZE_OPTS);
 
 const PLAIN_LANGS = new Set(['text', 'plain', 'plaintext', 'txt', 'none']);
 
@@ -1135,6 +1024,8 @@ async function send() {
   if (text && calcFor(text) !== null) return;
   disarmClose();
   stopListening();
+  const savedText = input.value;
+  const savedAttachments = pendingAttachments.slice();
   input.value = '';
   resizeInput();
   updateCalc();
@@ -1153,7 +1044,8 @@ async function send() {
       }),
     );
   }
-  messages.push({ role: 'user', content: userContent });
+  const userMessage = { role: 'user', content: userContent };
+  messages.push(userMessage);
 
   const card = document.createElement('div');
   card.className = 'prompt';
@@ -1200,6 +1092,17 @@ async function send() {
   } catch (err) {
     searchActive = false;
     setBusy(false);
+    if (messages[messages.length - 1] === userMessage) messages.pop();
+    if (!input.value.trim() && savedText) {
+      input.value = savedText;
+      resizeInput();
+      updateCalc();
+    }
+    if (!pendingAttachments.length && savedAttachments.length) {
+      pendingAttachments = savedAttachments;
+      renderAttachments();
+      syncProtected();
+    }
     showError(String(err));
   }
 }

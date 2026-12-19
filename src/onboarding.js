@@ -1209,6 +1209,7 @@ async function loadData() {
     themeId = settings.theme || 'builtin:dark';
   } catch (err) {
     console.error('Failed to load onboarding data:', err);
+    showGlobalError(String(err));
   }
 }
 

@@ -92,6 +92,10 @@
           <div class="side-foot" id="version">v1.0.0</div>
         </aside>
         <main class="settings-main">
+          <div id="settings-load-error" class="settings-load-error" role="alert" hidden>
+            <span id="settings-load-error-text"></span>
+            <button id="settings-retry" class="ghost-btn" type="button" data-i18n="settings.retry">Повторить</button>
+          </div>
           <div class="cat-head">
             <h1 id="cat-title"></h1>
             <p id="cat-desc"></p>
@@ -685,6 +689,7 @@
     </div>
     <script src="i18n.js"></script>
     <script src="theme.js"></script>
+    <script src="pure.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

@@ -80,6 +80,7 @@ pub(crate) fn mask_secret(value: &str) -> String {
 }
 
 /// Removes known secret values and auth header lines from error text before it is shown or logged.
+/// Secrets shorter than 3 chars are skipped on purpose: replacing them would corrupt unrelated text.
 pub(crate) fn redact_text(text: &str, secrets: &[&str]) -> String {
     let mut out = text.to_string();
     for secret in secrets {
@@ -378,11 +379,14 @@ impl DpapiBackend {
         std::fs::create_dir_all(dir).map_err(|_| SecretError::Store)?;
         let tmp = self.path.with_extension("json.tmp");
         let data = serde_json::to_vec_pretty(map).map_err(|_| SecretError::Store)?;
-        std::fs::write(&tmp, data).map_err(|_| SecretError::Store)?;
-        if self.path.exists() {
-            std::fs::remove_file(&self.path).map_err(|_| SecretError::Store)?;
+        if let Err(_) = std::fs::write(&tmp, data) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(SecretError::Store);
         }
-        std::fs::rename(&tmp, &self.path).map_err(|_| SecretError::Store)
+        std::fs::rename(&tmp, &self.path).map_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+            SecretError::Store
+        })
     }
 }
 
@@ -669,6 +673,28 @@ mod tests {
         assert!(!cleaned.contains("sk-secret-123"));
         assert!(!cleaned.contains("exa-secret"));
         assert!(cleaned.contains("[redacted]"));
+        // Short secrets are skipped on purpose so unrelated words are not mangled.
+        assert_eq!(redact_text("status ab ok", &["ab"]), "status ab ok");
+        assert_eq!(redact_text("status abc ok", &["abc"]), "status [redacted] ok");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn corrupted_dpapi_file_reports_store_error() {
+        let path = std::env::temp_dir().join(format!(
+            "ping-dpapi-corrupt-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, "{ not valid json").unwrap();
+        let backend = DpapiBackend::new(path.clone());
+        let key = provider_secret_key("openai");
+        assert_eq!(backend.get(&key), Err(SecretError::Store));
+        assert_eq!(backend.set(&key, "value"), Err(SecretError::Store));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[cfg(windows)]

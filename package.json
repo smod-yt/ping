@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "test": "node --test test/pure.test.cjs test/locales.test.cjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

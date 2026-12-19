@@ -74,6 +74,7 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 
 - **Accidental close protection** (default level 3): the first close attempt shows a **"Repeat the action to close"** toast; repeat during the toast to force close. It can protect while typing/dictating (2), during generation (3), or while an answer is shown (4); level 1 turns it off.
 - **Fullscreen games:** exclusive-fullscreen games may flicker when Ping is invoked over them because Ping is always-on-top. Run the game in Windowed or Borderless Windowed mode to avoid it.
+- **If something fails:** a message that could not be sent (for example, with no API key) keeps the typed text and attachments in the input bar; a corrupted `config.json` is backed up as `config.json.corrupt-…` and Ping starts with defaults; if the global hotkey is already taken by another app, Ping tells you on first open.
 - **Not implemented yet:** audio recording as an attachment (attaching existing audio works), optional local conversation saving (history is never saved now), and macOS/Linux support.
 
 ## Developing the UI without a key

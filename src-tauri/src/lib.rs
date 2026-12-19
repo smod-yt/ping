@@ -1,10 +1,11 @@
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
-        Mutex, OnceLock,
+        Mutex, MutexGuard, OnceLock,
     },
     time::Duration,
 };
@@ -33,6 +34,7 @@ const SETTINGS_ICON_SIZE: u32 = 128;
 const SETTINGS_ICON: &[u8] = include_bytes!("../icons/settings-logo.rgba");
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 const HINT_DELAY: Duration = Duration::from_secs(4);
+const MAX_SYSTEM_PROMPT_CHARS: usize = 32_000;
 const BUILTIN_EN: &str = include_str!("../../src/locales/en-US.json");
 const BUILTIN_RU: &str = include_str!("../../src/locales/ru-RU.json");
 const BUILTIN_RU_ID: &str = "builtin:ru-RU";
@@ -424,6 +426,36 @@ struct HotkeyState {
     current: Mutex<String>,
     current_voice: Mutex<String>,
     suspended: AtomicBool,
+    startup_warning: Mutex<Option<String>>,
+}
+
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+static TMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    static CONFIG_LOCK_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+pub(crate) struct ConfigLock {
+    _guard: Option<MutexGuard<'static, ()>>,
+}
+
+impl Drop for ConfigLock {
+    fn drop(&mut self) {
+        CONFIG_LOCK_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+    }
+}
+
+// Re-entrant per thread so read/save/migration helpers share one command transaction.
+pub(crate) fn lock_config() -> ConfigLock {
+    let depth = CONFIG_LOCK_DEPTH.with(|depth| depth.get());
+    if depth > 0 {
+        CONFIG_LOCK_DEPTH.with(|cell| cell.set(depth + 1));
+        return ConfigLock { _guard: None };
+    }
+    let guard = CONFIG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    CONFIG_LOCK_DEPTH.with(|cell| cell.set(1));
+    ConfigLock { _guard: Some(guard) }
 }
 
 // Whether the window is anchored by its top edge (grows downward) or bottom edge (grows upward).
@@ -516,9 +548,16 @@ struct MenuState(Mutex<Option<(String, MenuAnchor)>>);
 #[derive(Default)]
 struct Closing(AtomicU64);
 
+fn config_error(app: &AppHandle, key: &'static str, err: impl std::fmt::Display) -> String {
+    tr(app, key, &[("err", &err.to_string())])
+}
+
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| config_error(app, "error.config_read", e))?;
+    fs::create_dir_all(&dir).map_err(|e| config_error(app, "error.config_read", e))?;
     Ok(dir.join("config.json"))
 }
 
@@ -546,45 +585,59 @@ fn migrate_legacy_secrets_with(
 ) -> Result<bool, secrets::SecretError> {
     let mut changed = false;
     let mut pending: BTreeMap<String, String> = BTreeMap::new();
-    for (id, provider) in cfg.providers.iter_mut() {
+    let mut provider_refs: Vec<(String, String)> = Vec::new();
+    for (id, provider) in cfg.providers.iter() {
         let key = provider.api_key.trim().to_string();
         if !key.is_empty() {
             let target = secrets::provider_secret_key(id);
             pending.entry(target.clone()).or_insert(key);
-            provider.api_key.clear();
-            provider.secret_ref = Some(target);
+            provider_refs.push((id.clone(), target));
             changed = true;
         }
     }
     let legacy = cfg.api_key.trim().to_string();
-    if !legacy.is_empty() {
-        cfg.api_key.clear();
+    let legacy_present = !legacy.is_empty();
+    if legacy_present {
         changed = true;
         let target = secrets::provider_secret_key("openrouter");
-        if !pending.contains_key(&target) {
-            if store.get(&target)?.is_none() {
-                pending.insert(target.clone(), legacy);
-            }
-            cfg.providers
-                .entry("openrouter".to_string())
-                .or_default()
-                .secret_ref = Some(target);
+        if !pending.contains_key(&target) && store.get(&target)?.is_none() {
+            pending.insert(target.clone(), legacy);
         }
     }
     let parallel = cfg.search_keys.parallel.trim().to_string();
-    if !parallel.is_empty() {
-        cfg.search_keys.parallel.clear();
+    let parallel_present = !parallel.is_empty();
+    if parallel_present {
         pending.insert(secrets::SEARCH_PARALLEL.to_string(), parallel);
         changed = true;
     }
     let exa = cfg.search_keys.exa.trim().to_string();
-    if !exa.is_empty() {
-        cfg.search_keys.exa.clear();
+    let exa_present = !exa.is_empty();
+    if exa_present {
         pending.insert(secrets::SEARCH_EXA.to_string(), exa);
         changed = true;
     }
     for (key, value) in pending {
         store.set(&key, &value)?;
+    }
+    // Commit in-memory clearing only after every secret has been stored.
+    for (id, target) in provider_refs {
+        if let Some(provider) = cfg.providers.get_mut(&id) {
+            provider.api_key.clear();
+            provider.secret_ref = Some(target);
+        }
+    }
+    if legacy_present {
+        cfg.api_key.clear();
+        cfg.providers
+            .entry("openrouter".to_string())
+            .or_default()
+            .secret_ref = Some(secrets::provider_secret_key("openrouter"));
+    }
+    if parallel_present {
+        cfg.search_keys.parallel.clear();
+    }
+    if exa_present {
+        cfg.search_keys.exa.clear();
     }
     Ok(changed)
 }
@@ -599,30 +652,69 @@ fn migrate_legacy_secrets(app: &AppHandle, cfg: &mut Config) -> Result<(), Strin
     Ok(())
 }
 
+// Backs up a corrupted config file so the app can recover with defaults instead of failing every command.
+fn parse_or_backup_config(path: &Path, raw: &str) -> Result<(Config, Option<PathBuf>), String> {
+    match serde_json::from_str::<Config>(raw) {
+        Ok(cfg) => Ok((cfg, None)),
+        Err(err) => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let mut backup = path.with_extension(format!("json.corrupt-{stamp}"));
+            let mut suffix = 1;
+            while backup.exists() {
+                backup = path.with_extension(format!("json.corrupt-{stamp}-{suffix}"));
+                suffix += 1;
+            }
+            fs::rename(path, &backup).map_err(|rename_err| {
+                format!("{err}; backup failed: {rename_err}")
+            })?;
+            Ok((Config::default(), Some(backup)))
+        }
+    }
+}
+
 fn read_config_file(app: &AppHandle) -> Result<Config, String> {
+    let _lock = lock_config();
     let path = config_path(app)?;
     if path.exists() {
-        let mut cfg = serde_json::from_str::<Config>(
-            &fs::read_to_string(&path).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-        migrate_legacy_secrets(app, &mut cfg)?;
+        let raw = fs::read_to_string(&path).map_err(|e| config_error(app, "error.config_read", e))?;
+        let (mut cfg, backup) = parse_or_backup_config(&path, &raw)
+            .map_err(|e| config_error(app, "error.config_corrupt", e))?;
+        if let Some(backup) = backup {
+            eprintln!(
+                "Ping: config.json was corrupted; backed up to {} and reset to defaults",
+                backup.display()
+            );
+            let fresh = Config::default();
+            save_config_file(app, &fresh)?;
+            return Ok(fresh);
+        }
+        if let Err(err) = migrate_legacy_secrets(app, &mut cfg) {
+            // Keep working with the legacy plaintext config when secure storage is temporarily unavailable.
+            eprintln!("Ping: could not migrate legacy secrets: {err}");
+        }
         Ok(cfg)
     } else {
         let cfg = Config::default();
-        fs::write(&path, serde_json::to_string_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
+        save_config_file(app, &cfg)?;
         Ok(cfg)
     }
 }
 
 fn save_config_file(app: &AppHandle, cfg: &Config) -> Result<(), String> {
+    let _lock = lock_config();
     let path = config_path(app)?;
-    let dir = path.parent().ok_or_else(|| "no config directory".to_string())?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| config_error(app, "error.config_save", "no config directory"))?;
     write_atomic(dir, &path, &serde_json::to_string_pretty(cfg).unwrap())
-        .map_err(|e| e.to_string())
+        .map_err(|e| config_error(app, "error.config_save", e))
 }
 
 fn load_config(app: &AppHandle) -> Result<Config, String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(app)?;
     let store = secret_store(app)?;
     for (key, slot) in [
@@ -765,13 +857,31 @@ fn write_atomic(dir: &Path, target: &Path, content: &str) -> std::io::Result<()>
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("file");
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    fs::write(&tmp, content)?;
-    let result = replace_file(&tmp, target);
-    if result.is_err() {
+    let seq = TMP_FILE_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let tmp = dir.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    if let Err(err) = fs::write(&tmp, content) {
         let _ = fs::remove_file(&tmp);
+        return Err(err);
     }
-    result
+    let mut last_err = None;
+    // Windows can transiently deny MoveFileExW while another handle is closing.
+    for attempt in 0..8u64 {
+        match replace_file(&tmp, target) {
+            Ok(()) => {
+                last_err = None;
+                break;
+            }
+            Err(err) => {
+                last_err = Some(err);
+                std::thread::sleep(Duration::from_millis(5 * (attempt + 1)));
+            }
+        }
+    }
+    if let Some(err) = last_err {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 // Translation values are always inserted with textContent; stripping markup also removes
@@ -1346,7 +1456,7 @@ fn open_in_system_editor(_path: &Path) -> Result<(), String> {
 #[tauri::command]
 fn list_languages(app: AppHandle) -> Result<Vec<LanguageInfo>, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     Ok(available_entries(&app)
         .into_iter()
         .map(|entry| LanguageInfo {
@@ -1362,7 +1472,7 @@ fn list_languages(app: AppHandle) -> Result<Vec<LanguageInfo>, String> {
 #[tauri::command]
 fn get_ui_language(app: AppHandle) -> ResolvedLanguage {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let locale = effective_locale(&app);
     ResolvedLanguage {
         id: locale.id,
@@ -1374,7 +1484,7 @@ fn get_ui_language(app: AppHandle) -> ResolvedLanguage {
 #[tauri::command]
 fn set_ui_language(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let trimmed = id.trim();
     let entry = if trimmed.is_empty() {
         None
@@ -1399,6 +1509,7 @@ fn set_ui_language(app: AppHandle, id: String) -> Result<(), String> {
                 .ok_or_else(|| tr(&app, "error.lang_not_found", &[("id", trimmed)]))?,
         )
     };
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.ui_language = entry.map(|e| e.id).unwrap_or_default();
     save_config_file(&app, &cfg)?;
@@ -1420,7 +1531,7 @@ fn add_language(
     overwrite: bool,
 ) -> Result<LanguageInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let parsed = parse_locale(&content).map_err(|err| lang_err_text(&app, err))?;
     let id = if filename.trim().is_empty() {
         sanitize_file_id(&parsed.code)
@@ -1462,7 +1573,7 @@ fn add_language(
 #[tauri::command]
 fn delete_language(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     let custom = read_custom_entries(&app)
         .map_err(|err| tr(&app, "error.lang_delete", &[("err", &err)]))?;
@@ -1479,6 +1590,7 @@ fn delete_language(app: AppHandle, id: String) -> Result<(), String> {
         }
         return Err(tr(&app, "error.lang_not_found", &[("id", wanted)]));
     };
+    let _lock = lock_config();
     let before = read_config_file(&app)?;
     let selected_deleted = resolve_preference(&app, &before.ui_language)
         .map(|selected| selected.id.eq_ignore_ascii_case(&entry.id))
@@ -1501,7 +1613,7 @@ fn delete_language(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 fn fork_language(app: AppHandle, id: String) -> Result<LanguageInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     let source = find_entry_by_id(&app, wanted)
         .ok_or_else(|| tr(&app, "error.lang_not_found", &[("id", wanted)]))?;
@@ -1551,7 +1663,7 @@ fn fork_language(app: AppHandle, id: String) -> Result<LanguageInfo, String> {
 #[tauri::command]
 fn create_language_template(app: AppHandle) -> Result<LanguageInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let dir = ensure_languages_dir(&app)
         .map_err(|err| tr(&app, "error.lang_template", &[("err", &err)]))?;
     let custom = read_custom_entries(&app).unwrap_or_default();
@@ -1598,7 +1710,7 @@ fn create_language_template(app: AppHandle) -> Result<LanguageInfo, String> {
 #[tauri::command]
 fn edit_language(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     if wanted.eq_ignore_ascii_case(BUILTIN_RU_ID)
         || wanted.eq_ignore_ascii_case(BUILTIN_EN_ID)
@@ -2314,14 +2426,14 @@ fn refresh_theme_cache(app: &AppHandle) {
 fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
     {
         let preview = app.state::<ThemePreview>();
-        let guard = preview.0.lock().unwrap();
+        let guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
         if let Some(resolved) = guard.as_ref() {
             return resolved.window;
         }
     }
     let cached = {
         let cache = app.state::<ThemeCache>();
-        let guard = cache.0.lock().unwrap();
+        let guard = cache.0.lock().unwrap_or_else(|err| err.into_inner());
         guard.as_ref().map(|resolved| resolved.window)
     };
     if let Some(window) = cached {
@@ -2475,7 +2587,7 @@ fn serialize_theme_jsonc(name: &str, data: &ThemeData) -> String {
 #[tauri::command]
 fn list_themes(app: AppHandle) -> Result<Vec<ThemeInfo>, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     Ok(available_theme_entries(&app)
         .iter()
         .map(theme_info)
@@ -2485,10 +2597,10 @@ fn list_themes(app: AppHandle) -> Result<Vec<ThemeInfo>, String> {
 #[tauri::command]
 fn get_theme(app: AppHandle) -> ResolvedTheme {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     {
         let preview = app.state::<ThemePreview>();
-        let guard = preview.0.lock().unwrap();
+        let guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
         if let Some(resolved) = guard.as_ref() {
             return resolved.clone();
         }
@@ -2516,7 +2628,7 @@ fn preview_theme(app: AppHandle, content: String) -> Result<ResolvedTheme, Strin
 fn discard_theme_preview(app: AppHandle) -> ResolvedTheme {
     {
         let preview = app.state::<ThemePreview>();
-        let mut guard = preview.0.lock().unwrap();
+        let mut guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
         *guard = None;
     }
     let resolved = effective_theme_resolved(&app);
@@ -2530,7 +2642,7 @@ fn discard_theme_preview(app: AppHandle) -> ResolvedTheme {
 #[tauri::command]
 fn save_theme(app: AppHandle, id: String, content: String) -> Result<ThemeInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let (name, data) = parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
     let wanted = id.trim();
     let dir = ensure_themes_dir(&app)
@@ -2566,7 +2678,7 @@ fn save_theme(app: AppHandle, id: String, content: String) -> Result<ThemeInfo, 
         .map_err(|err| tr(&app, "error.theme_io", &[("err", &err.to_string())]))?;
     {
         let preview = app.state::<ThemePreview>();
-        let mut guard = preview.0.lock().unwrap();
+        let mut guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
         *guard = None;
     }
     refresh_theme_cache(&app);
@@ -2578,7 +2690,7 @@ fn save_theme(app: AppHandle, id: String, content: String) -> Result<ThemeInfo, 
 #[tauri::command]
 fn set_theme(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let trimmed = id.trim();
     let entry = if trimmed.is_empty() {
         None
@@ -2588,6 +2700,7 @@ fn set_theme(app: AppHandle, id: String) -> Result<(), String> {
                 .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", trimmed)]))?,
         )
     };
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.theme = entry.map(|e| e.id).unwrap_or_default();
     save_config_file(&app, &cfg)?;
@@ -2609,7 +2722,7 @@ fn add_theme(
     overwrite: bool,
 ) -> Result<ThemeInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let (name, data) =
         parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
     let id = if filename.trim().is_empty() {
@@ -2650,7 +2763,7 @@ fn add_theme(
 #[tauri::command]
 fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     let custom = read_custom_theme_entries(&app)
         .map_err(|err| tr(&app, "error.theme_delete", &[("err", &err)]))?;
@@ -2663,6 +2776,7 @@ fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
         }
         return Err(tr(&app, "error.theme_not_found", &[("id", wanted)]));
     };
+    let _lock = lock_config();
     let before = read_config_file(&app)?;
     let selected_deleted = resolve_theme_preference(&app, &before.theme)
         .map(|selected| selected.id.eq_ignore_ascii_case(&entry.id))
@@ -2685,7 +2799,7 @@ fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     let source = resolve_theme_preference(&app, wanted)
         .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
@@ -2727,7 +2841,7 @@ fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
 #[tauri::command]
 fn create_theme_template(app: AppHandle) -> Result<ThemeInfo, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let dir = ensure_themes_dir(&app)
         .map_err(|err| tr(&app, "error.theme_template", &[("err", &err)]))?;
     let custom = read_custom_theme_entries(&app).unwrap_or_default();
@@ -2757,7 +2871,7 @@ fn create_theme_template(app: AppHandle) -> Result<ThemeInfo, String> {
 #[tauri::command]
 fn edit_theme(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let wanted = id.trim();
     if is_builtin_theme_id(wanted)
         && !wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
@@ -2917,6 +3031,7 @@ fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor
 
 #[tauri::command]
 fn complete_onboarding(app: AppHandle) -> Result<(), String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.onboarding_done = true;
     save_config_file(&app, &cfg)?;
@@ -2930,15 +3045,15 @@ fn complete_onboarding(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap();
+    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let cfg = read_config_file(&app)?;
     Ok(Settings {
-        hotkey: app.state::<HotkeyState>().current.lock().unwrap().clone(),
+        hotkey: app.state::<HotkeyState>().current.lock().unwrap_or_else(|err| err.into_inner()).clone(),
         voice_hotkey: app
             .state::<HotkeyState>()
             .current_voice
             .lock()
-            .unwrap()
+            .unwrap_or_else(|err| err.into_inner())
             .clone(),
         system_prompt: cfg.system_prompt,
         screen: normalize_screen(&cfg.screen),
@@ -2964,7 +3079,7 @@ fn autostart_label(app: &AppHandle, on: bool) -> String {
 }
 
 fn refresh_tray_labels(app: &AppHandle) {
-    if let Some(items) = app.state::<TrayItems>().items.lock().unwrap().as_ref() {
+    if let Some(items) = app.state::<TrayItems>().items.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
         let _ = items.settings.set_text(tr(app, "tray.settings", &[]));
         let _ = items
             .autostart
@@ -2984,7 +3099,7 @@ fn apply_autostart(app: &AppHandle, enable: bool) -> Result<bool, String> {
         autostart.disable()
     };
     let on = autostart.is_enabled().unwrap_or(false);
-    if let Some(items) = app.state::<TrayItems>().items.lock().unwrap().as_ref() {
+    if let Some(items) = app.state::<TrayItems>().items.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
         let _ = items.autostart.set_text(autostart_label(app, on));
     }
     let _ = app.emit("ping:autostart", on);
@@ -3010,6 +3125,7 @@ fn set_input(
     voice_input: bool,
     voice_language: String,
 ) -> Result<(), String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.calculator = calculator;
     cfg.voice_input = voice_input;
@@ -3021,6 +3137,14 @@ fn set_input(
 
 #[tauri::command]
 fn set_system_prompt(app: AppHandle, system_prompt: String) -> Result<(), String> {
+    if system_prompt.chars().count() > MAX_SYSTEM_PROMPT_CHARS {
+        return Err(tr(
+            &app,
+            "error.system_prompt_long",
+            &[("max", &MAX_SYSTEM_PROMPT_CHARS.to_string())],
+        ));
+    }
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.system_prompt = system_prompt;
     save_config_file(&app, &cfg)?;
@@ -3030,6 +3154,7 @@ fn set_system_prompt(app: AppHandle, system_prompt: String) -> Result<(), String
 
 #[tauri::command]
 fn set_close_protection(app: AppHandle, level: u8) -> Result<(), String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.close_protection = normalize_close_protection(level);
     save_config_file(&app, &cfg)?;
@@ -3044,6 +3169,7 @@ fn set_placement(
     monitor: String,
     position: String,
 ) -> Result<(), String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.screen = normalize_screen(&screen);
     cfg.monitor = monitor;
@@ -3086,14 +3212,15 @@ fn hotkey_conflicts(a: &str, b: &str) -> bool {
 
 #[tauri::command]
 async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
+    let _lock = lock_config();
     let text = hotkey.trim().to_string();
     let shortcut: Shortcut = text
         .parse()
         .map_err(|_| tr(&app, "error.hotkey_parse", &[]))?;
     let state = app.state::<HotkeyState>();
-    let old_text = state.current.lock().unwrap().clone();
+    let old_text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
     let old: Option<Shortcut> = old_text.parse().ok();
-    let voice_text = state.current_voice.lock().unwrap().clone();
+    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if hotkey_conflicts(&text, &voice_text) {
         return Err(tr(&app, "error.hotkey_conflict", &[]));
     }
@@ -3127,7 +3254,7 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
         }
     }
     state.suspended.store(false, Ordering::SeqCst);
-    *state.current.lock().unwrap() = text.clone();
+    *state.current.lock().unwrap_or_else(|err| err.into_inner()) = text.clone();
     let mut cfg = read_config_file(&app)?;
     cfg.hotkey = text.clone();
     save_config_file(&app, &cfg)?;
@@ -3136,14 +3263,15 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn set_voice_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
+    let _lock = lock_config();
     let text = hotkey.trim().to_string();
     let shortcut: Shortcut = text
         .parse()
         .map_err(|_| tr(&app, "error.hotkey_parse", &[]))?;
     let state = app.state::<HotkeyState>();
-    let old_text = state.current_voice.lock().unwrap().clone();
+    let old_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
     let old: Option<Shortcut> = old_text.parse().ok();
-    let main_text = state.current.lock().unwrap().clone();
+    let main_text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if hotkey_conflicts(&text, &main_text) {
         return Err(tr(&app, "error.hotkey_conflict", &[]));
     }
@@ -3177,7 +3305,7 @@ async fn set_voice_hotkey(app: AppHandle, hotkey: String) -> Result<String, Stri
         }
     }
     state.suspended.store(false, Ordering::SeqCst);
-    *state.current_voice.lock().unwrap() = text.clone();
+    *state.current_voice.lock().unwrap_or_else(|err| err.into_inner()) = text.clone();
     let mut cfg = read_config_file(&app)?;
     cfg.voice_hotkey = text.clone();
     save_config_file(&app, &cfg)?;
@@ -3187,11 +3315,11 @@ async fn set_voice_hotkey(app: AppHandle, hotkey: String) -> Result<String, Stri
 #[tauri::command]
 async fn suspend_hotkey(app: AppHandle) -> Result<(), String> {
     let state = app.state::<HotkeyState>();
-    let text = state.current.lock().unwrap().clone();
+    let text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if let Ok(shortcut) = text.parse::<Shortcut>() {
         let _ = app.global_shortcut().unregister(shortcut);
     }
-    let voice_text = state.current_voice.lock().unwrap().clone();
+    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
         let _ = app.global_shortcut().unregister(shortcut);
     }
@@ -3209,13 +3337,13 @@ fn restore_current_hotkey(app: &AppHandle) {
     if !state.suspended.swap(false, Ordering::SeqCst) {
         return;
     }
-    let text = state.current.lock().unwrap().clone();
+    let text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if let Ok(shortcut) = text.parse::<Shortcut>() {
         if let Err(err) = app.global_shortcut().register(shortcut) {
             eprintln!("Не удалось восстановить {text}: {err}");
         }
     }
-    let voice_text = state.current_voice.lock().unwrap().clone();
+    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
     if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
         if let Err(err) = app.global_shortcut().register(shortcut) {
             eprintln!("Не удалось восстановить {voice_text}: {err}");
@@ -3346,6 +3474,15 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.emit("ping:reset", ());
     let _ = window.show();
     let _ = window.set_focus();
+    let warning = app
+        .state::<HotkeyState>()
+        .startup_warning
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .take();
+    if let Some(message) = warning {
+        let _ = window.emit("ping:error", message);
+    }
     if let Some(toast) = app.get_webview_window("toast") {
         place_toast(app);
         let _ = toast.emit("toast:hide", ());
@@ -4188,38 +4325,41 @@ async fn take_screenshot(
 ) -> Result<(), String> {
     close_menu_windows(&app);
     if let Some(rect) = region {
-        let capture = match app.state::<ScreenshotState>().0.lock() {
-            Ok(mut guard) => guard.capture.take(),
-            Err(_) => None,
-        }
-        .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
-        let rx = rect.x.clamp(0.0, 1.0);
-        let ry = rect.y.clamp(0.0, 1.0);
-        let rw = rect.width.clamp(0.0, 1.0 - rx);
-        let rh = rect.height.clamp(0.0, 1.0 - ry);
-        if rw * (capture.width as f64) < 4.0 || rh * (capture.height as f64) < 4.0 {
-            return Err(tr(&app, "error.screenshot", &[]));
-        }
-        let px = (rx * capture.width as f64).round() as u32;
-        let py = (ry * capture.height as f64).round() as u32;
-        let pw = ((rw * capture.width as f64).round() as u32)
-            .clamp(1, capture.width.saturating_sub(px).max(1));
-        let ph = ((rh * capture.height as f64).round() as u32)
-            .clamp(1, capture.height.saturating_sub(py).max(1));
-        let cropped = crop_rgba(&capture.rgba, capture.width, capture.height, px, py, pw, ph)
-            .map_err(|_| tr(&app, "error.screenshot", &[]))?;
-        let png = encode_png_rgba(pw, ph, &cropped)
-            .map_err(|_| tr(&app, "error.screenshot", &[]))?;
-        use base64::Engine as _;
-        let data_url = format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(png)
-        );
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.emit("ping:screenshot", data_url);
-        }
+        let result: Result<(), String> = (|| {
+            let capture = match app.state::<ScreenshotState>().0.lock() {
+                Ok(mut guard) => guard.capture.take(),
+                Err(_) => None,
+            }
+            .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+            let rx = rect.x.clamp(0.0, 1.0);
+            let ry = rect.y.clamp(0.0, 1.0);
+            let rw = rect.width.clamp(0.0, 1.0 - rx);
+            let rh = rect.height.clamp(0.0, 1.0 - ry);
+            if rw * (capture.width as f64) < 4.0 || rh * (capture.height as f64) < 4.0 {
+                return Err(tr(&app, "error.screenshot", &[]));
+            }
+            let px = (rx * capture.width as f64).round() as u32;
+            let py = (ry * capture.height as f64).round() as u32;
+            let pw = ((rw * capture.width as f64).round() as u32)
+                .clamp(1, capture.width.saturating_sub(px).max(1));
+            let ph = ((rh * capture.height as f64).round() as u32)
+                .clamp(1, capture.height.saturating_sub(py).max(1));
+            let cropped = crop_rgba(&capture.rgba, capture.width, capture.height, px, py, pw, ph)
+                .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+            let png = encode_png_rgba(pw, ph, &cropped)
+                .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+            use base64::Engine as _;
+            let data_url = format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(png)
+            );
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.emit("ping:screenshot", data_url);
+            }
+            Ok(())
+        })();
         close_screenshot_overlay(&app);
-        return Ok(());
+        return result;
     }
     // Let the popup disappear before capturing the screen.
     tokio::time::sleep(Duration::from_millis(120)).await;
@@ -4455,6 +4595,9 @@ fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
 
 #[tauri::command]
 fn set_height(window: Window, height: f64, expanded: bool) -> Result<(), String> {
+    if !height.is_finite() || height < 0.0 {
+        return Err("invalid window height".into());
+    }
     let app = window.app_handle();
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     let h_anchor = app.state::<HorizontalAnchor>().0.load(Ordering::SeqCst);
@@ -4777,7 +4920,7 @@ pub fn run() {
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
                         let state = app.state::<HotkeyState>();
-                        let voice = state.current_voice.lock().unwrap().clone();
+                        let voice = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
                         if voice.parse::<Shortcut>().ok().as_ref() == Some(shortcut) {
                             toggle_voice(app);
                         } else {
@@ -4806,12 +4949,22 @@ pub fn run() {
             };
             {
                 let state = handle.state::<HotkeyState>();
-                *state.current.lock().unwrap() = hotkey.clone();
-                *state.current_voice.lock().unwrap() = voice_hotkey.clone();
+                *state.current.lock().unwrap_or_else(|err| err.into_inner()) = hotkey.clone();
+                *state.current_voice.lock().unwrap_or_else(|err| err.into_inner()) = voice_hotkey.clone();
             }
             let shortcut: Shortcut = hotkey.parse().unwrap();
             if let Err(err) = app.global_shortcut().register(shortcut) {
-                eprintln!("Не удалось зарегистрировать {hotkey}: {err}");
+                let warning = tr(
+                    &handle,
+                    "error.hotkey_unavailable",
+                    &[("hotkey", hotkey.as_str())],
+                );
+                eprintln!("Ping: could not register {hotkey}: {err}");
+                *handle
+                    .state::<HotkeyState>()
+                    .startup_warning
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner()) = Some(warning);
             }
             if let Ok(voice_shortcut) = voice_hotkey.parse::<Shortcut>() {
                 if !hotkey_conflicts(&hotkey, &voice_hotkey) {
@@ -4861,7 +5014,7 @@ pub fn run() {
                 None::<&str>,
             )?;
             let menu = Menu::with_items(app, &[&settings_item, &autostart_item, &quit])?;
-            *app.state::<TrayItems>().items.lock().unwrap() = Some(TrayMenuItems {
+            *app.state::<TrayItems>().items.lock().unwrap_or_else(|err| err.into_inner()) = Some(TrayMenuItems {
                 settings: settings_item,
                 autostart: autostart_item,
                 quit,
@@ -5107,17 +5260,17 @@ mod tests {
             true
         }
         fn get(&self, key: &str) -> Result<Option<String>, secrets::SecretError> {
-            Ok(self.values.lock().unwrap().get(key).cloned())
+            Ok(self.values.lock().unwrap_or_else(|err| err.into_inner()).get(key).cloned())
         }
         fn set(&self, key: &str, value: &str) -> Result<(), secrets::SecretError> {
             self.values
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|err| err.into_inner())
                 .insert(key.to_string(), value.to_string());
             Ok(())
         }
         fn delete(&self, key: &str) -> Result<(), secrets::SecretError> {
-            self.values.lock().unwrap().remove(key);
+            self.values.lock().unwrap_or_else(|err| err.into_inner()).remove(key);
             Ok(())
         }
     }
@@ -5171,5 +5324,226 @@ mod tests {
         let provider = &serialized["providers"]["openrouter"];
         assert!(provider.get("api_key").is_none());
         assert_eq!(provider["secret_ref"], "provider:openrouter");
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "ping-test-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn corrupt_config_is_backed_up_and_reset_to_defaults() {
+        let dir = temp_dir("config-recover");
+        let path = dir.join("config.json");
+        let raw = "{ not valid json";
+        fs::write(&path, raw).unwrap();
+        let (cfg, backup) = parse_or_backup_config(&path, raw).unwrap();
+        assert!(!cfg.onboarding_done);
+        assert!(cfg.providers.is_empty());
+        let backup = backup.expect("backup path");
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&backup).unwrap(), raw);
+        assert!(backup
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("config.json.corrupt-"));
+
+        let valid = serde_json::to_string(&Config::default()).unwrap();
+        fs::write(&path, &valid).unwrap();
+        let (_, backup) = parse_or_backup_config(&path, &valid).unwrap();
+        assert!(backup.is_none());
+        assert!(path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_config_types_are_backed_up_too() {
+        let dir = temp_dir("config-types");
+        let path = dir.join("config.json");
+        let raw =
+            r#"{"model": "", "hotkey": "Ctrl+Space", "system_prompt": "", "close_protection": "oops"}"#;
+        fs::write(&path, raw).unwrap();
+        let (cfg, backup) = parse_or_backup_config(&path, raw).unwrap();
+        assert_eq!(cfg.close_protection, 3);
+        assert!(backup.is_some());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_replaces_and_handles_concurrent_writers() {
+        let dir = temp_dir("atomic");
+        let target = dir.join("config.json");
+        write_atomic(&dir, &target, "first").unwrap();
+        write_atomic(&dir, &target, "second").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "second");
+        let tail = "x".repeat(4000);
+        let mut handles = Vec::new();
+        for worker in 0..6 {
+            let dir = dir.clone();
+            let target = target.clone();
+            let tail = tail.clone();
+            handles.push(std::thread::spawn(move || {
+                let content = format!("{worker}-{tail}");
+                for _ in 0..40 {
+                    write_atomic(&dir, &target, &content).unwrap();
+                    let current = fs::read_to_string(&target).unwrap();
+                    let complete_worker_write = current.len() == 4002
+                        && current.as_bytes()[1] == b'-'
+                        && current[2..].bytes().all(|byte| byte == b'x');
+                    assert!(
+                        current == "second" || complete_worker_write,
+                        "torn write of {} bytes",
+                        current.len()
+                    );
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    struct FailingBackend;
+
+    impl secrets::SecretBackend for FailingBackend {
+        fn source(&self) -> secrets::SecretSource {
+            secrets::SecretSource::Keyring
+        }
+        fn probe(&self) -> bool {
+            true
+        }
+        fn get(&self, _key: &str) -> Result<Option<String>, secrets::SecretError> {
+            Ok(None)
+        }
+        fn set(&self, _key: &str, _value: &str) -> Result<(), secrets::SecretError> {
+            Err(secrets::SecretError::Store)
+        }
+        fn delete(&self, _key: &str) -> Result<(), secrets::SecretError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn failed_secret_migration_keeps_legacy_keys_intact() {
+        let mut cfg = Config::default();
+        cfg.api_key = "legacy".into();
+        cfg.search_keys.exa = "exa-secret".into();
+        let mut provider = providers::ProviderConfig::default();
+        provider.api_key = "provider-secret".into();
+        cfg.providers.insert("openai".into(), provider);
+        let store = secrets::SecretStore::new(Box::new(FailingBackend), None);
+        assert_eq!(
+            migrate_legacy_secrets_with(&mut cfg, &store),
+            Err(secrets::SecretError::Store)
+        );
+        assert_eq!(cfg.api_key, "legacy");
+        assert_eq!(cfg.search_keys.exa, "exa-secret");
+        assert_eq!(cfg.providers["openai"].api_key, "provider-secret");
+        assert_eq!(cfg.providers["openai"].secret_ref, None);
+    }
+
+    #[test]
+    fn builtin_locales_share_keys_and_cover_template() {
+        let (code_en, name_en, en) = parse_locale_raw(BUILTIN_EN).unwrap();
+        let (code_ru, name_ru, ru) = parse_locale_raw(BUILTIN_RU).unwrap();
+        assert_eq!(code_en, "en-US");
+        assert_eq!(code_ru, "ru-RU");
+        assert!(!name_en.trim().is_empty() && !name_ru.trim().is_empty());
+        let en_keys: BTreeSet<String> = en.keys().cloned().collect();
+        let ru_keys: BTreeSet<String> = ru.keys().cloned().collect();
+        assert_eq!(en_keys, ru_keys);
+        assert_eq!(&en_keys, canonical_keys());
+        for (key, value) in &en {
+            assert!(!value.trim().is_empty(), "empty en value for {key}");
+        }
+        for (key, value) in &ru {
+            assert!(!value.trim().is_empty(), "empty ru value for {key}");
+        }
+    }
+
+    #[test]
+    fn invalid_locale_and_theme_files_are_rejected() {
+        assert!(parse_locale_raw("not json").is_err());
+        assert!(parse_locale_raw(r#"{"code":"x","name":"X"}"#).is_err());
+        assert!(parse_theme_raw(r#"{"name":"T","colors":{"bg_canvas":"red"}}"#).is_err());
+        assert!(parse_theme_raw(r#"{"colors":{}}"#).is_err());
+        let (name, data) =
+            parse_theme_raw(r##"{"name":"Test","colors":{"bg_canvas":"#112233"}}"##).unwrap();
+        assert_eq!(name, "Test");
+        assert_eq!(data.colors.get("bg_canvas").map(String::as_str), Some("#112233"));
+    }
+
+    #[test]
+    fn builtin_themes_share_color_keys_and_have_no_contrast_warnings() {
+        let expected: BTreeSet<String> = THEME_COLOR_KEYS.iter().map(|k| k.to_string()).collect();
+        let mut base: Option<BTreeSet<String>> = None;
+        for (id, raw) in BUILTIN_THEME_FILES {
+            let (name, data) = parse_theme_raw(raw).unwrap_or_else(|err| panic!("{id}: {err:?}"));
+            assert!(!name.trim().is_empty(), "{id} name");
+            assert!(
+                theme_missing(&data).is_empty(),
+                "{id} missing {:?}",
+                theme_missing(&data)
+            );
+            let keys: BTreeSet<String> = data.colors.keys().cloned().collect();
+            assert_eq!(keys, expected, "{id}");
+            if let Some(first) = &base {
+                assert_eq!(first, &keys, "{id}");
+            } else {
+                base = Some(keys);
+            }
+            let entry = make_theme_entry(id.to_string(), name, true, data, None);
+            let resolved = resolve_theme_values(&entry);
+            assert!(resolved.warnings.is_empty(), "{id} has contrast warnings");
+        }
+        let template = serialize_theme_jsonc("New theme", default_theme_data());
+        let (name, data) = parse_theme_raw(&template).expect("theme template parses");
+        assert_eq!(name, "New theme");
+        assert_eq!(data.colors.len(), THEME_COLOR_KEYS.len());
+    }
+
+    #[test]
+    fn config_lock_is_reentrant_and_serializes_threads() {
+        let outer = lock_config();
+        {
+            let _inner = lock_config();
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let _guard = lock_config();
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+        drop(outer);
+        assert!(rx.recv_timeout(Duration::from_millis(1000)).is_ok());
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn crop_rgba_rejects_empty_and_truncated_regions() {
+        let pixels: Vec<u8> = (0u8..16).flat_map(|i| [i, i, i, 255]).collect();
+        assert!(crop_rgba(&pixels, 4, 4, 0, 0, 0, 2).is_err());
+        assert!(crop_rgba(&pixels, 4, 4, 0, 0, 2, 0).is_err());
+        assert!(crop_rgba(&pixels[..8], 4, 4, 0, 0, 2, 2).is_err());
+        let clamped = crop_rgba(&pixels, 4, 4, 3, 3, 99, 99).unwrap();
+        assert_eq!(clamped.len(), 4);
+        assert_eq!(&clamped[0..4], &[15, 15, 15, 255]);
     }
 }

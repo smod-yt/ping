@@ -3,6 +3,7 @@ const { getCurrentWindow } = window.__TAURI__.window;
 const { listen } = window.__TAURI__.event;
 
 const t = I18n.t;
+const { parseHeadersText } = window.PingPure;
 
 const CATEGORIES = {
   window: {
@@ -308,6 +309,9 @@ const THEME_SPACING_FIELDS = [
 const buttons = [...document.querySelectorAll('.cat')];
 const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
 const search = document.getElementById('search');
+const settingsLoadError = document.getElementById('settings-load-error');
+const settingsLoadErrorText = document.getElementById('settings-load-error-text');
+const settingsRetry = document.getElementById('settings-retry');
 const catTitle = document.getElementById('cat-title');
 const catDesc = document.getElementById('cat-desc');
 const catEmpty = document.getElementById('cat-empty');
@@ -1302,6 +1306,12 @@ async function reloadLanguage() {
   renderProviders();
 }
 
+function showSettingsLoadError(message) {
+  if (!settingsLoadError || !settingsLoadErrorText) return;
+  settingsLoadErrorText.textContent = message || '';
+  settingsLoadError.hidden = !message;
+}
+
 async function refreshLanguagesAndSettings() {
   try {
     const [list, settings] = await Promise.all([
@@ -1310,8 +1320,10 @@ async function refreshLanguagesAndSettings() {
     ]);
     languages = Array.isArray(list) ? list : [];
     state.uiLanguage = settings.ui_language || '';
+    showSettingsLoadError('');
   } catch (err) {
-    console.error('Не удалось загрузить список языков:', err);
+    console.error('Failed to load languages:', err);
+    showSettingsLoadError(t('settings.load_error', { err: String(err) }));
   }
   await reloadLanguage();
 }
@@ -2353,21 +2365,6 @@ function formatTokenNumber(value) {
   } catch {
     return String(value);
   }
-}
-
-function parseHeadersText(text) {
-  const out = {};
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    const idx = line.indexOf(':');
-    if (idx <= 0) return { ok: false, line };
-    const name = line.slice(0, idx).trim();
-    const value = line.slice(idx + 1).trim();
-    if (!name || /\s/.test(name)) return { ok: false, line };
-    out[name] = value;
-  }
-  return { ok: true, value: out };
 }
 
 function headersToText(headers) {
@@ -3844,18 +3841,20 @@ async function load() {
       addVoiceLanguage(state.voiceLanguage, state.voiceLanguage, '');
     }
     if (settings.version) versionEl.textContent = `v${settings.version}`;
+    showSettingsLoadError('');
   } catch (err) {
-    console.error('Не удалось загрузить настройки:', err);
+    console.error('Failed to load settings:', err);
+    showSettingsLoadError(t('settings.load_error', { err: String(err) }));
   }
   try {
     monitors = await invoke('list_monitors');
   } catch (err) {
-    console.error('Не удалось получить список мониторов:', err);
+    console.error('Failed to load monitors:', err);
   }
   try {
     await Theme.load();
   } catch (err) {
-    console.error('Не удалось загрузить тему интерфейса:', err);
+    console.error('Failed to load theme:', err);
   }
   await reloadLanguage();
 }
@@ -3864,4 +3863,10 @@ buildVoiceLanguages();
 setupUiLanguageControls();
 setupThemeControls();
 setupProviderControls();
+if (settingsRetry) {
+  settingsRetry.addEventListener('click', () => {
+    showSettingsLoadError('');
+    load();
+  });
+}
 load();

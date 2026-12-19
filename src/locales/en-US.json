@@ -57,11 +57,15 @@
       "attachment_too_many": "Too many attachments (maximum {max}).",
       "attachment_unsupported": "{provider} model “{model}” does not support this attachment type: {kind}.",
       "autostart": "Failed to change autostart: {err}",
+      "config_corrupt": "The configuration file is corrupted and could not be backed up: {err}",
       "config_missing": "Set api_key and model in {path}",
+      "config_read": "Could not read the configuration: {err}",
+      "config_save": "Could not save the configuration: {err}",
       "empty": "The model returned an empty response",
       "hotkey_assign": "Failed to assign the combination: {err}",
       "hotkey_conflict": "This key combination is already assigned to the other hotkey.",
       "hotkey_parse": "Could not recognize the key combination",
+      "hotkey_unavailable": "Hotkey {hotkey} could not be registered — another app may be using it.",
       "lang_builtin_delete": "A built-in language cannot be deleted.",
       "lang_builtin_edit": "A built-in language cannot be edited ? create a fork first.",
       "lang_code": "Invalid language code. Example: ru-RU or en-US.",
@@ -128,6 +132,7 @@
       "secret_unavailable": "Secure storage is unavailable: neither the system keyring nor the DPAPI fallback could be accessed.",
       "screenshot": "Could not take a screenshot.",
       "preview": "Could not open the file.",
+      "system_prompt_long": "System message is too long (maximum {max} characters).",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
     },
     // First-run onboarding
@@ -490,6 +495,8 @@
         "hint": "Which monitor to open the window on.",
         "title": "Invocation screen"
       },
+      "load_error": "Could not load settings: {err}",
+      "retry": "Retry",
       "search_aria": "Search settings",
       "search_placeholder": "Search settings...",
       "startup": {

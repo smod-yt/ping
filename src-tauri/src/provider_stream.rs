@@ -1,4 +1,8 @@
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    ops::{Deref, DerefMut},
+    time::Duration,
+};
 
 use futures_util::StreamExt;
 use reqwest::Url;
@@ -54,6 +58,7 @@ fn error_message(body: &str) -> String {
 }
 
 const MAX_SOURCES: usize = 20;
+const BODY_TIMEOUT: Duration = Duration::from_secs(180);
 
 #[derive(Clone, Serialize)]
 struct SearchSource {
@@ -149,6 +154,45 @@ impl SearchState {
         if changed {
             let _ = app.emit("ping:sources", &self.items);
             self.log_found(app);
+        }
+    }
+}
+
+// Stops the search indicator on every exit path (including `?`), but only for the
+// generation that still owns the UI so a cancelled request cannot clear a newer search.
+struct SearchGuard {
+    app: AppHandle,
+    generation: u64,
+    state: SearchState,
+}
+
+impl SearchGuard {
+    fn new(app: &AppHandle, generation: u64) -> Self {
+        Self {
+            app: app.clone(),
+            generation,
+            state: SearchState::default(),
+        }
+    }
+}
+
+impl Deref for SearchGuard {
+    type Target = SearchState;
+    fn deref(&self) -> &SearchState {
+        &self.state
+    }
+}
+
+impl DerefMut for SearchGuard {
+    fn deref_mut(&mut self) -> &mut SearchState {
+        &mut self.state
+    }
+}
+
+impl Drop for SearchGuard {
+    fn drop(&mut self) {
+        if current_gen(&self.app) == self.generation {
+            self.state.stop(&self.app);
         }
     }
 }
@@ -1159,6 +1203,313 @@ pub(crate) async fn test_connection(
 
 // ---------- Streaming parsers ----------
 
+#[derive(Default, Debug, PartialEq)]
+struct ParsedChunk {
+    content: String,
+    reasoning: String,
+    sources: Vec<(String, String)>,
+    done: bool,
+    error: Option<String>,
+}
+
+impl ParsedChunk {
+    fn error(message: impl Into<String>) -> Self {
+        Self {
+            error: Some(message.into()),
+            ..Self::default()
+        }
+    }
+}
+
+// Splits raw bytes on '\n' first so a multi-byte UTF-8 character split across
+// network chunks is never decoded early. Groups `data:` lines per SSE event.
+#[derive(Default)]
+struct SseDecoder {
+    buffer: Vec<u8>,
+    data: Vec<String>,
+}
+
+impl SseDecoder {
+    fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+        self.buffer.extend_from_slice(bytes);
+        let mut events = Vec::new();
+        while let Some(pos) = self.buffer.iter().position(|&b| b == b'\n') {
+            let line_bytes: Vec<u8> = self.buffer.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line_bytes);
+            let line = line.trim_end_matches(['\r', '\n']);
+            self.process_line(line, &mut events);
+        }
+        events
+    }
+
+    fn finish(&mut self) -> Vec<String> {
+        let mut events = Vec::new();
+        if !self.buffer.is_empty() {
+            let line_bytes = std::mem::take(&mut self.buffer);
+            let line = String::from_utf8_lossy(&line_bytes);
+            self.process_line(line.trim_end_matches(['\r', '\n']), &mut events);
+        }
+        self.flush(&mut events);
+        events
+    }
+
+    fn process_line(&mut self, line: &str, events: &mut Vec<String>) {
+        if line.is_empty() {
+            self.flush(events);
+            return;
+        }
+        let Some(rest) = line.strip_prefix("data:") else {
+            return;
+        };
+        let data = rest.trim();
+        if data.is_empty() {
+            return;
+        }
+        // Servers that omit blank separators still send complete JSON per data line.
+        if !self.data.is_empty() && self.pending_is_complete() {
+            self.flush(events);
+        }
+        self.data.push(data.to_string());
+        if data == "[DONE]" || self.pending_is_complete() && self.buffer.is_empty() {
+            // A complete single-line JSON event can be dispatched immediately.
+            self.flush(events);
+        }
+    }
+
+    fn pending_is_complete(&self) -> bool {
+        let joined = self.data.join("\n");
+        joined == "[DONE]" || serde_json::from_str::<Value>(&joined).is_ok()
+    }
+
+    fn flush(&mut self, events: &mut Vec<String>) {
+        if self.data.is_empty() {
+            return;
+        }
+        let joined = self.data.join("\n");
+        self.data.clear();
+        if !joined.trim().is_empty() {
+            events.push(joined);
+        }
+    }
+}
+
+fn parse_sse_data(
+    protocol: Protocol,
+    data: &str,
+    got_content: bool,
+    got_reasoning: bool,
+) -> Option<ParsedChunk> {
+    if data == "[DONE]" {
+        return Some(ParsedChunk {
+            done: true,
+            ..ParsedChunk::default()
+        });
+    }
+    let value: Value = match serde_json::from_str(data) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("Ping: ignoring malformed SSE event: {err}");
+            return None;
+        }
+    };
+    let chunk = match protocol {
+        Protocol::OpenaiCompat => {
+            if let Some(message) = value["error"]["message"].as_str() {
+                return Some(ParsedChunk::error(message));
+            }
+            if let Some(message) = value["error"].as_str() {
+                return Some(ParsedChunk::error(message));
+            }
+            let choice = &value["choices"][0];
+            let delta = &choice["delta"];
+            let mut chunk = ParsedChunk::default();
+            chunk.sources.extend(annotation_sources(delta));
+            chunk.sources.extend(annotation_sources(&choice["message"]));
+            chunk.sources.extend(annotation_sources(&value));
+            chunk.reasoning = reasoning_from_compat(delta).unwrap_or_default();
+            chunk.content = content_text(&delta["content"])
+                .filter(|text| !text.is_empty())
+                .unwrap_or_default();
+            chunk
+        }
+        Protocol::OpenaiResponses => {
+            let kind = value["type"].as_str().unwrap_or("");
+            let delta = value["delta"].as_str().filter(|text| !text.is_empty());
+            match kind {
+                "response.output_text.delta" => ParsedChunk {
+                    content: delta.unwrap_or("").to_string(),
+                    ..ParsedChunk::default()
+                },
+                "response.output_text.annotation.added" | "response.annotation.added" => {
+                    let annotation = value.get("annotation").unwrap_or(&value);
+                    ParsedChunk {
+                        sources: annotation_sources(annotation),
+                        ..ParsedChunk::default()
+                    }
+                }
+                "response.reasoning_summary_text.delta"
+                | "response.reasoning_text.delta"
+                | "response.reasoning.delta" => ParsedChunk {
+                    reasoning: delta.unwrap_or("").to_string(),
+                    ..ParsedChunk::default()
+                },
+                "response.output_text.done" => ParsedChunk {
+                    content: if got_content {
+                        String::new()
+                    } else {
+                        value["text"].as_str().unwrap_or("").to_string()
+                    },
+                    ..ParsedChunk::default()
+                },
+                "response.reasoning_summary_text.done" | "response.reasoning_text.done" => {
+                    ParsedChunk {
+                        reasoning: if got_reasoning {
+                            String::new()
+                        } else {
+                            value["text"].as_str().unwrap_or("").to_string()
+                        },
+                        ..ParsedChunk::default()
+                    }
+                }
+                "response.completed" | "response.incomplete" => {
+                    let response = &value["response"];
+                    if let Some(err) = responses_error(response) {
+                        let mut chunk = ParsedChunk::error(err);
+                        chunk.done = true;
+                        return Some(chunk);
+                    }
+                    let mut chunk = ParsedChunk {
+                        done: true,
+                        ..ParsedChunk::default()
+                    };
+                    chunk.sources.extend(responses_sources(&response["output"]));
+                    chunk.sources.extend(annotation_sources(response));
+                    let (content, reasoning) = responses_output(&response["output"]);
+                    if !got_reasoning {
+                        chunk.reasoning = reasoning;
+                    }
+                    if !got_content {
+                        chunk.content = content;
+                    }
+                    chunk
+                }
+                "response.failed" => {
+                    let response = &value["response"];
+                    let err = responses_error(response).unwrap_or_else(|| response.to_string());
+                    let mut chunk = ParsedChunk::error(err);
+                    chunk.done = true;
+                    chunk
+                }
+                "error" | "response.error" => {
+                    let err = value["error"]["message"]
+                        .as_str()
+                        .or_else(|| value["message"].as_str())
+                        .or_else(|| value["error"].as_str())
+                        .map(String::from)
+                        .unwrap_or_else(|| value.to_string());
+                    ParsedChunk::error(err)
+                }
+                _ => ParsedChunk::default(),
+            }
+        }
+        Protocol::AnthropicNative => {
+            let mut chunk = ParsedChunk::default();
+            match value["type"].as_str().unwrap_or("") {
+                "content_block_delta" => {
+                    let delta = &value["delta"];
+                    match delta["type"].as_str().unwrap_or("") {
+                        "text_delta" => {
+                            chunk.content = delta["text"].as_str().unwrap_or("").to_string();
+                        }
+                        "thinking_delta" => {
+                            chunk.reasoning = delta["thinking"].as_str().unwrap_or("").to_string();
+                        }
+                        "citations_delta" => {
+                            if let Some(source) = citation_object_source(&delta["citation"]) {
+                                chunk.sources.push(source);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                "content_block_start" => {
+                    let block = &value["content_block"];
+                    match block["type"].as_str().unwrap_or("") {
+                        "text" => {
+                            chunk.content = block["text"].as_str().unwrap_or("").to_string();
+                        }
+                        "thinking" => {
+                            chunk.reasoning = block["thinking"].as_str().unwrap_or("").to_string();
+                        }
+                        "web_search_tool_result" => {
+                            if let Some(results) = block["content"].as_array() {
+                                for result in results {
+                                    if let Some(url) = result["url"].as_str() {
+                                        chunk.sources.push((
+                                            url.to_string(),
+                                            result["title"].as_str().unwrap_or("").to_string(),
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                "message_stop" => chunk.done = true,
+                "error" => {
+                    let err = value["error"]["message"]
+                        .as_str()
+                        .or_else(|| value["message"].as_str())
+                        .map(String::from)
+                        .unwrap_or_else(|| value.to_string());
+                    chunk.error = Some(err);
+                }
+                _ => {}
+            }
+            chunk
+        }
+        Protocol::GeminiNative => {
+            let mut chunk = ParsedChunk {
+                sources: gemini_sources(&value),
+                ..ParsedChunk::default()
+            };
+            match gemini_chunk(&value) {
+                Ok((content, reasoning)) => {
+                    chunk.content = content;
+                    chunk.reasoning = reasoning;
+                }
+                Err(err) => chunk.error = Some(err),
+            }
+            chunk
+        }
+        Protocol::CohereNative => {
+            let mut chunk = ParsedChunk::default();
+            match value["type"].as_str().unwrap_or("") {
+                "content-delta" => {
+                    let content = &value["delta"]["message"]["content"];
+                    chunk.sources.extend(annotation_sources(content));
+                    chunk.sources.extend(annotation_sources(&value["delta"]["message"]));
+                    chunk.reasoning = content["thinking"].as_str().unwrap_or("").to_string();
+                    chunk.content = content["text"].as_str().unwrap_or("").to_string();
+                }
+                "message-end" => chunk.done = true,
+                "error" => {
+                    let err = value["error"]["message"]
+                        .as_str()
+                        .or_else(|| value["message"].as_str())
+                        .map(String::from)
+                        .unwrap_or_else(|| value.to_string());
+                    chunk.error = Some(err);
+                }
+                _ => {}
+            }
+            chunk
+        }
+    };
+    Some(chunk)
+}
+
 fn reasoning_from_compat(message: &Value) -> Option<String> {
     if let Some(text) = message["reasoning"].as_str().filter(|t| !t.is_empty()) {
         return Some(text.to_string());
@@ -1186,37 +1537,6 @@ fn reasoning_from_compat(message: &Value) -> Option<String> {
         }
     }
     None
-}
-
-fn handle_compat_event(
-    app: &AppHandle,
-    plan: &GenerationPlan,
-    value: &Value,
-    got_content: &mut bool,
-    got_reasoning: &mut bool,
-    search: &mut SearchState,
-) -> Result<bool, String> {
-    if let Some(message) = value["error"]["message"].as_str() {
-        return Err(provider_error(app, plan, message));
-    }
-    if let Some(message) = value["error"].as_str() {
-        return Err(provider_error(app, plan, message));
-    }
-    let choice = &value["choices"][0];
-    let delta = &choice["delta"];
-    search.add_all(app, &annotation_sources(delta));
-    search.add_all(app, &annotation_sources(&choice["message"]));
-    search.add_all(app, &annotation_sources(value));
-    if let Some(reasoning) = reasoning_from_compat(delta) {
-        *got_reasoning = true;
-        let _ = app.emit("ping:reasoning", reasoning);
-    }
-    if let Some(text) = content_text(&delta["content"]).filter(|t| !t.is_empty()) {
-        *got_content = true;
-        search.stop(app);
-        let _ = app.emit("ping:chunk", text);
-    }
-    Ok(false)
 }
 
 fn responses_output(output: &Value) -> (String, String) {
@@ -1284,171 +1604,6 @@ fn responses_error(response: &Value) -> Option<String> {
     }
 }
 
-fn handle_responses_event(
-    app: &AppHandle,
-    plan: &GenerationPlan,
-    value: &Value,
-    got_content: &mut bool,
-    got_reasoning: &mut bool,
-    search: &mut SearchState,
-) -> Result<bool, String> {
-    let kind = value["type"].as_str().unwrap_or("");
-    let delta = value["delta"].as_str();
-    match kind {
-        "response.output_text.delta" => {
-            if let Some(text) = delta.filter(|t| !t.is_empty()) {
-                *got_content = true;
-                search.stop(app);
-                let _ = app.emit("ping:chunk", text);
-            }
-        }
-        "response.output_text.annotation.added" | "response.annotation.added" => {
-            let annotation = value.get("annotation").unwrap_or(value);
-            search.add_all(app, &annotation_sources(annotation));
-        }
-        "response.reasoning_summary_text.delta"
-        | "response.reasoning_text.delta"
-        | "response.reasoning.delta" => {
-            if let Some(text) = delta.filter(|t| !t.is_empty()) {
-                *got_reasoning = true;
-                let _ = app.emit("ping:reasoning", text);
-            }
-        }
-        "response.output_text.done" => {
-            if !*got_content {
-                if let Some(text) = value["text"].as_str().filter(|t| !t.is_empty()) {
-                    *got_content = true;
-                    search.stop(app);
-                    let _ = app.emit("ping:chunk", text);
-                }
-            }
-        }
-        "response.reasoning_summary_text.done" | "response.reasoning_text.done" => {
-            if !*got_reasoning {
-                if let Some(text) = value["text"].as_str().filter(|t| !t.is_empty()) {
-                    *got_reasoning = true;
-                    let _ = app.emit("ping:reasoning", text);
-                }
-            }
-        }
-        "response.completed" | "response.incomplete" => {
-            let response = &value["response"];
-            if let Some(err) = responses_error(response) {
-                return Err(provider_error(app, plan, &err));
-            }
-            search.add_all(app, &responses_sources(&response["output"]));
-            search.add_all(app, &annotation_sources(response));
-            let (content, reasoning) = responses_output(&response["output"]);
-            if !*got_reasoning && !reasoning.is_empty() {
-                *got_reasoning = true;
-                let _ = app.emit("ping:reasoning", reasoning);
-            }
-            if !*got_content && !content.is_empty() {
-                *got_content = true;
-                search.stop(app);
-                let _ = app.emit("ping:chunk", content);
-            }
-            return Ok(true);
-        }
-        "response.failed" => {
-            let response = &value["response"];
-            let err = responses_error(response).unwrap_or_else(|| response.to_string());
-            return Err(provider_error(app, plan, &err));
-        }
-        "error" | "response.error" => {
-            let err = value["error"]["message"]
-                .as_str()
-                .or_else(|| value["message"].as_str())
-                .or_else(|| value["error"].as_str())
-                .map(String::from)
-                .unwrap_or_else(|| value.to_string());
-            return Err(provider_error(app, plan, &err));
-        }
-        _ => {}
-    }
-    Ok(false)
-}
-
-fn handle_anthropic_event(
-    app: &AppHandle,
-    plan: &GenerationPlan,
-    value: &Value,
-    got_content: &mut bool,
-    got_reasoning: &mut bool,
-    search: &mut SearchState,
-) -> Result<bool, String> {
-    match value["type"].as_str().unwrap_or("") {
-        "content_block_delta" => {
-            let delta = &value["delta"];
-            match delta["type"].as_str().unwrap_or("") {
-                "text_delta" => {
-                    if let Some(text) = delta["text"].as_str().filter(|t| !t.is_empty()) {
-                        *got_content = true;
-                        search.stop(app);
-                        let _ = app.emit("ping:chunk", text);
-                    }
-                }
-                "thinking_delta" => {
-                    if let Some(text) = delta["thinking"].as_str().filter(|t| !t.is_empty()) {
-                        *got_reasoning = true;
-                        let _ = app.emit("ping:reasoning", text);
-                    }
-                }
-                "citations_delta" => {
-                    if let Some((url, title)) = citation_object_source(&delta["citation"]) {
-                        search.add_all(app, &[(url, title)]);
-                    }
-                }
-                _ => {}
-            }
-        }
-        "content_block_start" => {
-            let block = &value["content_block"];
-            match block["type"].as_str().unwrap_or("") {
-                "text" => {
-                    if let Some(text) = block["text"].as_str().filter(|t| !t.is_empty()) {
-                        *got_content = true;
-                        search.stop(app);
-                        let _ = app.emit("ping:chunk", text);
-                    }
-                }
-                "thinking" => {
-                    if let Some(text) = block["thinking"].as_str().filter(|t| !t.is_empty()) {
-                        *got_reasoning = true;
-                        let _ = app.emit("ping:reasoning", text);
-                    }
-                }
-                "web_search_tool_result" => {
-                    let mut items = Vec::new();
-                    if let Some(results) = block["content"].as_array() {
-                        for result in results {
-                            if let Some(url) = result["url"].as_str() {
-                                items.push((
-                                    url.to_string(),
-                                    result["title"].as_str().unwrap_or("").to_string(),
-                                ));
-                            }
-                        }
-                    }
-                    search.add_all(app, &items);
-                }
-                _ => {}
-            }
-        }
-        "message_stop" => return Ok(true),
-        "error" => {
-            let err = value["error"]["message"]
-                .as_str()
-                .or_else(|| value["message"].as_str())
-                .map(String::from)
-                .unwrap_or_else(|| value.to_string());
-            return Err(provider_error(app, plan, &err));
-        }
-        _ => {}
-    }
-    Ok(false)
-}
-
 fn gemini_chunk(value: &Value) -> Result<(String, String), String> {
     if let Some(error) = value.get("error").filter(|v| !v.is_null()) {
         let msg = error["message"]
@@ -1483,44 +1638,7 @@ fn gemini_chunk(value: &Value) -> Result<(String, String), String> {
     Ok((content, reasoning))
 }
 
-fn handle_cohere_event(
-    app: &AppHandle,
-    plan: &GenerationPlan,
-    value: &Value,
-    got_content: &mut bool,
-    got_reasoning: &mut bool,
-    search: &mut SearchState,
-) -> Result<bool, String> {
-    match value["type"].as_str().unwrap_or("") {
-        "content-delta" => {
-            let content = &value["delta"]["message"]["content"];
-            search.add_all(app, &annotation_sources(content));
-            search.add_all(app, &annotation_sources(&value["delta"]["message"]));
-            if let Some(text) = content["thinking"].as_str().filter(|t| !t.is_empty()) {
-                *got_reasoning = true;
-                let _ = app.emit("ping:reasoning", text);
-            }
-            if let Some(text) = content["text"].as_str().filter(|t| !t.is_empty()) {
-                *got_content = true;
-                search.stop(app);
-                let _ = app.emit("ping:chunk", text);
-            }
-        }
-        "message-end" => return Ok(true),
-        "error" => {
-            let err = value["error"]["message"]
-                .as_str()
-                .or_else(|| value["message"].as_str())
-                .map(String::from)
-                .unwrap_or_else(|| value.to_string());
-            return Err(provider_error(app, plan, &err));
-        }
-        _ => {}
-    }
-    Ok(false)
-}
-
-fn handle_sse_data(
+fn process_sse_data(
     app: &AppHandle,
     plan: &GenerationPlan,
     data: &str,
@@ -1528,59 +1646,23 @@ fn handle_sse_data(
     got_reasoning: &mut bool,
     search: &mut SearchState,
 ) -> Result<bool, String> {
-    let Ok(value) = serde_json::from_str::<Value>(data) else {
+    let Some(chunk) = parse_sse_data(plan.protocol, data, *got_content, *got_reasoning) else {
         return Ok(false);
     };
-    match plan.protocol {
-        Protocol::OpenaiCompat => {
-            handle_compat_event(app, plan, &value, got_content, got_reasoning, search)
-        }
-        Protocol::OpenaiResponses => {
-            handle_responses_event(app, plan, &value, got_content, got_reasoning, search)
-        }
-        Protocol::AnthropicNative => {
-            handle_anthropic_event(app, plan, &value, got_content, got_reasoning, search)
-        }
-        Protocol::GeminiNative => {
-            search.add_all(app, &gemini_sources(&value));
-            let (content, reasoning) =
-                gemini_chunk(&value).map_err(|err| provider_error(app, plan, &err))?;
-            if !reasoning.is_empty() {
-                *got_reasoning = true;
-                let _ = app.emit("ping:reasoning", reasoning);
-            }
-            if !content.is_empty() {
-                *got_content = true;
-                search.stop(app);
-                let _ = app.emit("ping:chunk", content);
-            }
-            Ok(false)
-        }
-        Protocol::CohereNative => {
-            handle_cohere_event(app, plan, &value, got_content, got_reasoning, search)
-        }
+    search.add_all(app, &chunk.sources);
+    if let Some(err) = chunk.error {
+        return Err(provider_error(app, plan, &err));
     }
-}
-
-fn process_sse_line(
-    app: &AppHandle,
-    plan: &GenerationPlan,
-    line: &str,
-    got_content: &mut bool,
-    got_reasoning: &mut bool,
-    search: &mut SearchState,
-) -> Result<bool, String> {
-    let Some(rest) = line.strip_prefix("data:") else {
-        return Ok(false);
-    };
-    let data = rest.trim();
-    if data.is_empty() {
-        return Ok(false);
+    if !chunk.reasoning.is_empty() {
+        *got_reasoning = true;
+        let _ = app.emit("ping:reasoning", &chunk.reasoning);
     }
-    if data == "[DONE]" {
-        return Ok(true);
+    if !chunk.content.is_empty() {
+        *got_content = true;
+        search.stop(app);
+        let _ = app.emit("ping:chunk", &chunk.content);
     }
-    handle_sse_data(app, plan, data, got_content, got_reasoning, search)
+    Ok(chunk.done)
 }
 
 // ---------- Non-streaming responses ----------
@@ -1712,6 +1794,34 @@ fn emit_non_stream(
 
 // ---------- Public entry point ----------
 
+#[derive(Debug)]
+enum SendError {
+    Timeout,
+    Network(reqwest::Error),
+}
+
+async fn send_with_timeout(
+    request: reqwest::RequestBuilder,
+    timeout: Duration,
+) -> Result<reqwest::Response, SendError> {
+    match tokio::time::timeout(timeout, request.send()).await {
+        Ok(Ok(response)) => Ok(response),
+        Ok(Err(err)) => Err(SendError::Network(err)),
+        Err(_) => Err(SendError::Timeout),
+    }
+}
+
+async fn read_text_with_timeout(
+    response: reqwest::Response,
+    timeout: Duration,
+) -> Result<String, SendError> {
+    match tokio::time::timeout(timeout, response.text()).await {
+        Ok(Ok(text)) => Ok(text),
+        Ok(Err(err)) => Err(SendError::Network(err)),
+        Err(_) => Err(SendError::Timeout),
+    }
+}
+
 async fn run_external_search(
     app: &AppHandle,
     client: &reqwest::Client,
@@ -1810,7 +1920,7 @@ pub(crate) async fn stream_chat(
         .build()
         .map_err(|e| e.to_string())?;
 
-    let mut search = SearchState::default();
+    let mut search = SearchGuard::new(app, generation);
     if plan.effective_web_search {
         search.start(app);
         let line = tr(app, "search.log_searching", &[]);
@@ -1840,16 +1950,14 @@ pub(crate) async fn stream_chat(
     }
     let (url, body) = build_request(&plan, &messages);
 
-    let response = match client
+    let request = client
         .post(&url)
         .headers(plan.headers.clone())
-        .json(&body)
-        .send()
-        .await
-    {
+        .json(&body);
+    let response = match send_with_timeout(request, IDLE_TIMEOUT).await {
         Ok(response) => response,
-        Err(err) => {
-            search.stop(app);
+        Err(SendError::Timeout) => return Err(tr(app, "error.timeout", &[])),
+        Err(SendError::Network(err)) => {
             let err = redacted(&plan, &err.to_string());
             return Err(tr(app, "error.network", &[("err", &err)]));
         }
@@ -1859,7 +1967,6 @@ pub(crate) async fn stream_chat(
         let status = response.status().to_string();
         let text = response.text().await.unwrap_or_default();
         let err = redacted(&plan, &error_message(&text));
-        search.stop(app);
         return Err(tr(
             app,
             "error.provider_status",
@@ -1880,10 +1987,14 @@ pub(crate) async fn stream_chat(
     let mut got_reasoning = false;
 
     if !plan.supports_streaming || !is_sse {
-        let text = response.text().await.map_err(|e| {
-            let err = redacted(&plan, &e.to_string());
-            tr(app, "error.network", &[("err", &err)])
-        })?;
+        let text = match read_text_with_timeout(response, BODY_TIMEOUT).await {
+            Ok(text) => text,
+            Err(SendError::Timeout) => return Err(tr(app, "error.timeout", &[])),
+            Err(SendError::Network(err)) => {
+                let err = redacted(&plan, &err.to_string());
+                return Err(tr(app, "error.network", &[("err", &err)]));
+            }
+        };
         if current_gen(app) != generation {
             return Ok(());
         }
@@ -1904,7 +2015,7 @@ pub(crate) async fn stream_chat(
 
     let mut stream = response.bytes_stream();
     // Keep raw bytes: a network chunk may split a multi-byte UTF-8 character, while '\n' never does.
-    let mut buffer: Vec<u8> = Vec::new();
+    let mut decoder = SseDecoder::default();
     let mut hint_at = Some(tokio::time::Instant::now() + HINT_DELAY);
     let mut idle_at = tokio::time::Instant::now() + IDLE_TIMEOUT;
 
@@ -1920,15 +2031,15 @@ pub(crate) async fn stream_chat(
                     let err = redacted(&plan, &e.to_string());
                     tr(app, "error.network", &[("err", &err)])
                 })?;
-                buffer.extend_from_slice(&bytes);
 
-                while let Some(pos) = buffer.iter().position(|&b| b == b'\n') {
-                    let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
-                    let line = String::from_utf8_lossy(&line_bytes);
-                    if process_sse_line(
+                for data in decoder.push(&bytes) {
+                    if current_gen(app) != generation {
+                        return Ok(());
+                    }
+                    if process_sse_data(
                         app,
                         &plan,
-                        line.trim(),
+                        &data,
                         &mut got_content,
                         &mut got_reasoning,
                         &mut search,
@@ -1938,7 +2049,6 @@ pub(crate) async fn stream_chat(
                 }
             }
             _ = tokio::time::sleep_until(idle_at) => {
-                search.stop(app);
                 return Err(tr(app, "error.timeout", &[]));
             }
             _ = tokio::time::sleep_until(hint_at.unwrap_or(idle_at)),
@@ -1949,18 +2059,20 @@ pub(crate) async fn stream_chat(
             }
         }
     }
-    let tail = String::from_utf8_lossy(&buffer);
-    if !tail.trim().is_empty()
-        && process_sse_line(
+    for data in decoder.finish() {
+        if current_gen(app) != generation {
+            return Ok(());
+        }
+        if process_sse_data(
             app,
             &plan,
-            tail.trim(),
+            &data,
             &mut got_content,
             &mut got_reasoning,
             &mut search,
-        )?
-    {
-        return finish(app, got_content, got_reasoning, &mut search);
+        )? {
+            return finish(app, got_content, got_reasoning, &mut search);
+        }
     }
     finish(app, got_content, got_reasoning, &mut search)
 }
@@ -2458,5 +2570,237 @@ mod tests {
         let (content, reasoning) = responses_output(&output);
         assert_eq!(content, "Answer");
         assert_eq!(reasoning, "Plan");
+    }
+
+    #[test]
+    fn sse_decoder_handles_utf8_splits_multiline_and_missing_separators() {
+        let raw = "data: {\"text\":\"привет\"}\r\n\r\n: keepalive\n\ndata: {\"a\":\ndata: 1}\n\n";
+        let mut decoder = SseDecoder::default();
+        let mut events = Vec::new();
+        for chunk in raw.as_bytes().chunks(2) {
+            events.extend(decoder.push(chunk));
+        }
+        events.extend(decoder.finish());
+        assert_eq!(events, vec!["{\"text\":\"привет\"}", "{\"a\":\n1}"]);
+
+        let mut decoder = SseDecoder::default();
+        let mut events = decoder.push(b"data: {\"n\":1}\ndata: {\"n\":2}\n");
+        events.extend(decoder.finish());
+        assert_eq!(events, vec!["{\"n\":1}", "{\"n\":2}"]);
+
+        let mut decoder = SseDecoder::default();
+        let mut events = decoder.push(b"data: [DONE]");
+        events.extend(decoder.finish());
+        assert_eq!(events, vec!["[DONE]"]);
+    }
+
+    #[test]
+    fn parse_sse_data_covers_protocol_events_and_errors() {
+        let compat = parse_sse_data(
+            Protocol::OpenaiCompat,
+            r#"{"choices":[{"delta":{"content":"Hi","reasoning":"why","annotations":[{"url_citation":{"url":"https://a.example/","title":"A"}}]}}]}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(compat.content, "Hi");
+        assert_eq!(compat.reasoning, "why");
+        assert_eq!(compat.sources, vec![("https://a.example/".into(), "A".into())]);
+        assert!(!compat.done);
+        assert!(compat.error.is_none());
+        let compat_err =
+            parse_sse_data(Protocol::OpenaiCompat, r#"{"error":{"message":"bad key"}}"#, false, false)
+                .unwrap();
+        assert_eq!(compat_err.error.as_deref(), Some("bad key"));
+        let plain_err =
+            parse_sse_data(Protocol::OpenaiCompat, r#"{"error":"plain"}"#, false, false).unwrap();
+        assert_eq!(plain_err.error.as_deref(), Some("plain"));
+
+        let done_text = parse_sse_data(
+            Protocol::OpenaiResponses,
+            r#"{"type":"response.output_text.done","text":"final"}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(done_text.content, "final");
+        let dup_text = parse_sse_data(
+            Protocol::OpenaiResponses,
+            r#"{"type":"response.output_text.done","text":"final"}"#,
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(dup_text.content, "");
+        let completed = parse_sse_data(
+            Protocol::OpenaiResponses,
+            r#"{"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"fallback"}]},{"type":"search_results","results":[{"url":"https://r.example/","title":"R"}]}]}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(completed.done);
+        assert_eq!(completed.content, "fallback");
+        assert_eq!(completed.sources, vec![("https://r.example/".into(), "R".into())]);
+        let failed = parse_sse_data(
+            Protocol::OpenaiResponses,
+            r#"{"type":"response.failed","response":{"status":"failed","incomplete_details":{"reason":"server_error"}}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(failed.error.as_deref(), Some("server_error"));
+        assert!(failed.done);
+        let responses_error = parse_sse_data(
+            Protocol::OpenaiResponses,
+            r#"{"type":"error","message":"boom"}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(responses_error.error.as_deref(), Some("boom"));
+
+        let anthropic = parse_sse_data(
+            Protocol::AnthropicNative,
+            r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(anthropic.content, "Hello");
+        let thinking = parse_sse_data(
+            Protocol::AnthropicNative,
+            r#"{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hmm"}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(thinking.reasoning, "hmm");
+        let citation = parse_sse_data(
+            Protocol::AnthropicNative,
+            r#"{"type":"content_block_delta","delta":{"type":"citations_delta","citation":{"url":"https://c.example/","title":"C"}}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(citation.sources, vec![("https://c.example/".into(), "C".into())]);
+        let stop =
+            parse_sse_data(Protocol::AnthropicNative, r#"{"type":"message_stop"}"#, false, false)
+                .unwrap();
+        assert!(stop.done);
+        let anthropic_err = parse_sse_data(
+            Protocol::AnthropicNative,
+            r#"{"type":"error","error":{"message":"overloaded"}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(anthropic_err.error.as_deref(), Some("overloaded"));
+
+        let gemini = parse_sse_data(
+            Protocol::GeminiNative,
+            r#"{"candidates":[{"content":{"parts":[{"text":"Hi"},{"text":"plan","thought":true}]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://g.example/","title":"G"}}]}}]}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(gemini.content, "Hi");
+        assert_eq!(gemini.reasoning, "plan");
+        assert_eq!(gemini.sources, vec![("https://g.example/".into(), "G".into())]);
+        let gemini_err =
+            parse_sse_data(Protocol::GeminiNative, r#"{"error":{"message":"quota"}}"#, false, false)
+                .unwrap();
+        assert_eq!(gemini_err.error.as_deref(), Some("quota"));
+
+        let cohere = parse_sse_data(
+            Protocol::CohereNative,
+            r#"{"type":"content-delta","delta":{"message":{"content":{"text":"Hey","thinking":"reason"}}}}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(cohere.content, "Hey");
+        assert_eq!(cohere.reasoning, "reason");
+        let cohere_done =
+            parse_sse_data(Protocol::CohereNative, r#"{"type":"message-end"}"#, false, false)
+                .unwrap();
+        assert!(cohere_done.done);
+        let cohere_err = parse_sse_data(
+            Protocol::CohereNative,
+            r#"{"type":"error","message":"nope"}"#,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(cohere_err.error.as_deref(), Some("nope"));
+
+        let ping = parse_sse_data(Protocol::OpenaiCompat, r#"{"type":"ping"}"#, false, false)
+            .unwrap();
+        assert!(ping.content.is_empty() && ping.reasoning.is_empty());
+        assert!(parse_sse_data(Protocol::OpenaiCompat, "{not json", false, false).is_none());
+        let done = parse_sse_data(Protocol::OpenaiCompat, "[DONE]", false, false).unwrap();
+        assert!(done.done);
+    }
+
+    #[tokio::test]
+    async fn header_and_body_timeouts_fail_fast() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hold = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            drop(stream);
+        });
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let result = send_with_timeout(
+            client.get(format!("http://{addr}/hang")),
+            Duration::from_millis(80),
+        )
+        .await;
+        assert!(matches!(result, Err(SendError::Timeout)));
+        hold.join().unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hold = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\npartial");
+            let _ = stream.flush();
+            std::thread::sleep(Duration::from_millis(400));
+        });
+        let response =
+            send_with_timeout(client.get(format!("http://{addr}/slow")), Duration::from_secs(2))
+                .await
+                .unwrap();
+        let result = read_text_with_timeout(response, Duration::from_millis(80)).await;
+        assert!(matches!(result, Err(SendError::Timeout)));
+        hold.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn connection_failure_maps_to_network_error() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(1))
+            .build()
+            .unwrap();
+        let result = send_with_timeout(
+            client.get(format!("http://{addr}/")),
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(matches!(result, Err(SendError::Network(_))));
     }
 }

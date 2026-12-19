@@ -40,6 +40,7 @@ const FILE_MIMES = {
 
 let quickState = null;
 let sizeRaf = 0;
+let refreshFailed = false;
 
 function activeCard() {
   return isQuick ? quickMenu : attachMenu;
@@ -67,10 +68,28 @@ async function refresh() {
     const qs = await invoke('get_quick_settings');
     if (!qs) return;
     quickState = qs;
-    if (isQuick) renderQuickMenu();
-    else updateAttachAvailability();
+    if (isQuick) {
+      if (refreshFailed) {
+        refreshFailed = false;
+        quickErrorEl.textContent = '';
+        quickErrorEl.hidden = true;
+      }
+      renderQuickMenu();
+    } else {
+      updateAttachAvailability();
+    }
     reportSize();
-  } catch {}
+  } catch (err) {
+    console.error('Failed to load quick settings:', err);
+    refreshFailed = true;
+    if (isQuick) {
+      quickErrorEl.textContent = String(err);
+      quickErrorEl.hidden = false;
+      reportSize();
+    } else {
+      emitAttachError(String(err));
+    }
+  }
 }
 
 // ---------- Attach menu ----------
@@ -377,4 +396,4 @@ async function init() {
   }).catch(() => {});
 }
 
-init().catch(() => {});
+init().catch((err) => console.error('Failed to initialize menu:', err));

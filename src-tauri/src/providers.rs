@@ -18,8 +18,8 @@ use super::secrets::{
     self, is_valid_secret_key, provider_secret_key, redact_text, SEARCH_EXA, SEARCH_PARALLEL,
 };
 use super::{
-    config_path, load_config, read_config_file, save_config_file, secret_error_text, secret_store,
-    tr, write_atomic, Config,
+    config_path, load_config, lock_config, read_config_file, save_config_file, secret_error_text,
+    secret_store, tr, write_atomic, Config,
 };
 
 const CUSTOM_ID: &str = "custom";
@@ -1908,10 +1908,7 @@ pub(crate) fn get_quick_settings(app: AppHandle) -> Result<QuickSettings, String
     })
 }
 
-fn validate_saved_headers(
-    app: &AppHandle,
-    headers: &BTreeMap<String, String>,
-) -> Result<(), String> {
+fn saved_headers_problem(headers: &BTreeMap<String, String>) -> Option<String> {
     for (name, value) in headers {
         let lower = name.trim().to_ascii_lowercase();
         let allowed = !matches!(
@@ -1922,10 +1919,26 @@ fn validate_saved_headers(
             && valid_header_name(name.trim())
             && HeaderValue::from_str(value.trim()).is_ok();
         if !ok {
-            return Err(tr(app, "error.provider_headers", &[("header", name.as_str())]));
+            return Some(name.clone());
         }
     }
-    Ok(())
+    None
+}
+
+fn validate_saved_headers(
+    app: &AppHandle,
+    headers: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    match saved_headers_problem(headers) {
+        Some(header) => Err(tr(app, "error.provider_headers", &[("header", &header)])),
+        None => Ok(()),
+    }
+}
+
+fn valid_model_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.chars().count() <= 200
+        && !id.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 #[tauri::command]
@@ -1939,37 +1952,23 @@ pub(crate) fn save_provider(
     auth_header: Option<String>,
     headers: Option<BTreeMap<String, String>>,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let mut cfg = read_config_file(&app)?;
     let previous_endpoint = resolve_provider(&app, preset, &cfg)?;
-    let entry = cfg.providers.entry(preset.id.to_string()).or_default();
-    if entry.protocol.is_empty() {
-        entry.protocol = preset.protocol.as_str().to_string();
-    }
-    if entry.auth.is_empty() {
-        entry.auth = preset.auth.to_string();
-    }
-    if entry.auth_header.is_empty() {
-        entry.auth_header = preset.auth_header.to_string();
-    }
-
-    if let Some(key) = api_key {
-        let trimmed = key.trim();
-        let secret_key = provider_secret_key(preset.id);
-        let store = secret_store(&app)?;
-        if trimmed.is_empty() {
-            store
-                .delete(&secret_key)
-                .map_err(|err| secret_error_text(&app, err))?;
-            entry.secret_ref = None;
-        } else {
-            store
-                .set(&secret_key, trimmed)
-                .map_err(|err| secret_error_text(&app, err))?;
-            entry.secret_ref = Some(secret_key);
+    {
+        let entry = cfg.providers.entry(preset.id.to_string()).or_default();
+        if entry.protocol.is_empty() {
+            entry.protocol = preset.protocol.as_str().to_string();
         }
-        entry.api_key.clear();
+        if entry.auth.is_empty() {
+            entry.auth = preset.auth.to_string();
+        }
+        if entry.auth_header.is_empty() {
+            entry.auth_header = preset.auth_header.to_string();
+        }
     }
+    let entry = cfg.providers.entry(preset.id.to_string()).or_default();
     if let Some(raw_url) = base_url {
         let trimmed = raw_url.trim();
         if trimmed.is_empty() {
@@ -2030,6 +2029,24 @@ pub(crate) fn save_provider(
             validate_saved_headers(&app, &cleaned)?;
             entry.headers = cleaned;
         }
+    }
+    // Store the secret only after every other field has passed validation.
+    if let Some(key) = api_key {
+        let trimmed = key.trim();
+        let secret_key = provider_secret_key(preset.id);
+        let store = secret_store(&app)?;
+        if trimmed.is_empty() {
+            store
+                .delete(&secret_key)
+                .map_err(|err| secret_error_text(&app, err))?;
+            entry.secret_ref = None;
+        } else {
+            store
+                .set(&secret_key, trimmed)
+                .map_err(|err| secret_error_text(&app, err))?;
+            entry.secret_ref = Some(secret_key);
+        }
+        entry.api_key.clear();
     }
     // The legacy top-level OpenRouter key lives only in the secret store now.
     if preset.id == "openrouter" {
@@ -2107,18 +2124,22 @@ pub(crate) async fn refresh_provider_models(
     if models.is_empty() {
         return Err(tr(&app, "error.models_empty", &[("provider", name.as_str())]));
     }
-    let mut cache = read_catalog_cache(&app);
-    cache.providers.insert(
-        preset.id.to_string(),
-        CatalogEntry {
-            updated_at: now_secs(),
-            models,
-        },
-    );
-    write_catalog_cache(&app, &cache)?;
-    let cfg = read_config_file(&app)?;
-    let _ = app.emit("ping:settings", ());
-    build_state(&app, &cfg, &cache)
+    let state = {
+        let _lock = lock_config();
+        let mut cache = read_catalog_cache(&app);
+        cache.providers.insert(
+            preset.id.to_string(),
+            CatalogEntry {
+                updated_at: now_secs(),
+                models,
+            },
+        );
+        write_catalog_cache(&app, &cache)?;
+        let cfg = read_config_file(&app)?;
+        let _ = app.emit("ping:settings", ());
+        build_state(&app, &cfg, &cache)?
+    };
+    Ok(state)
 }
 
 fn error_message(body: &str) -> String {
@@ -2196,6 +2217,7 @@ pub(crate) fn update_model(
     update: ModelUpdate,
 ) -> Result<ProviderState, String> {
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     let cache = read_catalog_cache(&app);
     let in_catalog = cache
@@ -2299,12 +2321,10 @@ pub(crate) fn add_custom_model(
     model_id: String,
     alias: Option<String>,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let model_id = model_id.trim().to_string();
-    if model_id.is_empty()
-        || model_id.chars().count() > 200
-        || model_id.chars().any(|c| c.is_whitespace() || c.is_control())
-    {
+    if !valid_model_id(&model_id) {
         return Err(tr(&app, "error.model_id", &[]));
     }
     let alias = alias.unwrap_or_default().trim().to_string();
@@ -2347,6 +2367,7 @@ pub(crate) fn set_active_model(
     provider_id: String,
     model_id: String,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let mut cfg = read_config_file(&app)?;
     let cache = read_catalog_cache(&app);
@@ -2395,6 +2416,7 @@ pub(crate) fn set_search_options(
     parallel_key: Option<String>,
     exa_key: Option<String>,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let parsed = match engine.trim() {
         "auto" => SearchEngine::Auto,
         "native" => SearchEngine::Native,
@@ -2402,37 +2424,58 @@ pub(crate) fn set_search_options(
         "exa" => SearchEngine::Exa,
         _ => return Err(tr(&app, "error.search_engine", &[])),
     };
-    let store = secret_store(&app)?;
-    if let Some(key) = parallel_key {
-        let key = key.trim();
-        if key.is_empty() {
-            store
-                .delete(SEARCH_PARALLEL)
-                .map_err(|err| secret_error_text(&app, err))?;
-        } else {
-            store
-                .set(SEARCH_PARALLEL, key)
-                .map_err(|err| secret_error_text(&app, err))?;
-        }
-    }
-    if let Some(key) = exa_key {
-        let key = key.trim();
-        if key.is_empty() {
-            store
-                .delete(SEARCH_EXA)
-                .map_err(|err| secret_error_text(&app, err))?;
-        } else {
-            store
-                .set(SEARCH_EXA, key)
-                .map_err(|err| secret_error_text(&app, err))?;
-        }
-    }
     let mut cfg = read_config_file(&app)?;
-    cfg.web_search_engine = parsed.as_str().to_string();
-    save_config_file(&app, &cfg)?;
+    let store = secret_store(&app)?;
+    let mut restore: Vec<(String, Option<String>)> = Vec::new();
+    let result = (|| -> Result<(), String> {
+        apply_search_secret(&app, &store, SEARCH_PARALLEL, parallel_key, &mut restore)?;
+        apply_search_secret(&app, &store, SEARCH_EXA, exa_key, &mut restore)?;
+        cfg.web_search_engine = parsed.as_str().to_string();
+        save_config_file(&app, &cfg)
+    })();
+    if let Err(err) = result {
+        for (key, previous) in restore.into_iter().rev() {
+            match previous {
+                Some(value) => {
+                    let _ = store.set(&key, &value);
+                }
+                None => {
+                    let _ = store.delete(&key);
+                }
+            }
+        }
+        return Err(err);
+    }
     let _ = app.emit("ping:settings", ());
     let cache = read_catalog_cache(&app);
     build_state(&app, &cfg, &cache)
+}
+
+fn apply_search_secret(
+    app: &AppHandle,
+    store: &secrets::SecretStore,
+    key: &str,
+    value: Option<String>,
+    restore: &mut Vec<(String, Option<String>)>,
+) -> Result<(), String> {
+    let Some(raw) = value else {
+        return Ok(());
+    };
+    let previous = store
+        .get(key)
+        .map_err(|err| secret_error_text(app, err))?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        store
+            .delete(key)
+            .map_err(|err| secret_error_text(app, err))?;
+    } else {
+        store
+            .set(key, trimmed)
+            .map_err(|err| secret_error_text(app, err))?;
+    }
+    restore.push((key.to_string(), previous));
+    Ok(())
 }
 
 fn validate_secret_key(app: &AppHandle, key: &str) -> Result<String, String> {
@@ -2454,16 +2497,20 @@ pub(crate) fn set_secret(
     key: String,
     value: String,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let key = validate_secret_key(&app, &key)?;
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(tr(&app, "error.secret_empty", &[]));
     }
     let store = secret_store(&app)?;
+    let mut cfg = read_config_file(&app)?;
+    let previous = store
+        .get(&key)
+        .map_err(|err| secret_error_text(&app, err))?;
     store
         .set(&key, trimmed)
         .map_err(|err| secret_error_text(&app, err))?;
-    let mut cfg = read_config_file(&app)?;
     if let Some(id) = key.strip_prefix(secrets::PROVIDER_PREFIX) {
         cfg.providers
             .entry(id.to_string())
@@ -2472,7 +2519,17 @@ pub(crate) fn set_secret(
         if id == "openrouter" {
             cfg.api_key.clear();
         }
-        save_config_file(&app, &cfg)?;
+        if let Err(err) = save_config_file(&app, &cfg) {
+            match previous {
+                Some(old) => {
+                    let _ = store.set(&key, &old);
+                }
+                None => {
+                    let _ = store.delete(&key);
+                }
+            }
+            return Err(err);
+        }
     }
     let _ = app.emit("ping:settings", ());
     let cache = read_catalog_cache(&app);
@@ -2481,12 +2538,16 @@ pub(crate) fn set_secret(
 
 #[tauri::command]
 pub(crate) fn delete_secret(app: AppHandle, key: String) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let key = validate_secret_key(&app, &key)?;
     let store = secret_store(&app)?;
+    let mut cfg = read_config_file(&app)?;
+    let previous = store
+        .get(&key)
+        .map_err(|err| secret_error_text(&app, err))?;
     store
         .delete(&key)
         .map_err(|err| secret_error_text(&app, err))?;
-    let mut cfg = read_config_file(&app)?;
     let mut changed = false;
     if let Some(id) = key.strip_prefix(secrets::PROVIDER_PREFIX) {
         if let Some(entry) = cfg.providers.get_mut(id) {
@@ -2501,7 +2562,12 @@ pub(crate) fn delete_secret(app: AppHandle, key: String) -> Result<ProviderState
         }
     }
     if changed {
-        save_config_file(&app, &cfg)?;
+        if let Err(err) = save_config_file(&app, &cfg) {
+            if let Some(old) = previous {
+                let _ = store.set(&key, &old);
+            }
+            return Err(err);
+        }
     }
     let _ = app.emit("ping:settings", ());
     let cache = read_catalog_cache(&app);
@@ -2536,6 +2602,7 @@ pub(crate) fn delete_model(
     provider_id: String,
     model_id: String,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let preset = preset_by_id(&provider_id).ok_or_else(|| tr(&app, "error.provider_not_found", &[]))?;
     let model_id = model_id.trim().to_string();
     let mut cfg = read_config_file(&app)?;
@@ -2602,6 +2669,7 @@ pub(crate) fn set_provider_options(
     auto_detect: bool,
     global_web_search: bool,
 ) -> Result<ProviderState, String> {
+    let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
     cfg.auto_detect_capabilities = auto_detect;
     cfg.global_web_search = global_web_search;
@@ -2822,5 +2890,60 @@ mod tests {
             Some("candidate".to_string())
         );
         assert_eq!(pick_visible_model(&models[..3], "active"), None);
+    }
+
+    #[test]
+    fn base_url_normalization_accepts_only_clean_http_roots() {
+        assert_eq!(
+            normalize_base_url("  https://api.example.com/v1/  ").as_deref(),
+            Some("https://api.example.com/v1")
+        );
+        assert_eq!(
+            normalize_base_url("http://localhost:11434/v1").as_deref(),
+            Some("http://localhost:11434/v1")
+        );
+        assert!(normalize_base_url("").is_none());
+        assert!(normalize_base_url("ftp://example.com").is_none());
+        assert!(normalize_base_url("file:///C:/temp").is_none());
+        assert!(normalize_base_url("https://example.com/v1?x=1").is_none());
+        assert!(normalize_base_url("https://example.com/v1#frag").is_none());
+        assert!(normalize_base_url("not a url").is_none());
+    }
+
+    #[test]
+    fn saved_headers_reject_hop_by_hop_and_injection() {
+        let mut ok = BTreeMap::new();
+        ok.insert("X-Title".to_string(), "Ping".to_string());
+        ok.insert("HTTP-Referer".to_string(), "https://example.com".to_string());
+        assert_eq!(saved_headers_problem(&ok), None);
+
+        for (name, value) in [
+            ("Host", "evil.example"),
+            ("Content-Length", "10"),
+            ("Connection", "close"),
+            ("Transfer-Encoding", "chunked"),
+            ("Upgrade", "h2c"),
+            ("Bad Header", "x"),
+            ("X-Test", "line1\r\nInjected: 1"),
+        ] {
+            let mut headers = BTreeMap::new();
+            headers.insert(name.to_string(), value.to_string());
+            assert_eq!(
+                saved_headers_problem(&headers).as_deref(),
+                Some(name),
+                "{name} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn model_ids_reject_whitespace_controls_and_oversize() {
+        assert!(valid_model_id("gpt-4o-mini"));
+        assert!(valid_model_id("openrouter/qwen3:72b"));
+        assert!(!valid_model_id(""));
+        assert!(!valid_model_id("a b"));
+        assert!(!valid_model_id("a\nb"));
+        assert!(!valid_model_id(&"x".repeat(201)));
+        assert!(valid_model_id(&"x".repeat(200)));
     }
 }
