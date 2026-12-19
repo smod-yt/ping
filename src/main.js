@@ -23,6 +23,34 @@ const ATTACH_MAX_FILES = 8;
 const ATTACH_MAX_SIZE = 10 * 1024 * 1024;
 const ATTACH_MAX_TOTAL = 20 * 1024 * 1024;
 const ATTACH_HISTORY_BUDGET = 24 * 1024 * 1024;
+const FILE_MIMES = {
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+const MIME_EXT = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/bmp': 'bmp',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/webm': 'webm',
+  'audio/flac': 'flac',
+};
 
 const SEND_ICON =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
@@ -129,6 +157,34 @@ function clearAttachments() {
   renderAttachments();
 }
 
+function createMediaThumb(att) {
+  const el = document.createElement('div');
+  el.className = 'attachment-thumb';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'button');
+  el.title = t('main.attach_open');
+  el.setAttribute('aria-label', `${t('main.attach_open')}: ${att.name}`);
+  const media = document.createElement(att.kind === 'image' ? 'img' : 'video');
+  media.src = att.previewUrl || att.data;
+  if (att.kind === 'image') {
+    media.alt = att.name;
+  } else {
+    media.muted = true;
+    media.playsInline = true;
+    media.preload = 'metadata';
+  }
+  const openPreview = () => openAttachmentPreview(att);
+  el.addEventListener('click', openPreview);
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openPreview();
+    }
+  });
+  el.append(media);
+  return el;
+}
+
 function renderAttachments() {
   if (!attachmentsEl) return;
   attachmentsEl.replaceChildren();
@@ -136,30 +192,7 @@ function renderAttachments() {
   pendingAttachments.forEach((att) => {
     let el;
     if (att.kind === 'image' || att.kind === 'video') {
-      el = document.createElement('div');
-      el.className = 'attachment-thumb';
-      el.tabIndex = 0;
-      el.setAttribute('role', 'button');
-      el.title = t('main.attach_open');
-      el.setAttribute('aria-label', `${t('main.attach_open')}: ${att.name}`);
-      const media = document.createElement(att.kind === 'image' ? 'img' : 'video');
-      media.src = att.previewUrl;
-      if (att.kind === 'image') {
-        media.alt = att.name;
-      } else {
-        media.muted = true;
-        media.playsInline = true;
-        media.preload = 'metadata';
-      }
-      const openPreview = () => openAttachmentPreview(att);
-      el.addEventListener('click', openPreview);
-      el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openPreview();
-        }
-      });
-      el.append(media);
+      el = createMediaThumb(att);
     } else {
       el = document.createElement('div');
       el.className = 'attachment-chip';
@@ -250,6 +283,125 @@ function openAttachmentPreview(att) {
     name: att.name || '',
     mime: att.mime || '',
   }).catch((err) => showAttachError(String(err)));
+}
+
+function resolveAttachmentKind(file) {
+  const type = String(file.type || '').toLowerCase();
+  if (type.startsWith('image/')) return { kind: 'image', mime: type };
+  if (type.startsWith('video/')) return { kind: 'video', mime: type };
+  if (type.startsWith('audio/')) return { kind: 'audio', mime: type };
+  const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const byExt = FILE_MIMES[ext];
+  const fileMimes = new Set(Object.values(FILE_MIMES));
+  if (type && fileMimes.has(type)) return { kind: 'file', mime: type };
+  if (byExt) return { kind: 'file', mime: byExt };
+  return null;
+}
+
+function pastedFileName(file, kind, mime) {
+  const name = String(file.name || '').trim();
+  if (name) return name;
+  const ext = MIME_EXT[mime] || { image: 'png', video: 'mp4', audio: 'mp3' }[kind] || 'bin';
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `pasted-${kind}-${stamp}.${ext}`;
+}
+
+function readFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+// Mirrors backend capability/protocol checks so unsupported clipboard content is refused immediately.
+function attachmentSupportedByModel(qs, kind, mime) {
+  if (!qs) return true;
+  const providers = Array.isArray(qs.providers) ? qs.providers : [];
+  const provider = providers.find((p) => p.id === qs.active_provider) || null;
+  const model = provider?.models?.find((m) => m.id === qs.active_model) || null;
+  const caps = model?.capabilities || {};
+  const capOk = {
+    image: Boolean(caps.supports_images),
+    file: Boolean(caps.supports_files),
+    audio: Boolean(caps.supports_audio),
+    video: Boolean(caps.supports_video),
+  }[kind];
+  if (!capOk) return false;
+  const protocol = provider?.protocol || '';
+  if (protocol === 'cohere_native') return kind === 'image';
+  if (protocol === 'anthropic_native') {
+    return kind === 'image' || (kind === 'file' && String(mime).toLowerCase() === 'application/pdf');
+  }
+  if (protocol === 'openai_responses' && kind === 'video') {
+    return provider?.id === 'openrouter';
+  }
+  return true;
+}
+
+function clipboardFiles(data) {
+  if (!data) return [];
+  const files = [];
+  if (data.items) {
+    for (const item of data.items) {
+      if (item.kind !== 'file') continue;
+      const file = item.getAsFile();
+      if (file) files.push(file);
+    }
+  }
+  if (!files.length && data.files) {
+    for (const file of data.files) if (file) files.push(file);
+  }
+  return files;
+}
+
+async function addPastedFiles(files) {
+  if (!files.length) return;
+  let qs = null;
+  try {
+    qs = await invoke('get_quick_settings');
+  } catch {}
+  for (const file of files) {
+    const resolved = resolveAttachmentKind(file);
+    const fallbackName = String(file.name || '').trim() || 'attachment';
+    if (!resolved) {
+      showAttachError(t('main.attach_error_type', { name: fallbackName }));
+      continue;
+    }
+    const name = pastedFileName(file, resolved.kind, resolved.mime);
+    if (!attachmentSupportedByModel(qs, resolved.kind, resolved.mime)) {
+      showAttachError(
+        t('main.attach_error_unsupported', { kind: t(`attachment.kind_${resolved.kind}`) }),
+      );
+      continue;
+    }
+    if (file.size > ATTACH_MAX_SIZE) {
+      showAttachError(
+        t('main.attach_error_size', {
+          name: fallbackName,
+          max: Math.round(ATTACH_MAX_SIZE / 1048576),
+        }),
+      );
+      continue;
+    }
+    let data;
+    try {
+      data = await readFileDataUrl(file);
+    } catch {
+      showAttachError(t('main.attach_error_read', { name: fallbackName }));
+      continue;
+    }
+    addAttachmentData({
+      kind: resolved.kind,
+      mime: resolved.mime,
+      name,
+      size: file.size,
+      data,
+    });
+  }
 }
 
 // Keeps IPC payloads bounded: older heavy attachments in history become text notes.
@@ -993,11 +1145,16 @@ async function send() {
 
   const card = document.createElement('div');
   card.className = 'prompt';
+  if (text) card.classList.add('has-text');
   card.textContent = text;
   if (files.length) {
     const namesEl = document.createElement('div');
     namesEl.className = 'prompt-files';
     files.forEach((file) => {
+      if (file.kind === 'image' || file.kind === 'video') {
+        namesEl.append(createMediaThumb(file));
+        return;
+      }
       const chip = document.createElement('span');
       chip.className = 'prompt-file';
       chip.textContent = file.name;
@@ -1121,6 +1278,13 @@ input.addEventListener('input', () => {
 
 input.addEventListener('scroll', () => {
   mirror.scrollTop = input.scrollTop;
+});
+
+input.addEventListener('paste', (e) => {
+  const files = clipboardFiles(e.clipboardData);
+  if (!files.length) return;
+  e.preventDefault();
+  addPastedFiles(files).catch(() => {});
 });
 
 attachBtn.addEventListener('click', () => toggleMenu('attach'));

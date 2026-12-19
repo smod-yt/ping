@@ -441,7 +441,33 @@ struct Protected(AtomicBool);
 
 // Native file pickers and the screenshot overlay take focus without closing the main window.
 #[derive(Default)]
-struct DialogOpen(AtomicBool);
+struct DialogOpen {
+    open: AtomicBool,
+    epoch: AtomicU64,
+}
+
+impl DialogOpen {
+    fn set(&self, on: bool) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.open.store(on, Ordering::SeqCst);
+    }
+
+    fn arm(&self) -> u64 {
+        let epoch = self.epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        self.open.store(true, Ordering::SeqCst);
+        epoch
+    }
+
+    fn is_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
+    }
+
+    fn clear_if_current(&self, epoch: u64) {
+        if self.epoch.load(Ordering::SeqCst) == epoch {
+            self.open.store(false, Ordering::SeqCst);
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct MenuAnchor {
@@ -3113,7 +3139,10 @@ fn set_protected(app: AppHandle, on: bool) {
 
 #[tauri::command]
 fn set_dialog_open(app: AppHandle, on: bool) {
-    app.state::<DialogOpen>().0.store(on, Ordering::SeqCst);
+    if !on && app.get_webview_window("screenshot").is_some() {
+        return;
+    }
+    app.state::<DialogOpen>().set(on);
 }
 
 #[cfg(windows)]
@@ -3512,21 +3541,32 @@ fn capture_rect_png(_x: i32, _y: i32, _width: u32, _height: u32) -> Result<Vec<u
     Err("screen capture is supported on Windows only".into())
 }
 
-fn close_screenshot_overlay(app: &AppHandle) {
-    // Keep the focus-loss guard during the overlay close/focus handoff, otherwise the
-    // main window can receive Focused(false) mid-transition and hide itself.
-    app.state::<DialogOpen>().0.store(true, Ordering::SeqCst);
-    if let Some(overlay) = app.get_webview_window("screenshot") {
-        let _ = overlay.close();
-    }
+fn focus_main_after_overlay(app: &AppHandle) {
     if let Some(main) = app.get_webview_window("main") {
-        let _ = main.set_focus();
+        if main.is_visible().unwrap_or(false) {
+            let _ = main.set_focus();
+        }
     }
+}
+
+fn release_dialog_guard_later(app: &AppHandle, epoch: u64) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(700)).await;
-        handle.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+        handle.state::<DialogOpen>().clear_if_current(epoch);
     });
+}
+
+fn close_screenshot_overlay(app: &AppHandle) {
+    // Keep the focus-loss guard during the overlay close/focus handoff, otherwise the
+    // main window can receive Focused(false) mid-transition and hide itself.
+    let epoch = app.state::<DialogOpen>().arm();
+    if let Some(overlay) = app.get_webview_window("screenshot") {
+        let _ = overlay.close();
+    } else {
+        focus_main_after_overlay(app);
+    }
+    release_dialog_guard_later(app, epoch);
 }
 
 #[tauri::command]
@@ -3595,7 +3635,7 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let pos = *monitor.position();
     let size = *monitor.size();
-    app.state::<DialogOpen>().0.store(true, Ordering::SeqCst);
+    app.state::<DialogOpen>().arm();
     let built = tauri::WebviewWindowBuilder::new(
         &app,
         "screenshot",
@@ -3619,7 +3659,7 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
             Ok(())
         }
         Err(err) => {
-            app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+            app.state::<DialogOpen>().set(false);
             Err(format!("{}: {err}", tr(&app, "error.screenshot", &[])))
         }
     }
@@ -4073,7 +4113,9 @@ pub fn run() {
             match (window.label(), event) {
                 ("main", tauri::WindowEvent::Focused(false)) => {
                     let app = window.app_handle();
-                    if app.state::<DialogOpen>().0.load(Ordering::SeqCst) {
+                    if app.state::<DialogOpen>().is_open()
+                        || app.get_webview_window("screenshot").is_some()
+                    {
                         return;
                     }
                     // Clicking inside a popup menu (or its webview/select) must not close the input window.
@@ -4118,12 +4160,9 @@ pub fn run() {
                 }
                 ("screenshot", tauri::WindowEvent::Destroyed) => {
                     let app = window.app_handle();
-                    app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
-                    if let Some(main) = app.get_webview_window("main") {
-                        if main.is_visible().unwrap_or(false) {
-                            let _ = main.set_focus();
-                        }
-                    }
+                    let epoch = app.state::<DialogOpen>().arm();
+                    focus_main_after_overlay(app);
+                    release_dialog_guard_later(app, epoch);
                 }
                 ("settings", tauri::WindowEvent::Destroyed) => {
                     restore_current_hotkey(window.app_handle());
@@ -4193,4 +4232,20 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ping");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_dialog_guard_release_is_ignored() {
+        let guard = DialogOpen::default();
+        let first = guard.arm();
+        let second = guard.arm();
+        guard.clear_if_current(first);
+        assert!(guard.is_open());
+        guard.clear_if_current(second);
+        assert!(!guard.is_open());
+    }
 }

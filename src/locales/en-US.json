@@ -128,6 +128,7 @@
       "attach_error_size": "File “{name}” is too large (maximum {max} MB).",
       "attach_error_total": "Attachments are too large in total (maximum {max} MB).",
       "attach_error_type": "Unsupported file type: {name}.",
+      "attach_error_unsupported": "The selected model does not support this attachment type: {kind}.",
       "attach_omitted": "[Attachment omitted from history: {name}]",
       "attach_remove": "Remove attachment",
       "attach_file": "File",

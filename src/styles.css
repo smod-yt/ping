@@ -812,10 +812,15 @@ body {
 .prompt-files {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  align-items: center;
+  gap: 6px;
   margin-top: 6px;
   color: var(--text-secondary);
   font-size: calc(12px * var(--ui-scale, 1));
+}
+
+.prompt:not(.has-text) .prompt-files {
+  margin-top: 0;
 }
 
 .prompt-file {

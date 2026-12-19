@@ -128,6 +128,7 @@
       "attach_error_size": "Файл «{name}» слишком большой (максимум {max} МБ).",
       "attach_error_total": "Вложения слишком большие в сумме (максимум {max} МБ).",
       "attach_error_type": "Неподдерживаемый тип файла: {name}.",
+      "attach_error_unsupported": "Выбранная модель не поддерживает этот тип вложений: {kind}.",
       "attach_omitted": "[Вложение пропущено в истории: {name}]",
       "attach_remove": "Удалить вложение",
       "attach_file": "Файл",
