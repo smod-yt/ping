@@ -10,9 +10,39 @@ const mirrorText = document.getElementById('mirror-text');
 const calcResult = document.getElementById('calc-result');
 const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
+const attachBtn = document.getElementById('attach');
+const quickBtn = document.getElementById('quick');
+const fileInput = document.getElementById('file-input');
+const attachmentsEl = document.getElementById('attachments');
+const attachErrorEl = document.getElementById('attach-error');
+const quickPopover = document.getElementById('quick-popover');
+const quickProvider = document.getElementById('quick-provider');
+const quickModel = document.getElementById('quick-model');
+const quickReasoning = document.getElementById('quick-reasoning');
+const quickWebSearch = document.getElementById('quick-web-search');
+const quickCalculator = document.getElementById('quick-calculator');
+const quickVoice = document.getElementById('quick-voice');
+const quickErrorEl = document.getElementById('quick-error');
 const MIC_ICON = micBtn.innerHTML;
 const CLOSE_ANIM_MS = 150;
 const CONFIRM_MS = 2500;
+const ATTACH_MAX_FILES = 8;
+const ATTACH_MAX_SIZE = 10 * 1024 * 1024;
+const ATTACH_MAX_TOTAL = 20 * 1024 * 1024;
+const ATTACH_HISTORY_BUDGET = 24 * 1024 * 1024;
+const ATTACH_FILE_MIMES = {
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
 
 const SEND_ICON =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
@@ -28,6 +58,10 @@ let calculatorOn = true;
 let voiceInputOn = true;
 let voiceLanguage = '';
 let closeProtection = 3;
+let pendingAttachments = [];
+let attachSeq = 0;
+let quickState = null;
+let quickOpen = false;
 
 function updatePlaceholder() {
   input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
@@ -45,6 +79,11 @@ function applyLanguage() {
   document.querySelectorAll('.answer-copy').forEach((btn) => {
     btn.title = t('main.answer_copy_title');
   });
+  attachBtn.title = t('main.attach');
+  quickBtn.title = t('main.quick_settings');
+  I18n.apply(quickPopover);
+  renderAttachments();
+  renderQuickSettings();
   if (answerEl) renderAnswer();
 }
 
@@ -77,6 +116,285 @@ function syncSettings() {
       return Promise.all([refreshLanguage(), refreshTheme()]);
     })
     .catch(() => {});
+  refreshQuickSettings();
+}
+
+function formatBytes(size) {
+  if (size >= 1048576) return `${(size / 1048576).toFixed(1)} MB`;
+  if (size >= 1024) return `${Math.round(size / 1024)} KB`;
+  return `${size} B`;
+}
+
+function resolveAttachmentKind(file) {
+  const type = String(file.type || '').toLowerCase();
+  if (type.startsWith('image/')) return { kind: 'image', mime: type };
+  if (type.startsWith('video/')) return { kind: 'video', mime: type };
+  if (type.startsWith('audio/')) return { kind: 'audio', mime: type };
+  const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const byExt = ATTACH_FILE_MIMES[ext];
+  const fileMimes = new Set(Object.values(ATTACH_FILE_MIMES));
+  if (type && fileMimes.has(type)) return { kind: 'file', mime: type };
+  if (byExt) return { kind: 'file', mime: byExt };
+  return null;
+}
+
+function showAttachError(message) {
+  attachErrorEl.textContent = message || '';
+  attachErrorEl.hidden = !message;
+  scheduleHeight();
+}
+
+function removeAttachment(id) {
+  const index = pendingAttachments.findIndex((att) => att.id === id);
+  if (index < 0) return;
+  const [removed] = pendingAttachments.splice(index, 1);
+  if (removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  renderAttachments();
+  syncProtected();
+}
+
+function clearAttachments() {
+  pendingAttachments.forEach((att) => {
+    if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+  });
+  pendingAttachments = [];
+  showAttachError('');
+  renderAttachments();
+}
+
+function renderAttachments() {
+  if (!attachmentsEl) return;
+  attachmentsEl.replaceChildren();
+  attachmentsEl.hidden = pendingAttachments.length === 0;
+  pendingAttachments.forEach((att) => {
+    let el;
+    if (att.kind === 'image' || att.kind === 'video') {
+      el = document.createElement('div');
+      el.className = 'attachment-thumb';
+      const media = document.createElement(att.kind === 'image' ? 'img' : 'video');
+      media.src = att.previewUrl;
+      if (att.kind === 'image') {
+        media.alt = att.name;
+      } else {
+        media.muted = true;
+        media.playsInline = true;
+        media.preload = 'metadata';
+      }
+      el.append(media);
+    } else {
+      el = document.createElement('div');
+      el.className = 'attachment-chip';
+      const badge = document.createElement('span');
+      badge.className = 'attachment-badge';
+      badge.textContent = (String(att.name).split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
+      const name = document.createElement('span');
+      name.className = 'attachment-name';
+      name.textContent = att.name;
+      const size = document.createElement('span');
+      size.className = 'attachment-size';
+      size.textContent = formatBytes(att.size);
+      el.append(badge, name, size);
+    }
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'attachment-remove';
+    removeBtn.title = t('main.attach_remove');
+    removeBtn.setAttribute('aria-label', `${t('main.attach_remove')}: ${att.name}`);
+    removeBtn.textContent = '×';
+    removeBtn.addEventListener('click', () => removeAttachment(att.id));
+    el.append(removeBtn);
+    attachmentsEl.append(el);
+  });
+  scheduleHeight();
+}
+
+function readFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function addFiles(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  showAttachError('');
+  for (const file of files) {
+    if (pendingAttachments.length >= ATTACH_MAX_FILES) {
+      showAttachError(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
+      break;
+    }
+    const resolved = resolveAttachmentKind(file);
+    if (!resolved) {
+      showAttachError(t('main.attach_error_type', { name: file.name }));
+      continue;
+    }
+    if (file.size > ATTACH_MAX_SIZE) {
+      showAttachError(
+        t('main.attach_error_size', {
+          name: file.name,
+          max: Math.round(ATTACH_MAX_SIZE / 1048576),
+        }),
+      );
+      continue;
+    }
+    const total = pendingAttachments.reduce((sum, att) => sum + att.size, 0) + file.size;
+    if (total > ATTACH_MAX_TOTAL) {
+      showAttachError(
+        t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }),
+      );
+      break;
+    }
+    let data;
+    try {
+      data = await readFileDataUrl(file);
+    } catch {
+      showAttachError(t('main.attach_error_read', { name: file.name }));
+      continue;
+    }
+    const previewUrl =
+      resolved.kind === 'image' || resolved.kind === 'video'
+        ? URL.createObjectURL(file)
+        : '';
+    pendingAttachments.push({
+      id: ++attachSeq,
+      kind: resolved.kind,
+      mime: resolved.mime,
+      name: file.name,
+      size: file.size,
+      data,
+      previewUrl,
+    });
+  }
+  renderAttachments();
+  disarmClose();
+  syncProtected();
+}
+
+// Keeps IPC payloads bounded: older heavy attachments in history become text notes.
+function pruneHistoryAttachments(list) {
+  let total = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const content = list[i].content;
+    if (!Array.isArray(content)) continue;
+    list[i].content = content.map((part) => {
+      if (
+        !part ||
+        typeof part !== 'object' ||
+        !part.data ||
+        !['image', 'file', 'audio', 'video'].includes(part.type)
+      ) {
+        return part;
+      }
+      if (total + part.data.length > ATTACH_HISTORY_BUDGET) {
+        return { type: 'text', text: t('main.attach_omitted', { name: part.name || part.type }) };
+      }
+      total += part.data.length;
+      return part;
+    });
+  }
+}
+
+function refreshQuickSettings() {
+  return invoke('get_quick_settings')
+    .then((qs) => {
+      if (!qs) return;
+      quickState = qs;
+      calculatorOn = qs.calculator !== false;
+      voiceInputOn = qs.voice_input !== false;
+      voiceLanguage = qs.voice_language || '';
+      renderQuickSettings();
+      updateCalc();
+      applyVoiceButton();
+    })
+    .catch(() => {});
+}
+
+function renderQuickSettings() {
+  if (!quickState || !quickPopover) return;
+  const providers = Array.isArray(quickState.providers) ? quickState.providers : [];
+  const activeProvider =
+    providers.find((p) => p.id === quickState.active_provider) || providers[0] || null;
+  quickProvider.replaceChildren();
+  ['main', 'gateway', 'direct', 'local', 'custom'].forEach((cat) => {
+    const items = providers.filter((p) => p.category === cat);
+    if (!items.length) return;
+    const group = document.createElement('optgroup');
+    group.label = t(`settings.providers.category.${cat}`);
+    items.forEach((p) => {
+      const option = document.createElement('option');
+      option.value = p.id;
+      option.textContent = p.name;
+      group.append(option);
+    });
+    quickProvider.append(group);
+  });
+  if (activeProvider) quickProvider.value = activeProvider.id;
+
+  const models = (activeProvider?.models || []).filter((m) => m.enabled && m.visible);
+  quickModel.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = models.length
+    ? t('main.quick_model_placeholder')
+    : t('main.quick_no_models');
+  quickModel.append(placeholder);
+  models.forEach((m) => {
+    const option = document.createElement('option');
+    option.value = m.id;
+    const name = m.alias || m.catalog_name || m.id;
+    option.textContent = name === m.id ? m.id : `${name} — ${m.id}`;
+    quickModel.append(option);
+  });
+  const activeModel = models.find((m) => m.id === quickState.active_model) || null;
+  quickModel.value = activeModel ? activeModel.id : '';
+  quickModel.disabled = models.length === 0;
+
+  const levels = ['off', 'low', 'medium', 'high'];
+  quickReasoning.replaceChildren();
+  levels.forEach((level) => {
+    const option = document.createElement('option');
+    option.value = level;
+    option.textContent = t(`settings.providers.reasoning.${level}`);
+    quickReasoning.append(option);
+  });
+  const reasoningOn = Boolean(
+    activeModel && activeModel.capabilities && activeModel.capabilities.supports_reasoning,
+  );
+  quickReasoning.value =
+    reasoningOn && levels.includes(activeModel.reasoning_level)
+      ? activeModel.reasoning_level
+      : 'off';
+  quickReasoning.disabled = !reasoningOn;
+
+  quickWebSearch.checked = quickState.global_web_search === true;
+  quickCalculator.checked = quickState.calculator !== false;
+  quickVoice.checked = quickState.voice_input !== false;
+  quickVoice.disabled = !(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function setQuickOpen(open) {
+  quickOpen = open;
+  quickPopover.hidden = !open;
+  quickBtn.classList.toggle('active', open);
+  quickBtn.setAttribute('aria-expanded', String(open));
+  if (open) refreshQuickSettings();
+  scheduleHeight();
+}
+
+async function quickInvoke(command, args) {
+  quickErrorEl.textContent = '';
+  quickErrorEl.hidden = true;
+  try {
+    await invoke(command, args);
+  } catch (err) {
+    quickErrorEl.textContent = String(err);
+    quickErrorEl.hidden = false;
+  }
+  await refreshQuickSettings();
+  scheduleHeight();
 }
 
 const pingEl = document.createElement('span');
@@ -106,9 +424,14 @@ let thoughtsOpen = false;
 let thoughtsStick = true;
 let sources = [];
 let searchActive = false;
+let searchLogText = '';
+let searchOpen = false;
+let searchStick = true;
 let webSearchEl = null;
-let searchProgressEl = null;
-let searchProgressLabel = null;
+let searchToggleEl = null;
+let searchLabelEl = null;
+let searchLogEl = null;
+let searchLogTextEl = null;
 let webSearchResultsEl = null;
 let webSearchHeadTitle = null;
 let webSearchCountEl = null;
@@ -389,7 +712,8 @@ function isProtected() {
   if (closeProtection <= 1) return false;
   if (
     recognition !== null ||
-    (input.value.trim() !== '' && calcFor(input.value) === null)
+    (input.value.trim() !== '' && calcFor(input.value) === null) ||
+    pendingAttachments.length > 0
   ) {
     return true;
   }
@@ -457,9 +781,14 @@ function clearAnswerState() {
   thoughtsStick = true;
   sources = [];
   searchActive = false;
+  searchLogText = '';
+  searchOpen = false;
+  searchStick = true;
   webSearchEl = null;
-  searchProgressEl = null;
-  searchProgressLabel = null;
+  searchToggleEl = null;
+  searchLabelEl = null;
+  searchLogEl = null;
+  searchLogTextEl = null;
   webSearchResultsEl = null;
   webSearchHeadTitle = null;
   webSearchCountEl = null;
@@ -496,12 +825,49 @@ function ensureWebSearch() {
   el.className = 'web-search';
   el.hidden = true;
   el.innerHTML =
-    `<div class="web-search-progress" hidden><span class="web-search-spinner" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-label shimmer"></span></div>` +
+    `<button class="thoughts-toggle web-search-toggle" type="button" aria-expanded="false"><span class="web-search-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="thoughts-label web-search-label"></span>${THOUGHTS_CHEVRON}</button>` +
+    `<div class="thoughts-body web-search-log" hidden><div class="thoughts-text web-search-log-text"></div></div>` +
     `<div class="web-search-results" hidden><div class="web-search-head"><span class="web-search-head-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-head-title"></span><span class="web-search-count"></span></div><div class="web-search-chips"></div></div>`;
+  const toggle = el.querySelector('.web-search-toggle');
+  const body = el.querySelector('.web-search-log');
+  toggle.addEventListener('click', () => {
+    const open = !el.classList.contains('open');
+    el.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+    if (answerEl === el.parentElement) {
+      searchOpen = open;
+      if (open && busy) {
+        searchStick = true;
+        body.scrollTop = body.scrollHeight;
+      }
+    }
+    scheduleHeight();
+  });
+  let lastTop = 0;
+  body.addEventListener('scroll', () => {
+    if (body !== searchLogEl) return;
+    const gap = body.scrollHeight - body.scrollTop - body.clientHeight;
+    if (body.scrollTop < lastTop - 0.5) {
+      searchStick = gap <= 1;
+    } else if (gap <= 1) {
+      searchStick = true;
+    } else if (searchStick) {
+      body.scrollTop = body.scrollHeight;
+    }
+    lastTop = body.scrollTop;
+  });
+  body.addEventListener('wheel', (e) => {
+    if (body === searchLogEl && e.deltaY < 0 && body.scrollHeight > body.clientHeight) {
+      searchStick = false;
+    }
+  });
   answerEl.insertBefore(el, answerEl.firstChild);
   webSearchEl = el;
-  searchProgressEl = el.querySelector('.web-search-progress');
-  searchProgressLabel = el.querySelector('.web-search-label');
+  searchToggleEl = toggle;
+  searchLabelEl = el.querySelector('.web-search-label');
+  searchLogEl = body;
+  searchLogTextEl = el.querySelector('.web-search-log-text');
   webSearchResultsEl = el.querySelector('.web-search-results');
   webSearchHeadTitle = el.querySelector('.web-search-head-title');
   webSearchCountEl = el.querySelector('.web-search-count');
@@ -510,14 +876,22 @@ function ensureWebSearch() {
 
 function renderWebSearch() {
   if (!answerEl) return;
-  if (!searchActive && !sources.length) {
+  if (!searchActive && !searchLogText && !sources.length) {
     if (webSearchEl) webSearchEl.hidden = true;
     return;
   }
   ensureWebSearch();
   webSearchEl.hidden = false;
-  searchProgressEl.hidden = !searchActive;
-  if (searchActive) searchProgressLabel.textContent = t('main.web_search_searching');
+  webSearchEl.classList.toggle('open', searchOpen);
+  searchToggleEl.setAttribute('aria-expanded', String(searchOpen));
+  searchToggleEl.classList.toggle('active', searchActive);
+  searchLabelEl.textContent = searchActive
+    ? t('main.web_search_searching')
+    : t('main.web_search_log_label');
+  searchLabelEl.classList.toggle('shimmer', searchActive);
+  searchLogEl.hidden = !searchOpen;
+  searchLogTextEl.textContent = searchLogText;
+  if (searchOpen && busy && searchStick) searchLogEl.scrollTop = searchLogEl.scrollHeight;
   const showSources = sources.length > 0;
   webSearchResultsEl.hidden = !showSources;
   if (!showSources) return;
@@ -659,19 +1033,51 @@ function showError(message) {
 
 async function send() {
   const text = input.value.trim();
-  if (!text || busy) return;
-  if (calcFor(text) !== null) return;
+  const files = pendingAttachments.map((att) => ({
+    kind: att.kind,
+    mime: att.mime,
+    name: att.name,
+    size: att.size,
+    data: att.data,
+  }));
+  if ((!text && !files.length) || busy) return;
+  if (text && calcFor(text) !== null) return;
   disarmClose();
   stopListening();
   input.value = '';
   resizeInput();
   updateCalc();
+  clearAttachments();
   stickToBottom = true;
-  messages.push({ role: 'user', content: text });
+  let userContent = text;
+  if (files.length) {
+    userContent = [];
+    if (text) userContent.push({ type: 'text', text });
+    files.forEach((file) =>
+      userContent.push({
+        type: file.kind,
+        mime: file.mime,
+        name: file.name,
+        data: file.data,
+      }),
+    );
+  }
+  messages.push({ role: 'user', content: userContent });
 
   const card = document.createElement('div');
   card.className = 'prompt';
   card.textContent = text;
+  if (files.length) {
+    const namesEl = document.createElement('div');
+    namesEl.className = 'prompt-files';
+    files.forEach((file) => {
+      const chip = document.createElement('span');
+      chip.className = 'prompt-file';
+      chip.textContent = file.name;
+      namesEl.append(chip);
+    });
+    card.append(namesEl);
+  }
   content.hidden = false;
   content.append(card);
 
@@ -693,6 +1099,7 @@ async function send() {
   scheduleHeight();
 
   try {
+    pruneHistoryAttachments(messages);
     await invoke('ask', { messages });
   } catch (err) {
     searchActive = false;
@@ -706,6 +1113,8 @@ function reset() {
   disarmClose();
   messages = [];
   busy = false;
+  clearAttachments();
+  setQuickOpen(false);
   clearAnswerState();
   content.innerHTML = '';
   content.hidden = true;
@@ -786,6 +1195,55 @@ input.addEventListener('scroll', () => {
   mirror.scrollTop = input.scrollTop;
 });
 
+attachBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const files = fileInput.files ? [...fileInput.files] : [];
+  fileInput.value = '';
+  addFiles(files);
+});
+quickBtn.addEventListener('click', () => setQuickOpen(!quickOpen));
+quickProvider.addEventListener('change', () => {
+  if (!quickState) return;
+  const provider = (quickState.providers || []).find((p) => p.id === quickProvider.value);
+  const nextModel = (provider?.models || []).find((m) => m.enabled && m.visible);
+  quickInvoke('set_active_model', {
+    providerId: quickProvider.value,
+    modelId: nextModel ? nextModel.id : '',
+  });
+});
+quickModel.addEventListener('change', () => {
+  if (!quickState) return;
+  quickInvoke('set_active_model', {
+    providerId: quickState.active_provider,
+    modelId: quickModel.value,
+  });
+});
+quickReasoning.addEventListener('change', () => {
+  if (!quickState || !quickState.active_model) return;
+  quickInvoke('update_model', {
+    providerId: quickState.active_provider,
+    modelId: quickState.active_model,
+    update: { reasoning_level: quickReasoning.value },
+  });
+});
+quickWebSearch.addEventListener('change', () => {
+  if (!quickState) return;
+  quickInvoke('set_provider_options', {
+    autoDetect: quickState.auto_detect === true,
+    globalWebSearch: quickWebSearch.checked,
+  });
+});
+[quickCalculator, quickVoice].forEach((toggle) => {
+  toggle.addEventListener('change', () => {
+    if (!quickState) return;
+    quickInvoke('set_input', {
+      calculator: quickCalculator.checked,
+      voiceInput: quickVoice.checked,
+      voiceLanguage: quickState.voice_language || voiceLanguage || '',
+    });
+  });
+});
+
 sendBtn.addEventListener('click', () => {
   if (busy) {
     invoke('cancel').catch(() => {});
@@ -821,6 +1279,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (quickOpen) {
+      setQuickOpen(false);
+      return;
+    }
     requestClose();
   }
   if (e.code === 'KeyC' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
@@ -856,6 +1318,11 @@ listen('ping:status', (event) => {
 
 listen('ping:search', (event) => {
   searchActive = Boolean(event.payload && event.payload.active);
+  renderAnswer();
+});
+
+listen('ping:search_log', (event) => {
+  searchLogText += event.payload;
   renderAnswer();
 });
 

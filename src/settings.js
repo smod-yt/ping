@@ -103,7 +103,7 @@ const SETTING_KEYWORDS = {
     'provider', 'key', 'protocol', 'authorization', 'header', 'custom',
   ],
   providers_search: [
-    'поиск', 'интернет', 'веб-поиск', 'web', 'search', 'online', 'effective_web_search',
+    'поиск', 'интернет', 'веб-поиск', 'движок', 'ключ', 'parallel', 'exa', 'web', 'search', 'online', 'engine', 'effective_web_search',
   ],
   providers_autodetect: [
     'автоопределение', 'возможности', 'override', 'переопределение', 'эвристика', 'каталог', 'auto', 'detect', 'capabilities',
@@ -364,6 +364,12 @@ const providerErrorEl = document.getElementById('provider-error');
 const webSearchToggle = document.getElementById('web-search-toggle');
 const webSearchState = document.getElementById('web-search-state');
 const webSearchInfo = document.getElementById('web-search-info');
+const searchEngineSelect = document.getElementById('search-engine-select');
+const searchParallelKey = document.getElementById('search-parallel-key');
+const searchExaKey = document.getElementById('search-exa-key');
+const searchParallelToggle = document.getElementById('search-parallel-toggle');
+const searchExaToggle = document.getElementById('search-exa-toggle');
+const searchEngineWarning = document.getElementById('search-engine-warning');
 const autoDetectToggle = document.getElementById('auto-detect-toggle');
 const autoDetectState = document.getElementById('auto-detect-state');
 const refreshModelsBtn = document.getElementById('refresh-models');
@@ -2190,7 +2196,6 @@ const REASONING_LEVELS = ['off', 'low', 'medium', 'high'];
 const CAPABILITY_LABEL_KEYS = {
   supports_images: 'images',
   supports_files: 'files',
-  supports_photo: 'photo',
   supports_video: 'video',
   supports_audio: 'audio',
   supports_reasoning: 'reasoning',
@@ -2428,15 +2433,40 @@ function renderProviderFlags() {
     ? t('settings.providers.auto_detect_on')
     : t('settings.providers.auto_detect_off');
 
+  const engine = ['auto', 'native', 'parallel', 'exa'].includes(providersState.web_search_engine)
+    ? providersState.web_search_engine
+    : 'auto';
+  const keys = providersState.search_keys || {};
+  searchEngineSelect.value = engine;
+  if (document.activeElement !== searchParallelKey) searchParallelKey.value = keys.parallel || '';
+  if (document.activeElement !== searchExaKey) searchExaKey.value = keys.exa || '';
+  let engineWarning = '';
+  if (engine === 'parallel' && !String(keys.parallel || '').trim()) {
+    engineWarning = t('settings.providers.search_engine_warning', { engine: 'Parallel' });
+  } else if (engine === 'exa' && !String(keys.exa || '').trim()) {
+    engineWarning = t('settings.providers.search_engine_warning', { engine: 'Exa' });
+  }
+  searchEngineWarning.textContent = engineWarning;
+  searchEngineWarning.hidden = !engineWarning;
+
   const provider = selectedProvider();
   const active = provider?.models.find((m) => m.id === providersState.active_model);
+  const nativeOk = Boolean(active && active.capabilities.supports_web_search);
+  const hasParallel = Boolean(String(keys.parallel || '').trim());
+  const hasExa = Boolean(String(keys.exa || '').trim());
+  const externalConfigured = engine === 'parallel'
+    ? hasParallel
+    : engine === 'exa'
+      ? hasExa
+      : hasParallel || hasExa;
+  const usesExternal = engine === 'parallel' || engine === 'exa' || (engine === 'auto' && !nativeOk && externalConfigured);
   let info;
   let warning = false;
   if (!active) {
     info = t('settings.providers.web_search_effective_off_nomodel');
   } else if (!providersState.global_web_search) {
     info = t('settings.providers.web_search_effective_off_global');
-  } else if (!active.capabilities.supports_web_search) {
+  } else if (!nativeOk && !usesExternal) {
     info = t('settings.providers.web_search_effective_off_model');
     warning = true;
   } else {
@@ -2693,6 +2723,23 @@ async function saveProviderOptions(patch) {
     const next = await invoke('set_provider_options', {
       autoDetect: nextAuto,
       globalWebSearch: nextWeb,
+    });
+    applyProviderState(next);
+  } catch (err) {
+    setProviderNotice('error', String(err));
+    renderProviders();
+  }
+}
+
+async function saveSearchOptions(patch) {
+  if (!providersState) return;
+  providerUi.providerError = '';
+  renderProviderMessages();
+  try {
+    const next = await invoke('set_search_options', {
+      engine: patch.engine ?? providersState.web_search_engine ?? 'auto',
+      parallelKey: Object.prototype.hasOwnProperty.call(patch, 'parallelKey') ? patch.parallelKey : null,
+      exaKey: Object.prototype.hasOwnProperty.call(patch, 'exaKey') ? patch.exaKey : null,
     });
     applyProviderState(next);
   } catch (err) {
@@ -3025,6 +3072,23 @@ function setupProviderControls() {
   autoDetectToggle.addEventListener('change', () =>
     saveProviderOptions({ autoDetect: autoDetectToggle.checked }),
   );
+  searchEngineSelect.addEventListener('change', () =>
+    saveSearchOptions({ engine: searchEngineSelect.value }),
+  );
+  searchParallelKey.addEventListener('change', () =>
+    saveSearchOptions({ parallelKey: searchParallelKey.value }),
+  );
+  searchExaKey.addEventListener('change', () => saveSearchOptions({ exaKey: searchExaKey.value }));
+  [
+    [searchParallelToggle, searchParallelKey],
+    [searchExaToggle, searchExaKey],
+  ].forEach(([btn, keyInput]) => {
+    btn.addEventListener('click', () => {
+      const show = keyInput.type === 'password';
+      keyInput.type = show ? 'text' : 'password';
+      btn.textContent = t(show ? 'settings.providers.api_key_hide' : 'settings.providers.api_key_show');
+    });
+  });
   refreshModelsBtn.addEventListener('click', refreshModels);
   toggleModelsBtn.addEventListener('click', () => {
     providerUi.modelsHidden = !providerUi.modelsHidden;

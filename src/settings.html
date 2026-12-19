@@ -529,6 +529,34 @@
                   <span class="switch-text" id="web-search-state"></span>
                 </label>
                 <p id="web-search-info" class="provider-info" hidden></p>
+                <label class="field">
+                  <span data-i18n="settings.providers.search_engine_label">Движок поиска</span>
+                  <select id="search-engine-select" class="provider-input">
+                    <option value="auto" data-i18n="settings.providers.search_engine_auto">Авто (нативный, иначе внешний)</option>
+                    <option value="native" data-i18n="settings.providers.search_engine_native">Нативный (инструмент провайдера)</option>
+                    <option value="parallel" data-i18n="settings.providers.search_engine_parallel">Parallel</option>
+                    <option value="exa" data-i18n="settings.providers.search_engine_exa">Exa</option>
+                  </select>
+                </label>
+                <p class="setting-hint" data-i18n="settings.providers.search_engine_hint">Авто использует нативный поиск модели, если она его поддерживает, иначе настроенный внешний движок. Внешние движки работают с любой моделью: сами ищут в интернете и передают нумерованные источники в запрос.</p>
+                <div class="provider-select-row">
+                  <label class="field">
+                    <span data-i18n="settings.providers.search_parallel_key_label">API-ключ Parallel</span>
+                    <div class="provider-input-row">
+                      <input id="search-parallel-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Parallel" data-i18n-aria-label="settings.providers.search_parallel_key_label" />
+                      <button id="search-parallel-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
+                    </div>
+                  </label>
+                  <label class="field">
+                    <span data-i18n="settings.providers.search_exa_key_label">API-ключ Exa</span>
+                    <div class="provider-input-row">
+                      <input id="search-exa-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Exa" data-i18n-aria-label="settings.providers.search_exa_key_label" />
+                      <button id="search-exa-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
+                    </div>
+                  </label>
+                </div>
+                <p class="provider-subhint" data-i18n="settings.providers.search_keys_hint">Ключи хранятся только в config.json и отправляются только своему движку поиска.</p>
+                <p id="search-engine-warning" class="provider-warning" role="status" hidden></p>
               </section>
               <section class="setting-group" data-cat="providers" data-setting="providers_autodetect">
                 <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>

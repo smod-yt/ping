@@ -6,7 +6,10 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
-use super::providers::{GenerationPlan, PresetFlavor, Protocol, ReasoningLevel};
+use super::providers::{
+    GenerationPlan, ModelCapabilities, PresetFlavor, Protocol, ReasoningLevel,
+};
+use super::search::{self, ResolvedEngine, SearchResult};
 use super::{current_gen, tr, HINT_DELAY, IDLE_TIMEOUT};
 
 fn provider_error(app: &AppHandle, plan: &GenerationPlan, err: &str) -> String {
@@ -42,6 +45,7 @@ struct SearchState {
     active: bool,
     items: Vec<SearchSource>,
     seen: HashSet<String>,
+    logged_count: usize,
 }
 
 impl SearchState {
@@ -57,6 +61,33 @@ impl SearchState {
             self.active = false;
             let _ = app.emit("ping:search", json!({ "active": false }));
         }
+    }
+
+    /// Streams a search-log line in small chunks at the same cadence as reasoning deltas.
+    fn log(&mut self, app: &AppHandle, text: &str) {
+        let chars: Vec<char> = text.chars().collect();
+        for chunk in chars.chunks(24) {
+            let piece: String = chunk.iter().collect();
+            let _ = app.emit("ping:search_log", piece);
+        }
+    }
+
+    fn log_line(&mut self, app: &AppHandle, text: &str) {
+        let line = format!("\n{text}");
+        self.log(app, &line);
+    }
+
+    fn log_found(&mut self, app: &AppHandle) {
+        if self.items.is_empty() || self.items.len() == self.logged_count {
+            return;
+        }
+        self.logged_count = self.items.len();
+        let line = tr(
+            app,
+            "search.log_found",
+            &[("count", &self.items.len().to_string())],
+        );
+        self.log_line(app, &line);
     }
 
     fn add(&mut self, url: &str, title: Option<&str>) -> bool {
@@ -96,8 +127,51 @@ impl SearchState {
         }
         if changed {
             let _ = app.emit("ping:sources", &self.items);
+            self.log_found(app);
         }
     }
+}
+
+fn native_search(plan: &GenerationPlan) -> bool {
+    plan.effective_web_search && plan.search_engine == ResolvedEngine::Native
+}
+
+fn last_user_text(messages: &[Value]) -> String {
+    messages
+        .iter()
+        .rev()
+        .find(|message| message_role(message) == "user")
+        .and_then(|message| content_text(&message["content"]))
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn build_search_context(query: &str, results: &[SearchResult]) -> String {
+    let mut out = format!(
+        "Web search results for the query: \"{query}\".\nUse these numbered sources to answer the user's question and cite them as [n] where relevant.\n"
+    );
+    for (index, result) in results.iter().take(MAX_SOURCES).enumerate() {
+        let title = if result.title.trim().is_empty() {
+            result.url.as_str()
+        } else {
+            result.title.trim()
+        };
+        out.push_str(&format!("\n[{}] {}\nURL: {}\n", index + 1, title, result.url));
+        if !result.snippet.trim().is_empty() {
+            out.push_str(&format!("Snippet: {}\n", result.snippet.trim()));
+        }
+    }
+    out
+}
+
+fn apply_search_context(messages: &mut Vec<Value>, query: &str, results: &[SearchResult]) {
+    if results.is_empty() {
+        return;
+    }
+    messages.insert(
+        0,
+        json!({ "role": "system", "content": build_search_context(query, results) }),
+    );
 }
 
 fn citation_object_source(citation: &Value) -> Option<(String, String)> {
@@ -259,12 +333,370 @@ fn message_role(message: &Value) -> &str {
     message["role"].as_str().unwrap_or("user")
 }
 
-fn message_content(message: &Value) -> Value {
-    match &message["content"] {
-        Value::String(text) => json!(text),
-        Value::Array(_) => message["content"].clone(),
-        _ => json!(content_text(&message["content"]).unwrap_or_default()),
+// ---------- Attachments ----------
+
+const MAX_ATTACHMENT_PARTS: usize = 16;
+const MAX_ATTACHMENT_DATA_CHARS: usize = 18 * 1024 * 1024;
+const MAX_ATTACHMENT_TOTAL_CHARS: usize = 36 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AttachmentKind {
+    Image,
+    File,
+    Audio,
+    Video,
+}
+
+impl AttachmentKind {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "image" => Some(Self::Image),
+            "file" => Some(Self::File),
+            "audio" => Some(Self::Audio),
+            "video" => Some(Self::Video),
+            _ => None,
+        }
     }
+
+    fn supported_by(self, caps: &ModelCapabilities) -> bool {
+        match self {
+            Self::Image => caps.supports_images,
+            Self::File => caps.supports_files,
+            Self::Audio => caps.supports_audio,
+            Self::Video => caps.supports_video,
+        }
+    }
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Self::Image => "attachment.kind_image",
+            Self::File => "attachment.kind_file",
+            Self::Audio => "attachment.kind_audio",
+            Self::Video => "attachment.kind_video",
+        }
+    }
+}
+
+fn part_attachment_kind(part: &Value) -> Option<AttachmentKind> {
+    part.get("type")
+        .and_then(|value| value.as_str())
+        .and_then(AttachmentKind::parse)
+}
+
+fn valid_mime(mime: &str) -> bool {
+    let Some((kind, subtype)) = mime.split_once('/') else {
+        return false;
+    };
+    !kind.is_empty()
+        && !subtype.is_empty()
+        && mime.len() <= 100
+        && mime
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '+' | '-' | '.' | '_'))
+}
+
+fn is_base64_text(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() % 4 != 1
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_'))
+}
+
+struct AttachmentData<'a> {
+    mime: String,
+    base64: &'a str,
+    data_url: String,
+}
+
+fn parse_attachment(part: &Value) -> Option<AttachmentData<'_>> {
+    let data = part.get("data")?.as_str()?;
+    let declared = part
+        .get("mime")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|mime| valid_mime(mime));
+    let (mime, base64) = if let Some(rest) = data.strip_prefix("data:") {
+        let (meta, b64) = rest.split_once(',')?;
+        if !meta.split(';').any(|p| p.eq_ignore_ascii_case("base64")) || !is_base64_text(b64) {
+            return None;
+        }
+        let url_mime = meta.split(';').next().unwrap_or("").trim();
+        let mime = declared
+            .or_else(|| valid_mime(url_mime).then_some(url_mime))
+            .unwrap_or("application/octet-stream");
+        (mime.to_string(), b64)
+    } else {
+        if !is_base64_text(data) {
+            return None;
+        }
+        (
+            declared.unwrap_or("application/octet-stream").to_string(),
+            data,
+        )
+    };
+    let data_url = if data.starts_with("data:") {
+        data.to_string()
+    } else {
+        format!("data:{mime};base64,{base64}")
+    };
+    Some(AttachmentData {
+        mime,
+        base64,
+        data_url,
+    })
+}
+
+fn protocol_supports(protocol: Protocol, kind: AttachmentKind, mime: &str) -> bool {
+    match protocol {
+        Protocol::OpenaiCompat | Protocol::GeminiNative => true,
+        Protocol::OpenaiResponses => kind != AttachmentKind::Video,
+        Protocol::AnthropicNative => match kind {
+            AttachmentKind::Image => true,
+            AttachmentKind::File => mime.eq_ignore_ascii_case("application/pdf"),
+            _ => false,
+        },
+        Protocol::CohereNative => kind == AttachmentKind::Image,
+    }
+}
+
+fn validate_attachments(
+    app: &AppHandle,
+    plan: &GenerationPlan,
+    messages: &[Value],
+) -> Result<(), String> {
+    let mut count = 0usize;
+    let mut total = 0usize;
+    let max_parts = MAX_ATTACHMENT_PARTS.to_string();
+    for message in messages {
+        let Some(parts) = message["content"].as_array() else {
+            continue;
+        };
+        for part in parts {
+            let Some(kind) = part_attachment_kind(part) else {
+                continue;
+            };
+            count += 1;
+            if count > MAX_ATTACHMENT_PARTS {
+                return Err(tr(
+                    app,
+                    "error.attachment_too_many",
+                    &[("max", max_parts.as_str())],
+                ));
+            }
+            let name = part["name"]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| part["mime"].as_str().unwrap_or("attachment"));
+            let over_limit = || tr(app, "error.attachment_too_large", &[("name", name)]);
+            let declared_len = part["data"].as_str().map(str::len).unwrap_or(0);
+            if declared_len > MAX_ATTACHMENT_DATA_CHARS {
+                return Err(over_limit());
+            }
+            total += declared_len;
+            if total > MAX_ATTACHMENT_TOTAL_CHARS {
+                return Err(over_limit());
+            }
+            let Some(parsed) = parse_attachment(part) else {
+                return Err(tr(app, "error.attachment_invalid", &[("name", name)]));
+            };
+            if !kind.supported_by(&plan.capabilities) {
+                let kind_label = tr(app, kind.label_key(), &[]);
+                return Err(tr(
+                    app,
+                    "error.attachment_unsupported",
+                    &[
+                        ("provider", plan.provider_name.as_str()),
+                        ("model", plan.model.as_str()),
+                        ("kind", kind_label.as_str()),
+                    ],
+                ));
+            }
+            if !protocol_supports(plan.protocol, kind, &parsed.mime) {
+                let kind_label = tr(app, kind.label_key(), &[]);
+                return Err(tr(
+                    app,
+                    "error.attachment_protocol",
+                    &[
+                        ("protocol", plan.protocol.as_str()),
+                        ("kind", kind_label.as_str()),
+                    ],
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn text_part_value(part: &Value) -> Option<String> {
+    part.get("text")
+        .and_then(|value| value.as_str())
+        .map(String::from)
+        .or_else(|| part.as_str().map(String::from))
+}
+
+fn audio_format(mime: &str) -> &'static str {
+    let lower = mime.to_ascii_lowercase();
+    if lower.contains("mpeg") || lower.contains("mp3") {
+        "mp3"
+    } else if lower.contains("ogg") {
+        "ogg"
+    } else if lower.contains("webm") {
+        "webm"
+    } else if lower.contains("flac") {
+        "flac"
+    } else {
+        "wav"
+    }
+}
+
+fn compat_part(part: &Value) -> Value {
+    let Some(kind) = part_attachment_kind(part) else {
+        if let Some(text) = text_part_value(part) {
+            return json!({ "type": "text", "text": text });
+        }
+        return part.clone();
+    };
+    let name = part["name"].as_str().unwrap_or("");
+    let Some(att) = parse_attachment(part) else {
+        return json!({ "type": "text", "text": "[invalid attachment]" });
+    };
+    match kind {
+        AttachmentKind::Image => json!({ "type": "image_url", "image_url": { "url": att.data_url } }),
+        AttachmentKind::Audio => json!({
+            "type": "input_audio",
+            "input_audio": { "data": att.base64, "format": audio_format(&att.mime) }
+        }),
+        AttachmentKind::File => json!({
+            "type": "file",
+            "file": { "filename": name, "file_data": att.data_url }
+        }),
+        AttachmentKind::Video => json!({ "type": "video_url", "video_url": { "url": att.data_url } }),
+    }
+}
+
+fn compat_content(content: &Value) -> Value {
+    match content {
+        Value::Array(parts) => Value::Array(parts.iter().map(compat_part).collect()),
+        _ => json!(content_text(content).unwrap_or_default()),
+    }
+}
+
+fn responses_part(part: &Value) -> Value {
+    let Some(kind) = part_attachment_kind(part) else {
+        if let Some(text) = text_part_value(part) {
+            return json!({ "type": "input_text", "text": text });
+        }
+        return part.clone();
+    };
+    let name = part["name"].as_str().unwrap_or("");
+    let Some(att) = parse_attachment(part) else {
+        return json!({ "type": "input_text", "text": "[invalid attachment]" });
+    };
+    match kind {
+        AttachmentKind::Image => json!({ "type": "input_image", "image_url": att.data_url }),
+        AttachmentKind::File => json!({
+            "type": "input_file",
+            "filename": name,
+            "file_data": att.data_url
+        }),
+        AttachmentKind::Audio => json!({
+            "type": "input_audio",
+            "input_audio": { "data": att.base64, "format": audio_format(&att.mime) }
+        }),
+        AttachmentKind::Video => json!({ "type": "input_text", "text": "[unsupported attachment]" }),
+    }
+}
+
+fn responses_content(content: &Value) -> Value {
+    match content {
+        Value::Array(parts) => Value::Array(parts.iter().map(responses_part).collect()),
+        _ => json!(content_text(content).unwrap_or_default()),
+    }
+}
+
+fn anthropic_part(part: &Value) -> Value {
+    let Some(kind) = part_attachment_kind(part) else {
+        if let Some(text) = text_part_value(part) {
+            return json!({ "type": "text", "text": text });
+        }
+        return part.clone();
+    };
+    let Some(att) = parse_attachment(part) else {
+        return json!({ "type": "text", "text": "[invalid attachment]" });
+    };
+    match kind {
+        AttachmentKind::Image => json!({
+            "type": "image",
+            "source": { "type": "base64", "media_type": att.mime, "data": att.base64 }
+        }),
+        AttachmentKind::File => json!({
+            "type": "document",
+            "source": { "type": "base64", "media_type": att.mime, "data": att.base64 }
+        }),
+        _ => json!({ "type": "text", "text": "[unsupported attachment]" }),
+    }
+}
+
+fn anthropic_content(content: &Value) -> Value {
+    match content {
+        Value::String(_) => content.clone(),
+        Value::Array(parts) => Value::Array(parts.iter().map(anthropic_part).collect()),
+        _ => json!(content_text(content).unwrap_or_default()),
+    }
+}
+
+fn gemini_part(part: &Value) -> Option<Value> {
+    if part_attachment_kind(part).is_none() {
+        return text_part_value(part).map(|text| json!({ "text": text }));
+    }
+    let Some(att) = parse_attachment(part) else {
+        return Some(json!({ "text": "[invalid attachment]" }));
+    };
+    Some(json!({
+        "inline_data": { "mime_type": att.mime, "data": att.base64 }
+    }))
+}
+
+fn cohere_part(part: &Value) -> Value {
+    let Some(kind) = part_attachment_kind(part) else {
+        if let Some(text) = text_part_value(part) {
+            return json!({ "type": "text", "text": text });
+        }
+        return part.clone();
+    };
+    let Some(att) = parse_attachment(part) else {
+        return json!({ "type": "text", "text": "[invalid attachment]" });
+    };
+    match kind {
+        AttachmentKind::Image => {
+            json!({ "type": "image_url", "image_url": { "url": att.data_url } })
+        }
+        _ => json!({ "type": "text", "text": "[unsupported attachment]" }),
+    }
+}
+
+fn cohere_content(content: &Value) -> Value {
+    match content {
+        Value::String(_) => content.clone(),
+        Value::Array(parts) => Value::Array(parts.iter().map(cohere_part).collect()),
+        _ => json!(content_text(content).unwrap_or_default()),
+    }
+}
+
+fn map_messages(messages: &[Value], content_fn: fn(&Value) -> Value) -> Vec<Value> {
+    messages
+        .iter()
+        .map(|message| {
+            if message["content"].is_string() {
+                return message.clone();
+            }
+            let mut out = message.clone();
+            out["content"] = content_fn(&message["content"]);
+            out
+        })
+        .collect()
 }
 
 // ---------- Reasoning / web-search request shaping ----------
@@ -295,7 +727,7 @@ fn apply_compat_reasoning(plan: &GenerationPlan, body: &mut Value) {
 }
 
 fn apply_compat_web_search(plan: &GenerationPlan, body: &mut Value) {
-    if !plan.effective_web_search {
+    if !native_search(plan) {
         return;
     }
     match plan.flavor {
@@ -310,7 +742,7 @@ fn openai_compat_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if !plan.system_prompt.trim().is_empty() {
         all.push(json!({ "role": "system", "content": plan.system_prompt }));
     }
-    all.extend(messages.iter().cloned());
+    all.extend(map_messages(messages, compat_content));
     let mut body = json!({
         "model": plan.model,
         "messages": all,
@@ -329,7 +761,7 @@ fn responses_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if !plan.system_prompt.trim().is_empty() {
         input.push(json!({ "role": "system", "content": plan.system_prompt }));
     }
-    input.extend(messages.iter().cloned());
+    input.extend(map_messages(messages, responses_content));
     let mut body = json!({
         "model": plan.model,
         "input": input,
@@ -349,7 +781,7 @@ fn responses_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
             body["reasoning"] = json!({ "effort": effort });
         }
     }
-    if plan.effective_web_search {
+    if native_search(plan) {
         body["tools"] = json!([{ "type": "web_search" }]);
     }
     body
@@ -374,7 +806,7 @@ fn split_anthropic_messages(system_prompt: &str, messages: &[Value]) -> (String,
             continue;
         }
         let role = if role == "assistant" { "assistant" } else { "user" };
-        out.push(json!({ "role": role, "content": message_content(message) }));
+        out.push(json!({ "role": role, "content": anthropic_content(&message["content"]) }));
     }
     (system.join("\n\n"), out)
 }
@@ -459,7 +891,7 @@ fn anthropic_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
             body["max_tokens"] = json!(max_tokens.max(1));
         }
     }
-    if plan.effective_web_search {
+    if native_search(plan) {
         body["tools"] = json!([{ "type": "web_search_20250305", "name": "web_search" }]);
     }
     body
@@ -485,15 +917,7 @@ fn split_gemini_messages(system_prompt: &str, messages: &[Value]) -> (String, Ve
         }
         let gemini_role = if role == "assistant" { "model" } else { "user" };
         let parts = match &message["content"] {
-            Value::Array(items) => items
-                .iter()
-                .filter_map(|item| {
-                    item.get("text")
-                        .and_then(|v| v.as_str())
-                        .or_else(|| item.as_str())
-                        .map(|text| json!({ "text": text }))
-                })
-                .collect::<Vec<_>>(),
+            Value::Array(items) => items.iter().filter_map(gemini_part).collect::<Vec<_>>(),
             _ => vec![json!({ "text": content_text(&message["content"]).unwrap_or_default() })],
         };
         contents.push(json!({ "role": gemini_role, "parts": parts }));
@@ -545,7 +969,7 @@ fn gemini_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if !generation.is_empty() {
         body["generationConfig"] = Value::Object(generation);
     }
-    if plan.effective_web_search {
+    if native_search(plan) {
         body["tools"] = json!([{ "google_search": {} }]);
     }
     body
@@ -564,7 +988,7 @@ fn cohere_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
             "system" => "system",
             _ => "user",
         };
-        all.push(json!({ "role": role, "content": message_content(message) }));
+        all.push(json!({ "role": role, "content": cohere_content(&message["content"]) }));
     }
     let mut body = json!({
         "model": plan.model,
@@ -594,7 +1018,7 @@ fn cohere_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
             }
         }
     }
-    if plan.effective_web_search {
+    if native_search(plan) {
         body["tools"] = json!([{ "type": "web_search" }]);
     }
     body
@@ -1171,13 +1595,79 @@ fn emit_non_stream(
 
 // ---------- Public entry point ----------
 
+async fn run_external_search(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    plan: &GenerationPlan,
+    messages: &mut Vec<Value>,
+    search: &mut SearchState,
+    generation: u64,
+) -> Result<bool, String> {
+    let query = last_user_text(messages);
+    if query.is_empty() {
+        return Ok(true);
+    }
+    let engine = plan.search_engine.label();
+    let query_line = tr(app, "search.log_query", &[("query", &query)]);
+    search.log_line(app, &query_line);
+    let engine_line = tr(app, "search.log_engine", &[("engine", engine)]);
+    search.log_line(app, &engine_line);
+    if plan.search_key.trim().is_empty() {
+        return Err(tr(app, "error.search_key_missing", &[("engine", engine)]));
+    }
+    let results = match search::external_search(client, plan.search_engine, &plan.search_key, &query)
+        .await
+    {
+        Ok(results) => results,
+        Err(err) => {
+            if current_gen(app) != generation {
+                return Ok(false);
+            }
+            let line = tr(app, "search.log_error", &[("err", &err)]);
+            search.log_line(app, &line);
+            return Err(tr(
+                app,
+                "error.search_failed",
+                &[("engine", engine), ("err", &err)],
+            ));
+        }
+    };
+    if current_gen(app) != generation {
+        return Ok(false);
+    }
+    let items: Vec<(String, String)> = results
+        .iter()
+        .map(|result| (result.url.clone(), result.title.clone()))
+        .collect();
+    search.add_all(app, &items);
+    for (index, result) in results.iter().take(MAX_SOURCES).enumerate() {
+        let title = if result.title.trim().is_empty() {
+            result.url.as_str()
+        } else {
+            result.title.trim()
+        };
+        let line = tr(
+            app,
+            "search.log_source",
+            &[
+                ("index", &(index + 1).to_string()),
+                ("title", title),
+                ("url", &result.url),
+            ],
+        );
+        search.log_line(app, &line);
+    }
+    apply_search_context(messages, &query, &results);
+    Ok(true)
+}
+
 pub(crate) async fn stream_chat(
     app: &AppHandle,
     plan: GenerationPlan,
-    messages: Vec<Value>,
+    mut messages: Vec<Value>,
     generation: u64,
 ) -> Result<(), String> {
-    let (url, body) = build_request(&plan, &messages);
+    validate_attachments(app, &plan, &messages)?;
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .build()
@@ -1186,7 +1676,32 @@ pub(crate) async fn stream_chat(
     let mut search = SearchState::default();
     if plan.effective_web_search {
         search.start(app);
+        let line = tr(app, "search.log_searching", &[]);
+        search.log(app, &line);
+        if plan.search_engine.is_external() {
+            let proceed = match run_external_search(
+                app,
+                &client,
+                &plan,
+                &mut messages,
+                &mut search,
+                generation,
+            )
+            .await
+            {
+                Ok(proceed) => proceed,
+                Err(err) => {
+                    search.stop(app);
+                    return Err(err);
+                }
+            };
+            if !proceed {
+                search.stop(app);
+                return Ok(());
+            }
+        }
     }
+    let (url, body) = build_request(&plan, &messages);
 
     let response = match client
         .post(&url)
@@ -1336,6 +1851,70 @@ mod tests {
             supports_reasoning: true,
             reasoning_level,
             effective_web_search,
+            search_engine: ResolvedEngine::Native,
+            search_key: String::new(),
+            capabilities: Default::default(),
+        }
+    }
+
+    #[test]
+    fn external_engine_injects_context_without_native_search_params() {
+        let mut plan = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::OpenRouter,
+            "openai/gpt-4o-mini",
+            ReasoningLevel::Off,
+            true,
+            None,
+        );
+        plan.search_engine = ResolvedEngine::Parallel;
+        plan.search_key = "key".into();
+        let results = vec![SearchResult {
+            url: "https://a.example/x".into(),
+            title: "Example A".into(),
+            snippet: "Useful fact".into(),
+        }];
+        let mut messages = vec![json!({ "role": "user", "content": "What is new?" })];
+        apply_search_context(&mut messages, "What is new?", &results);
+        let body = openai_compat_body(&plan, &messages);
+        assert!(body.get("plugins").is_none());
+        assert!(body.get("tools").is_none());
+        assert!(body.get("web_search_options").is_none());
+        let context = body["messages"][1]["content"].as_str().unwrap();
+        assert!(context.contains("[1] Example A"));
+        assert!(context.contains("https://a.example/x"));
+        assert!(context.contains("Useful fact"));
+        assert_eq!(body["messages"][2]["role"], "user");
+    }
+
+    #[test]
+    fn external_engine_omits_native_tools_in_every_protocol() {
+        let cases = [
+            (Protocol::OpenaiResponses, PresetFlavor::OpenAi, "gpt-5"),
+            (Protocol::AnthropicNative, PresetFlavor::Anthropic, "claude-sonnet-4-5"),
+            (Protocol::GeminiNative, PresetFlavor::Gemini, "gemini-2.5-flash"),
+            (Protocol::CohereNative, PresetFlavor::Cohere, "command-a"),
+        ];
+        let results = vec![SearchResult {
+            url: "https://a.example/x".into(),
+            title: "Example A".into(),
+            snippet: "Useful fact".into(),
+        }];
+        for (protocol, flavor, model) in cases {
+            let mut plan = plan(protocol, flavor, model, ReasoningLevel::Off, true, None);
+            plan.search_engine = ResolvedEngine::Exa;
+            let mut messages = vec![json!({ "role": "user", "content": "Hi" })];
+            apply_search_context(&mut messages, "Hi", &results);
+            let body = match protocol {
+                Protocol::OpenaiResponses => responses_body(&plan, &messages),
+                Protocol::AnthropicNative => anthropic_body(&plan, &messages),
+                Protocol::GeminiNative => gemini_body(&plan, &messages),
+                Protocol::CohereNative => cohere_body(&plan, &messages),
+                Protocol::OpenaiCompat => unreachable!(),
+            };
+            assert!(body.get("tools").is_none(), "{protocol:?} must not send native search");
+            let text = body.to_string();
+            assert!(text.contains("https://a.example/x"), "{protocol:?} lost search context");
         }
     }
 
@@ -1488,6 +2067,79 @@ mod tests {
         assert_eq!(body["thinking"]["type"], "enabled");
         assert_eq!(body["thinking"]["token_budget"], 8192);
         assert_eq!(body["max_tokens"], 16384);
+    }
+
+    #[test]
+    fn attachment_parts_convert_per_protocol() {
+        let messages = vec![json!({
+            "role": "user",
+            "content": [
+                { "type": "text", "text": "Look" },
+                { "type": "image", "mime": "image/png", "name": "a.png", "data": "data:image/png;base64,AAAA" },
+                { "type": "file", "mime": "application/pdf", "name": "doc.pdf", "data": "data:application/pdf;base64,BBBB" },
+                { "type": "audio", "mime": "audio/mpeg", "name": "v.mp3", "data": "data:audio/mpeg;base64,CCCC" }
+            ]
+        })];
+
+        let compat = plan(Protocol::OpenaiCompat, PresetFlavor::OpenAi, "gpt-4o", ReasoningLevel::Off, false, None);
+        let body = openai_compat_body(&compat, &messages);
+        let parts = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[0]["type"], "text");
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(parts[1]["image_url"]["url"], "data:image/png;base64,AAAA");
+        assert_eq!(parts[2]["type"], "file");
+        assert_eq!(parts[2]["file"]["filename"], "doc.pdf");
+        assert_eq!(parts[3]["type"], "input_audio");
+        assert_eq!(parts[3]["input_audio"]["format"], "mp3");
+
+        let responses = plan(Protocol::OpenaiResponses, PresetFlavor::OpenAi, "gpt-5", ReasoningLevel::Off, false, None);
+        let body = responses_body(&responses, &messages);
+        let parts = body["input"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[0]["type"], "input_text");
+        assert_eq!(parts[1]["type"], "input_image");
+        assert_eq!(parts[1]["image_url"], "data:image/png;base64,AAAA");
+        assert_eq!(parts[2]["type"], "input_file");
+        assert_eq!(parts[2]["file_data"], "data:application/pdf;base64,BBBB");
+        assert_eq!(parts[3]["type"], "input_audio");
+
+        let anthropic = plan(Protocol::AnthropicNative, PresetFlavor::Anthropic, "claude-sonnet-4-5", ReasoningLevel::Off, false, None);
+        let body = anthropic_body(&anthropic, &messages);
+        let parts = body["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(parts[1]["type"], "image");
+        assert_eq!(parts[1]["source"]["media_type"], "image/png");
+        assert_eq!(parts[1]["source"]["data"], "AAAA");
+        assert_eq!(parts[2]["type"], "document");
+        assert_eq!(parts[2]["source"]["media_type"], "application/pdf");
+
+        let gemini = plan(Protocol::GeminiNative, PresetFlavor::Gemini, "gemini-2.5-flash", ReasoningLevel::Off, false, None);
+        let body = gemini_body(&gemini, &messages);
+        let parts = body["contents"][0]["parts"].as_array().unwrap();
+        assert_eq!(parts[0]["text"], "Look");
+        assert_eq!(parts[1]["inline_data"]["mime_type"], "image/png");
+        assert_eq!(parts[1]["inline_data"]["data"], "AAAA");
+        assert_eq!(parts[3]["inline_data"]["mime_type"], "audio/mpeg");
+
+        let cohere = plan(Protocol::CohereNative, PresetFlavor::Cohere, "command-a", ReasoningLevel::Off, false, None);
+        let body = cohere_body(&cohere, &messages);
+        let parts = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(parts[1]["image_url"]["url"], "data:image/png;base64,AAAA");
+    }
+
+    #[test]
+    fn attachment_validation_rejects_bad_data_and_overrides() {
+        assert!(parse_attachment(&json!({ "type": "image", "data": "not base64!!" })).is_none());
+        assert!(parse_attachment(&json!({ "type": "image", "data": "data:image/png;base64,AAAA" })).is_some());
+        let bare = json!({ "type": "image", "data": "AAAA" });
+        let parsed = parse_attachment(&bare).unwrap();
+        assert_eq!(parsed.mime, "application/octet-stream");
+        assert_eq!(parsed.data_url, "data:application/octet-stream;base64,AAAA");
+        assert!(protocol_supports(Protocol::AnthropicNative, AttachmentKind::File, "application/pdf"));
+        assert!(!protocol_supports(Protocol::AnthropicNative, AttachmentKind::File, "text/plain"));
+        assert!(!protocol_supports(Protocol::CohereNative, AttachmentKind::Audio, "audio/wav"));
+        assert!(!protocol_supports(Protocol::OpenaiResponses, AttachmentKind::Video, "video/mp4"));
+        let caps = ModelCapabilities { supports_images: false, ..Default::default() };
+        assert!(!AttachmentKind::Image.supported_by(&caps));
     }
 
     #[test]

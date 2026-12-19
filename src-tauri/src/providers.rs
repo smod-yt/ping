@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 
+use super::search::{engine_key, resolve_engine, ResolvedEngine, SearchEngine};
 use super::{
     config_path, load_config, read_config_file, save_config_file, tr, write_atomic, Config,
+    SearchKeys,
 };
 
 const CUSTOM_ID: &str = "custom";
@@ -411,8 +413,6 @@ pub(crate) struct CapabilityOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_files: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supports_photo: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_video: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_audio: Option<bool>,
@@ -439,9 +439,6 @@ impl CapabilityOverrides {
         }
         if let Some(v) = self.supports_files {
             caps.supports_files = v;
-        }
-        if let Some(v) = self.supports_photo {
-            caps.supports_photo = v;
         }
         if let Some(v) = self.supports_video {
             caps.supports_video = v;
@@ -470,7 +467,6 @@ impl CapabilityOverrides {
         match key {
             "supports_images" => self.supports_images = None,
             "supports_files" => self.supports_files = None,
-            "supports_photo" => self.supports_photo = None,
             "supports_video" => self.supports_video = None,
             "supports_audio" => self.supports_audio = None,
             "supports_reasoning" => self.supports_reasoning = None,
@@ -487,7 +483,6 @@ impl CapabilityOverrides {
 pub(crate) struct ModelCapabilities {
     pub supports_images: bool,
     pub supports_files: bool,
-    pub supports_photo: bool,
     pub supports_video: bool,
     pub supports_audio: bool,
     pub supports_reasoning: bool,
@@ -860,31 +855,6 @@ fn is_file_input_model(lower: &str) -> bool {
     )
 }
 
-fn is_photo_generation_model(lower: &str) -> bool {
-    contains_any(
-        lower,
-        &[
-            "dall-e",
-            "gpt-image",
-            "imagen",
-            "flux",
-            "stable-diffusion",
-            "sdxl",
-            "seedream",
-            "ideogram",
-            "recraft",
-            "kandinsky",
-            "midjourney",
-            "qwen-image",
-            "z-image",
-            "grok-imagine-image",
-            "-image",
-            "image-generation",
-            "nano-banana",
-        ],
-    )
-}
-
 fn is_video_input_model(lower: &str) -> bool {
     contains_any(
         lower,
@@ -972,7 +942,6 @@ pub(crate) fn heuristic_caps(flavor: PresetFlavor, model_id: &str) -> ModelCapab
     ModelCapabilities {
         supports_images: is_vision_model(&lower),
         supports_files: is_file_input_model(&lower),
-        supports_photo: is_photo_generation_model(&lower),
         supports_video: is_video_input_model(&lower),
         supports_audio: is_audio_input_model(&lower),
         supports_reasoning: is_reasoning_model(&lower),
@@ -1046,6 +1015,8 @@ pub(crate) struct ProviderState {
     global_web_search: bool,
     auto_detect: bool,
     effective_web_search: bool,
+    web_search_engine: String,
+    search_keys: SearchKeys,
     providers: Vec<ProviderView>,
 }
 
@@ -1207,12 +1178,18 @@ fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> ProviderS
         .and_then(|p| p.models.iter().find(|m| m.id == active_model))
         .is_some_and(|m| m.capabilities.supports_web_search);
     let effective_web_search = web_search_enabled(cfg.global_web_search, model_supports_search, true);
+    let web_search_engine = SearchEngine::parse(&cfg.web_search_engine)
+        .unwrap_or(SearchEngine::Auto)
+        .as_str()
+        .to_string();
     ProviderState {
         active_provider,
         active_model,
         global_web_search: cfg.global_web_search,
         auto_detect,
         effective_web_search,
+        web_search_engine,
+        search_keys: cfg.search_keys.clone(),
         providers,
     }
 }
@@ -1316,7 +1293,6 @@ fn capability_from_capabilities_object(caps: &Value) -> CapabilityOverrides {
     };
     out.supports_images = flag(caps, &["vision", "image_input", "images", "image", "supports_vision"]);
     out.supports_files = flag(caps, &["files", "file_input", "file", "pdf", "documents"]);
-    out.supports_photo = flag(caps, &["image_generation", "photo_generation", "photo", "image_output"]);
     out.supports_video = flag(caps, &["video", "video_input"]);
     out.supports_audio = flag(caps, &["audio", "audio_input"]);
     out.supports_reasoning = flag(caps, &["reasoning", "thinking"]);
@@ -1358,15 +1334,12 @@ fn parse_common_model_caps(item: &Value, flavor: PresetFlavor) -> CapabilityOver
     }
 
     if flavor == PresetFlavor::OpenRouter || item.get("architecture").is_some_and(|v| v.is_object() && v.get("input_modalities").is_some()) {
-        let (input, output) = parse_modalities(&item["architecture"]);
+        let (input, _output) = parse_modalities(&item["architecture"]);
         if let Some(input) = input {
             caps.supports_images = Some(input.iter().any(|m| m == "image"));
             caps.supports_files = Some(input.iter().any(|m| m == "file"));
             caps.supports_video = Some(input.iter().any(|m| m == "video"));
             caps.supports_audio = Some(input.iter().any(|m| m == "audio"));
-        }
-        if let Some(output) = output {
-            caps.supports_photo = Some(output.iter().any(|m| m == "image"));
         }
         if caps.supports_images.is_none() {
             if let Some(modality) = item["architecture"]["modality"].as_str() {
@@ -1411,9 +1384,6 @@ fn merge_overrides(base: &mut CapabilityOverrides, extra: CapabilityOverrides) {
     }
     if extra.supports_files.is_some() {
         base.supports_files = extra.supports_files;
-    }
-    if extra.supports_photo.is_some() {
-        base.supports_photo = extra.supports_photo;
     }
     if extra.supports_video.is_some() {
         base.supports_video = extra.supports_video;
@@ -1645,6 +1615,9 @@ pub(crate) struct GenerationPlan {
     pub supports_reasoning: bool,
     pub reasoning_level: ReasoningLevel,
     pub effective_web_search: bool,
+    pub search_engine: ResolvedEngine,
+    pub search_key: String,
+    pub capabilities: ModelCapabilities,
 }
 
 pub(crate) fn prepare_plan(
@@ -1704,8 +1677,19 @@ pub(crate) fn prepare_plan(
     } else {
         ReasoningLevel::Off
     };
+    let search_engine = resolve_engine(cfg, caps.supports_web_search);
+    // Native search needs model support; external engines work with any chat model.
+    let search_available = match search_engine {
+        ResolvedEngine::Native => caps.supports_web_search,
+        _ => true,
+    };
     let effective_web_search =
-        web_search_enabled(cfg.global_web_search, caps.supports_web_search, request_web_search);
+        web_search_enabled(cfg.global_web_search, search_available, request_web_search);
+    let search_key = if effective_web_search && search_engine.is_external() {
+        engine_key(cfg, search_engine)
+    } else {
+        String::new()
+    };
     let headers = build_header_map(app, &provider)?;
     let url = chat_url(provider.protocol, &provider.base_url, &model);
     let url_non_stream = non_stream_url(provider.protocol, &provider.base_url, &model);
@@ -1723,6 +1707,9 @@ pub(crate) fn prepare_plan(
         supports_reasoning: caps.supports_reasoning,
         reasoning_level,
         effective_web_search,
+        search_engine,
+        search_key,
+        capabilities: caps,
     })
 }
 
@@ -1733,6 +1720,81 @@ pub(crate) fn get_providers(app: AppHandle) -> Result<ProviderState, String> {
     let cfg = read_config_file(&app)?;
     let cache = read_catalog_cache(&app);
     Ok(build_state(&app, &cfg, &cache))
+}
+
+#[derive(Serialize)]
+pub(crate) struct QuickModelView {
+    id: String,
+    alias: String,
+    catalog_name: String,
+    enabled: bool,
+    visible: bool,
+    reasoning_level: String,
+    capabilities: ModelCapabilities,
+}
+
+#[derive(Serialize)]
+pub(crate) struct QuickProviderView {
+    id: String,
+    name: String,
+    category: String,
+    protocol: String,
+    models: Vec<QuickModelView>,
+}
+
+// Non-secret snapshot for the main window: no api_key, base_url or headers.
+#[derive(Serialize)]
+pub(crate) struct QuickSettings {
+    active_provider: String,
+    active_model: String,
+    global_web_search: bool,
+    auto_detect: bool,
+    web_search_engine: String,
+    calculator: bool,
+    voice_input: bool,
+    voice_language: String,
+    providers: Vec<QuickProviderView>,
+}
+
+#[tauri::command]
+pub(crate) fn get_quick_settings(app: AppHandle) -> Result<QuickSettings, String> {
+    let cfg = read_config_file(&app)?;
+    let cache = read_catalog_cache(&app);
+    let state = build_state(&app, &cfg, &cache);
+    let providers = state
+        .providers
+        .into_iter()
+        .map(|provider| QuickProviderView {
+            id: provider.id,
+            name: provider.name,
+            category: provider.category,
+            protocol: provider.protocol,
+            models: provider
+                .models
+                .into_iter()
+                .map(|model| QuickModelView {
+                    id: model.id,
+                    alias: model.alias,
+                    catalog_name: model.catalog_name,
+                    enabled: model.enabled,
+                    visible: model.visible,
+                    reasoning_level: model.reasoning_level,
+                    capabilities: model.capabilities,
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(QuickSettings {
+        active_provider: state.active_provider,
+        active_model: state.active_model,
+        global_web_search: state.global_web_search,
+        auto_detect: state.auto_detect,
+        web_search_engine: state.web_search_engine,
+        calculator: cfg.calculator,
+        voice_input: cfg.voice_input,
+        voice_language: cfg.voice_language,
+        providers,
+    })
 }
 
 fn validate_saved_headers(
@@ -1965,9 +2027,6 @@ fn merge_override_fields(base: &mut CapabilityOverrides, extra: &CapabilityOverr
     }
     if extra.supports_files.is_some() {
         base.supports_files = extra.supports_files;
-    }
-    if extra.supports_photo.is_some() {
-        base.supports_photo = extra.supports_photo;
     }
     if extra.supports_video.is_some() {
         base.supports_video = extra.supports_video;
@@ -2207,6 +2266,34 @@ pub(crate) fn set_active_model(
 }
 
 #[tauri::command]
+pub(crate) fn set_search_options(
+    app: AppHandle,
+    engine: String,
+    parallel_key: Option<String>,
+    exa_key: Option<String>,
+) -> Result<ProviderState, String> {
+    let parsed = match engine.trim() {
+        "auto" => SearchEngine::Auto,
+        "native" => SearchEngine::Native,
+        "parallel" => SearchEngine::Parallel,
+        "exa" => SearchEngine::Exa,
+        _ => return Err(tr(&app, "error.search_engine", &[])),
+    };
+    let mut cfg = read_config_file(&app)?;
+    cfg.web_search_engine = parsed.as_str().to_string();
+    if let Some(key) = parallel_key {
+        cfg.search_keys.parallel = key.trim().to_string();
+    }
+    if let Some(key) = exa_key {
+        cfg.search_keys.exa = key.trim().to_string();
+    }
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    let cache = read_catalog_cache(&app);
+    Ok(build_state(&app, &cfg, &cache))
+}
+
+#[tauri::command]
 pub(crate) fn set_provider_options(
     app: AppHandle,
     auto_detect: bool,
@@ -2301,7 +2388,19 @@ mod tests {
 
         let fallback = resolve_capabilities(true, &no_override, None, &heuristic);
         assert!(fallback.supports_images, "heuristic used without catalog");
-        assert!(!fallback.supports_photo);
+    }
+
+    #[test]
+    fn legacy_supports_photo_override_is_ignored() {
+        let profile: ModelProfile = serde_json::from_value(json!({
+            "enabled": true,
+            "visible": true,
+            "overrides": { "supports_photo": true, "supports_images": true }
+        }))
+        .unwrap();
+        assert_eq!(profile.overrides.supports_images, Some(true));
+        let serialized = serde_json::to_value(&profile.overrides).unwrap();
+        assert!(serialized.get("supports_photo").is_none());
     }
 
     #[test]
@@ -2341,7 +2440,6 @@ mod tests {
         assert_eq!(caps.supports_video, Some(true));
         assert_eq!(caps.supports_audio, Some(true));
         assert_eq!(caps.supports_reasoning, Some(true));
-        assert_eq!(caps.supports_photo, Some(false));
         assert_eq!(caps.context_window, Some(1_048_576));
         assert_eq!(caps.max_output_tokens, Some(65536));
 
@@ -2389,8 +2487,8 @@ mod tests {
         assert!(gemini.supports_audio);
         assert!(gemini.supports_web_search);
 
-        let image = heuristic_caps(PresetFlavor::OpenRouter, "google/gemini-2.5-flash-image");
-        assert!(image.supports_photo);
+        let image = heuristic_caps(PresetFlavor::OpenRouter, "google/imagen-4");
+        assert!(!image.supports_images, "image-generation models are not vision inputs");
 
         let gpt_chat = heuristic_caps(PresetFlavor::OpenAi, "gpt-5-chat-latest");
         assert!(!gpt_chat.supports_reasoning);

@@ -22,6 +22,7 @@ use tauri_plugin_opener::OpenerExt;
 
 mod provider_stream;
 mod providers;
+mod search;
 
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 340.0;
@@ -89,6 +90,18 @@ fn default_close_protection() -> u8 {
     3
 }
 
+fn default_search_engine() -> String {
+    "auto".into()
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub(crate) struct SearchKeys {
+    #[serde(default)]
+    pub parallel: String,
+    #[serde(default)]
+    pub exa: String,
+}
+
 fn normalize_close_protection(level: u8) -> u8 {
     level.clamp(1, 4)
 }
@@ -127,6 +140,10 @@ struct Config {
     global_web_search: bool,
     #[serde(default = "default_true")]
     auto_detect_capabilities: bool,
+    #[serde(default = "default_search_engine")]
+    web_search_engine: String,
+    #[serde(default)]
+    search_keys: SearchKeys,
 }
 
 impl Default for Config {
@@ -150,6 +167,8 @@ impl Default for Config {
             providers: BTreeMap::new(),
             global_web_search: false,
             auto_detect_capabilities: true,
+            web_search_engine: default_search_engine(),
+            search_keys: SearchKeys::default(),
         }
     }
 }
@@ -3499,7 +3518,9 @@ pub fn run() {
             providers::add_custom_model,
             providers::update_model,
             providers::set_active_model,
-            providers::set_provider_options
+            providers::set_provider_options,
+            providers::set_search_options,
+            providers::get_quick_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ping");

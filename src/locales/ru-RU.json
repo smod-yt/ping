@@ -39,7 +39,19 @@
       "replace": "Заменить"
     },
     // Ошибки и валидация
+    // Типы вложений
+    "attachment": {
+      "kind_audio": "аудио",
+      "kind_file": "файл",
+      "kind_image": "изображение (фото)",
+      "kind_video": "видео"
+    },
     "error": {
+      "attachment_invalid": "Некорректное вложение: {name}.",
+      "attachment_protocol": "Протокол {protocol} не поддерживает вложения этого типа: {kind}.",
+      "attachment_too_large": "Вложение «{name}» слишком большое.",
+      "attachment_too_many": "Слишком много вложений (максимум {max}).",
+      "attachment_unsupported": "Модель «{model}» провайдера {provider} не поддерживает вложения этого типа: {kind}.",
       "autostart": "Не удалось изменить автозапуск: {err}",
       "config_missing": "Укажите api_key и model в {path}",
       "empty": "Модель вернула пустой ответ",
@@ -100,16 +112,36 @@
       "provider_not_found": "Провайдер не найден.",
       "provider_protocol": "Неизвестный протокол провайдера.",
       "provider_status": "{provider} {status}: {err}",
+      "search_engine": "Неизвестный движок поиска.",
+      "search_failed": "Ошибка поиска ({engine}): {err}",
+      "search_key_missing": "Укажите API-ключ для {engine} в настройках.",
       "timeout": "Модель не ответила за 90 секунд. Попробуйте другую модель или повторите позже."
     },
     // Главное окно
     "main": {
       "answer_copy_title": "Копировать ответ",
+      "attach": "Прикрепить файлы",
+      "attach_error_count": "Слишком много вложений (максимум {max}).",
+      "attach_error_read": "Не удалось прочитать файл «{name}».",
+      "attach_error_size": "Файл «{name}» слишком большой (максимум {max} МБ).",
+      "attach_error_total": "Вложения слишком большие в сумме (максимум {max} МБ).",
+      "attach_error_type": "Неподдерживаемый тип файла: {name}.",
+      "attach_omitted": "[Вложение пропущено в истории: {name}]",
+      "attach_remove": "Удалить вложение",
       "code_copy": "Копировать",
       "code_copy_title": "Копировать код",
       "copied": "Скопировано",
       "placeholder_followup": "Уточнить детали...",
       "placeholder_idle": "Что хотите спросить?",
+      "quick_calculator": "Калькулятор",
+      "quick_model": "Модель",
+      "quick_model_placeholder": "Выберите модель",
+      "quick_no_models": "Нет моделей",
+      "quick_provider": "Провайдер",
+      "quick_reasoning": "Размышления",
+      "quick_settings": "Быстрые настройки",
+      "quick_voice": "Голосовой ввод",
+      "quick_web_search": "Поиск в интернете",
       "send": "Отправить",
       "stop": "Остановить",
       "text_lang": "Текст",
@@ -117,8 +149,18 @@
       "thoughts_thinking": "Думает…",
       "voice": "Голосовой ввод",
       "voice_stop": "Остановить голосовой ввод",
+      "web_search_log_label": "Ход поиска",
       "web_search_searching": "Ищу в интернете…",
       "web_search_sources": "Источники"
+    },
+    // Ход поиска
+    "search": {
+      "log_engine": "Движок: {engine}",
+      "log_error": "Ошибка поиска: {err}",
+      "log_found": "Найдено источников: {count}",
+      "log_query": "Запрос: {query}",
+      "log_searching": "Ищу в интернете…",
+      "log_source": "{index}. {title} — {url}"
     },
     // Положения окна
     "position": {
@@ -233,7 +275,6 @@
           "images": "Изображения",
           "max_output": "Лимит вывода, токенов",
           "overridden": "Ручное переопределение",
-          "photo": "Генерация фото",
           "reasoning": "Размышления",
           "reset_overrides": "Сбросить переопределения",
           "streaming": "Стриминг",
@@ -304,6 +345,16 @@
         "refresh_done": "Список моделей обновлён, моделей: {count}",
         "refresh_list": "Обновить список",
         "saved": "Сохранено",
+        "search_engine_auto": "Авто (нативный, иначе внешний)",
+        "search_engine_exa": "Exa",
+        "search_engine_hint": "Авто использует нативный поиск модели, если она его поддерживает, иначе настроенный внешний движок. Внешние движки работают с любой моделью: сами ищут в интернете и передают нумерованные источники в запрос.",
+        "search_engine_label": "Движок поиска",
+        "search_engine_native": "Нативный (инструмент провайдера)",
+        "search_engine_parallel": "Parallel",
+        "search_engine_warning": "Укажите API-ключ для {engine}: без него запросы с внешним поиском завершатся ошибкой.",
+        "search_exa_key_label": "API-ключ Exa",
+        "search_keys_hint": "Ключи хранятся только в config.json и отправляются только своему движку поиска.",
+        "search_parallel_key_label": "API-ключ Parallel",
         "show_list": "Показать список",
         "warning_no_key": "Укажите API-ключ для «{provider}»: без него запросы не будут работать.",
         "warning_no_model": "Выберите модель для провайдера «{provider}»: загрузите список, отметьте нужные модели видимыми или добавьте свою.",

@@ -39,7 +39,19 @@
       "replace": "Replace"
     },
     // Errors and validation
+    // Attachment input kinds
+    "attachment": {
+      "kind_audio": "audio",
+      "kind_file": "file",
+      "kind_image": "image (photo)",
+      "kind_video": "video"
+    },
     "error": {
+      "attachment_invalid": "Invalid attachment: {name}.",
+      "attachment_protocol": "Protocol {protocol} does not support this attachment type: {kind}.",
+      "attachment_too_large": "Attachment “{name}” is too large.",
+      "attachment_too_many": "Too many attachments (maximum {max}).",
+      "attachment_unsupported": "{provider} model “{model}” does not support this attachment type: {kind}.",
       "autostart": "Failed to change autostart: {err}",
       "config_missing": "Set api_key and model in {path}",
       "empty": "The model returned an empty response",
@@ -100,16 +112,36 @@
       "provider_not_found": "Provider not found.",
       "provider_protocol": "Unknown provider protocol.",
       "provider_status": "{provider} {status}: {err}",
+      "search_engine": "Unknown search engine.",
+      "search_failed": "Search error ({engine}): {err}",
+      "search_key_missing": "Enter an API key for {engine} in settings.",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
     },
     // Main window
     "main": {
       "answer_copy_title": "Copy answer",
+      "attach": "Attach files",
+      "attach_error_count": "Too many attachments (maximum {max}).",
+      "attach_error_read": "Could not read file “{name}”.",
+      "attach_error_size": "File “{name}” is too large (maximum {max} MB).",
+      "attach_error_total": "Attachments are too large in total (maximum {max} MB).",
+      "attach_error_type": "Unsupported file type: {name}.",
+      "attach_omitted": "[Attachment omitted from history: {name}]",
+      "attach_remove": "Remove attachment",
       "code_copy": "Copy",
       "code_copy_title": "Copy code",
       "copied": "Copied",
       "placeholder_followup": "Clarify details...",
       "placeholder_idle": "What do you want to ask?",
+      "quick_calculator": "Calculator",
+      "quick_model": "Model",
+      "quick_model_placeholder": "Select a model",
+      "quick_no_models": "No models",
+      "quick_provider": "Provider",
+      "quick_reasoning": "Reasoning",
+      "quick_settings": "Quick settings",
+      "quick_voice": "Voice input",
+      "quick_web_search": "Web search",
       "send": "Send",
       "stop": "Stop",
       "text_lang": "Text",
@@ -117,8 +149,18 @@
       "thoughts_thinking": "Thinking…",
       "voice": "Voice input",
       "voice_stop": "Stop voice input",
+      "web_search_log_label": "Search log",
       "web_search_searching": "Searching the web…",
       "web_search_sources": "Sources"
+    },
+    // Search activity log
+    "search": {
+      "log_engine": "Engine: {engine}",
+      "log_error": "Search error: {err}",
+      "log_found": "Found sources: {count}",
+      "log_query": "Query: {query}",
+      "log_searching": "Searching the web…",
+      "log_source": "{index}. {title} — {url}"
     },
     // Window positions
     "position": {
@@ -233,7 +275,6 @@
           "images": "Images",
           "max_output": "Output limit, tokens",
           "overridden": "Manual override",
-          "photo": "Photo generation",
           "reasoning": "Reasoning",
           "reset_overrides": "Reset overrides",
           "streaming": "Streaming",
@@ -304,6 +345,16 @@
         "refresh_done": "Model list updated: {count}",
         "refresh_list": "Reload list",
         "saved": "Saved",
+        "search_engine_auto": "Auto (native, otherwise external)",
+        "search_engine_exa": "Exa",
+        "search_engine_hint": "Auto uses the model's native search when it supports it and otherwise a configured external engine. External engines work with any model: they search the web themselves and pass numbered sources into the request.",
+        "search_engine_label": "Search engine",
+        "search_engine_native": "Native (provider tool)",
+        "search_engine_parallel": "Parallel",
+        "search_engine_warning": "Enter an API key for {engine}: external search requests will fail without it.",
+        "search_exa_key_label": "Exa API key",
+        "search_keys_hint": "Keys are stored only in config.json and sent only to their own search engine.",
+        "search_parallel_key_label": "Parallel API key",
         "show_list": "Show list",
         "warning_no_key": "Enter an API key for {provider}: requests will fail without it.",
         "warning_no_model": "Choose a model for {provider}: load the list, mark models as visible, or add a custom model.",
