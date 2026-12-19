@@ -75,6 +75,7 @@
       "lang_template": "Failed to create the translation template: {err}",
       "lang_too_large": "The localization file is too large.",
       "network": "Network: {err}",
+      "onboarding_open": "Could not open the setup wizard: {err}",
       "theme_builtin_delete": "A built-in theme cannot be deleted.",
       "theme_builtin_edit": "A built-in theme cannot be edited — create a fork first.",
       "theme_color": "Invalid color in {field}. Use a hex color like #1a2b3c.",
@@ -162,6 +163,10 @@
         "manual_toggle_back": "Choose from the loaded list",
         "model_hint": "Load the provider's model list or enter the model ID manually.",
         "model_required": "Choose a model or enter its ID.",
+        "test": "Test connection",
+        "test_failed": "Connection failed: {err}",
+        "test_ok": "Connection works: {model} replied in {ms} ms.",
+        "testing": "Checking…",
         "title": "Provider and model",
         "web_search_unsupported": "This model does not support built-in web search. External search engines can be set up later in settings."
       },
@@ -179,6 +184,11 @@
         "slogan": "Asked. Received. Closed.",
         "start_hint": "Takes about a minute.",
         "subtitle": "Lightweight assistant for Windows"
+      },
+      "window": {
+        "hint": "Choose where Ping appears, how the window is positioned and when it asks to confirm closing.",
+        "monitors": "Monitors",
+        "title": "Window and screen"
       },
       "window_title": "Ping — Initial setup"
     },
@@ -308,6 +318,11 @@
       "not_found_title": "Nothing found",
       "off": "Off",
       "on": "On",
+      "onboarding": {
+        "hint": "Run the first-run setup again: language, provider and model, window, theme.",
+        "open": "Open setup wizard",
+        "title": "Setup wizard"
+      },
       "position": {
         "current": "Position:",
         "hint": "From top positions the window grows downward, from bottom positions upward; the notification appears on the opposite side of the edge.",
@@ -446,6 +461,10 @@
         "secret_storage_keyring": "API keys are stored in the system credential store (keyring).",
         "secret_storage_unavailable": "Secure storage is unavailable: API keys cannot be saved.",
         "show_list": "Show list",
+        "test_connection": "Test connection",
+        "test_failed": "Connection failed: {err}",
+        "test_ok": "Connection works: {model} replied in {ms} ms.",
+        "testing": "Checking…",
         "summary_not_set": "Not set",
         "summary_off": "Off",
         "summary_search_on": "On · {engine}",

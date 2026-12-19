@@ -110,7 +110,12 @@ const SETTING_KEYWORDS = {
   ],
   providers_connection: [
     'провайдер', 'api', 'ключ', 'base_url', 'url', 'протокол', 'авторизация', 'заголовок', 'bearer', 'x-api-key',
-    'provider', 'key', 'protocol', 'authorization', 'header', 'custom',
+    'проверка', 'подключение', 'соединение', 'тест',
+    'provider', 'key', 'protocol', 'authorization', 'header', 'custom', 'test', 'connection',
+  ],
+  onboarding: [
+    'мастер', 'настройка', 'первичная', 'приветствие', 'заново', 'язык', 'тема',
+    'wizard', 'setup', 'onboarding', 'first run', 'restart',
   ],
   providers_search: [
     'поиск', 'интернет', 'веб-поиск', 'движок', 'ключ', 'parallel', 'exa', 'web', 'search', 'online', 'engine', 'effective_web_search',
@@ -407,6 +412,11 @@ const modelList = document.getElementById('model-list');
 const providerCatalogStatus = document.getElementById('provider-catalog-status');
 const providerCatalogError = document.getElementById('provider-catalog-error');
 const providerSearchSummary = document.getElementById('provider-search-summary');
+const testConnectionBtn = document.getElementById('test-connection');
+const testConnectionStatus = document.getElementById('test-connection-status');
+const testConnectionError = document.getElementById('test-connection-error');
+const openOnboardingBtn = document.getElementById('open-onboarding');
+const onboardingError = document.getElementById('onboarding-error');
 const systemPromptSummary = document.getElementById('system-prompt-summary');
 const providerDisclosures = [...document.querySelectorAll('.provider-disclosure')];
 
@@ -465,10 +475,13 @@ const providerUi = {
   scope: 'all',
   addOpen: false,
   refreshing: false,
+  testing: false,
   status: '',
   catalogStatus: '',
   providerError: '',
   catalogError: '',
+  testStatus: '',
+  testError: '',
   statusTimer: 0,
   catalogStatusTimer: 0,
   disclosures: {
@@ -2419,6 +2432,8 @@ function applyProviderState(next) {
   const previous = providerUi.selectedId || providersState?.active_provider || '';
   providersState = next;
   providerUi.selectedId = next.active_provider;
+  providerUi.testStatus = '';
+  providerUi.testError = '';
   if (previous && previous !== next.active_provider) {
     providerUi.editingModelId = '';
     providerUi.filter = '';
@@ -2494,6 +2509,7 @@ function renderProviders() {
 
   renderProviderMessages();
   renderProviderFlags();
+  renderConnectionTest();
   renderProviderForm();
   renderCatalog();
 
@@ -3002,6 +3018,53 @@ async function addCustomModelFromForm() {
   }
 }
 
+function renderConnectionTest() {
+  if (!testConnectionBtn) return;
+  testConnectionBtn.disabled = providerUi.testing || !providersState;
+  testConnectionBtn.textContent = t(
+    providerUi.testing
+      ? 'settings.providers.testing'
+      : 'settings.providers.test_connection',
+  );
+  if (testConnectionStatus) {
+    testConnectionStatus.textContent = providerUi.testStatus || '';
+    testConnectionStatus.hidden = !providerUi.testStatus;
+  }
+  if (testConnectionError) {
+    testConnectionError.textContent = providerUi.testError || '';
+    testConnectionError.hidden = !providerUi.testError;
+  }
+}
+
+async function testProviderConnection() {
+  if (providerUi.testing || !providersState) return;
+  const provider = selectedProvider();
+  if (!provider) return;
+  providerUi.testStatus = '';
+  providerUi.testError = '';
+  renderConnectionTest();
+  const keyEl = document.getElementById('provider-api-key');
+  if (keyEl && keyEl.value.trim()) {
+    const savedKey = await saveSecret(`provider:${provider.id}`, keyEl.value.trim());
+    if (!savedKey) return;
+  }
+  if (!(await persistCurrentProviderForm())) return;
+  providerUi.testing = true;
+  renderConnectionTest();
+  try {
+    const result = await invoke('test_provider_connection');
+    providerUi.testStatus = t('settings.providers.test_ok', {
+      model: result.model,
+      ms: result.latency_ms,
+    });
+  } catch (err) {
+    providerUi.testError = t('settings.providers.test_failed', { err: String(err) });
+  } finally {
+    providerUi.testing = false;
+    renderConnectionTest();
+  }
+}
+
 function renderCatalog() {
   const provider = selectedProvider();
   if (!provider || !providersState) return;
@@ -3306,6 +3369,17 @@ function setupProviderControls() {
   });
   searchParallelDelete?.addEventListener('click', () => deleteSecret('search:parallel'));
   searchExaDelete?.addEventListener('click', () => deleteSecret('search:exa'));
+  testConnectionBtn?.addEventListener('click', testProviderConnection);
+  openOnboardingBtn?.addEventListener('click', async () => {
+    onboardingError.hidden = true;
+    onboardingError.textContent = '';
+    try {
+      await invoke('open_onboarding_window');
+    } catch (err) {
+      onboardingError.textContent = String(err);
+      onboardingError.hidden = false;
+    }
+  });
   refreshModelsBtn.addEventListener('click', refreshModels);
   toggleModelsBtn.addEventListener('click', () => {
     providerUi.modelsHidden = !providerUi.modelsHidden;

@@ -4,8 +4,18 @@ const { listen } = window.__TAURI__.event;
 
 const t = I18n.t;
 
-const STEPS = ['welcome', 'language', 'provider', 'appearance', 'done'];
+const STEPS = ['welcome', 'language', 'provider', 'window', 'appearance', 'done'];
 const REASONING_LEVELS = ['off', 'disabled', 'low', 'medium', 'high'];
+const POSITION_VALUES = [
+  'top-left',
+  'top-center',
+  'top-right',
+  'center-above',
+  'center-below',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right',
+];
 const PROVIDER_CATEGORY_ORDER = ['main', 'gateway', 'direct', 'local', 'custom'];
 const PROVIDER_PROTOCOLS = [
   'openai_compat',
@@ -60,7 +70,17 @@ const reasoningSelect = document.getElementById('ob-reasoning');
 const webSearchToggle = document.getElementById('ob-web');
 const webSearchLabel = document.getElementById('ob-web-label');
 const webSearchHint = document.getElementById('ob-web-hint');
+const testBtn = document.getElementById('ob-test');
+const testStatus = document.getElementById('ob-test-status');
 const providerError = document.getElementById('ob-error');
+
+const screenSelect = document.getElementById('ob-screen');
+const screenMap = document.getElementById('ob-screen-map');
+const positionRadios = [...document.querySelectorAll('input[name="ob-position"]')];
+const positionCurrent = document.getElementById('ob-position-current');
+const levelBtns = [...document.querySelectorAll('#ob-levels .ob-level-btn')];
+const protectionDesc = document.getElementById('ob-protection-desc');
+const windowError = document.getElementById('ob-window-error');
 
 const themesEl = document.getElementById('ob-themes');
 const themeError = document.getElementById('ob-theme-error');
@@ -86,6 +106,7 @@ let settings = {};
 let providersState = null;
 let languages = [];
 let themes = [];
+let monitors = [];
 let currentLangId = '';
 let themeId = 'builtin:dark';
 let recording = false;
@@ -97,10 +118,13 @@ let manualActivation = null;
 const providerUi = {
   busy: false,
   loading: false,
+  testing: false,
   manualModel: false,
   manualDraft: null,
   status: '',
   error: '',
+  testMessage: '',
+  testIsError: false,
 };
 
 function sameId(a, b) {
@@ -169,10 +193,26 @@ function setProviderStatus(message) {
   providerErrorsVisible();
 }
 
+function renderProviderTest() {
+  if (!testBtn || !testStatus) return;
+  testBtn.textContent = t(
+    providerUi.testing ? 'onboarding.provider.testing' : 'onboarding.provider.test',
+  );
+  testBtn.disabled = providerUi.busy || providerUi.testing;
+  testStatus.textContent = providerUi.testMessage || '';
+  testStatus.hidden = !providerUi.testMessage;
+  testStatus.className = `ob-status${
+    providerUi.testMessage ? (providerUi.testIsError ? ' error' : ' ok') : ''
+  }`;
+}
+
 function clearProviderMessages() {
   providerUi.error = '';
   providerUi.status = '';
+  providerUi.testMessage = '';
+  providerUi.testIsError = false;
   providerErrorsVisible();
+  renderProviderTest();
 }
 
 function showGlobalError(message) {
@@ -216,6 +256,7 @@ function renderStep() {
   const current = STEPS[step];
   if (current === 'language') renderLanguages();
   if (current === 'provider') renderProviderStep();
+  if (current === 'window') renderWindowStep();
   if (current === 'appearance') {
     renderThemes();
     renderHotkey();
@@ -386,6 +427,7 @@ function renderProviderStep() {
       ? t('settings.providers.web_search_cost_warning')
       : t('onboarding.provider.web_search_unsupported');
   }
+  renderProviderTest();
 }
 
 async function saveKeyDraft() {
@@ -699,6 +741,127 @@ async function commitProviderStep() {
   return true;
 }
 
+async function testConnection() {
+  if (providerUi.busy || busy) return;
+  clearProviderMessages();
+  const saved = await commitProviderStep();
+  if (!saved) return;
+  providerUi.busy = true;
+  providerUi.testing = true;
+  renderProviderStep();
+  renderFooter();
+  try {
+    const result = await invoke('test_provider_connection');
+    providerUi.testMessage = t('onboarding.provider.test_ok', {
+      model: result.model,
+      ms: result.latency_ms,
+    });
+    providerUi.testIsError = false;
+  } catch (err) {
+    providerUi.testMessage = t('onboarding.provider.test_failed', { err: String(err) });
+    providerUi.testIsError = true;
+  } finally {
+    providerUi.testing = false;
+    providerUi.busy = false;
+    renderProviderStep();
+    renderFooter();
+  }
+}
+
+function positionLabel(position) {
+  const value = POSITION_VALUES.includes(position) ? position : 'center-below';
+  return t(`position.${value.replace('-', '_')}`);
+}
+
+function showWindowError(message) {
+  windowError.textContent = message || '';
+  windowError.hidden = !message;
+}
+
+function renderProtection() {
+  const level = Math.min(4, Math.max(1, Math.round(Number(settings.close_protection) || 3)));
+  settings.close_protection = level;
+  levelBtns.forEach((btn) => {
+    const active = Number(btn.dataset.level) === level;
+    btn.classList.toggle('selected', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  const name = t(`settings.close_protection.level_${level}.name`);
+  const desc = t(`settings.close_protection.level_${level}.desc`);
+  protectionDesc.textContent = `${t('settings.close_protection.level', { level })} — ${name}. ${desc}`;
+}
+
+function renderWindowStep() {
+  showWindowError('');
+  screenSelect.replaceChildren();
+  [
+    ['primary', t('screen.primary')],
+    ['active', t('screen.active')],
+    ['cursor', t('screen.cursor')],
+  ].forEach(([value, label]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    screenSelect.append(option);
+  });
+  if (monitors.length > 1 || settings.screen === 'custom') {
+    const group = document.createElement('optgroup');
+    group.label = t('onboarding.window.monitors');
+    monitors.forEach((monitor, index) => {
+      const option = document.createElement('option');
+      option.value = `monitor:${monitor.id}`;
+      option.textContent =
+        t('settings.monitor.option', {
+          n: index + 1,
+          w: monitor.width,
+          h: monitor.height,
+        }) + (monitor.primary ? t('settings.monitor.primary') : '');
+      group.append(option);
+    });
+    screenSelect.append(group);
+  }
+  let screenValue = ['primary', 'active', 'cursor'].includes(settings.screen)
+    ? settings.screen
+    : 'primary';
+  if (settings.screen === 'custom') {
+    const found = monitors.find((m) => m.id === settings.monitor) || monitors[0];
+    screenValue = found ? `monitor:${found.id}` : 'primary';
+  }
+  screenSelect.value = screenValue;
+
+  const position = POSITION_VALUES.includes(settings.position) ? settings.position : 'center-below';
+  positionRadios.forEach((radio) => {
+    radio.checked = radio.value === position;
+  });
+  screenMap.dataset.position = position;
+  positionCurrent.textContent = positionLabel(position);
+  renderProtection();
+}
+
+async function savePlacement() {
+  showWindowError('');
+  try {
+    await invoke('set_placement', {
+      screen: settings.screen || 'primary',
+      monitor: settings.monitor || '',
+      position: settings.position || 'center-below',
+    });
+  } catch (err) {
+    showWindowError(String(err));
+  }
+}
+
+function onScreenChange() {
+  const value = screenSelect.value;
+  if (value.startsWith('monitor:')) {
+    settings.screen = 'custom';
+    settings.monitor = value.slice('monitor:'.length);
+  } else {
+    settings.screen = value;
+  }
+  savePlacement();
+}
+
 function renderThemes() {
   themeError.hidden = true;
   themeError.textContent = '';
@@ -947,15 +1110,17 @@ async function skipOnboarding() {
 
 async function loadData() {
   try {
-    const [settingsData, languageList, themeList, providerData] = await Promise.all([
+    const [settingsData, languageList, themeList, providerData, monitorList] = await Promise.all([
       invoke('get_settings'),
       invoke('list_languages'),
       invoke('list_themes'),
       invoke('get_providers'),
+      invoke('list_monitors').catch(() => []),
     ]);
     settings = settingsData || {};
     languages = Array.isArray(languageList) ? languageList : [];
     themes = Array.isArray(themeList) ? themeList : [];
+    monitors = Array.isArray(monitorList) ? monitorList : [];
     if (providerData && Array.isArray(providerData.providers)) {
       providersState = providerData;
     }
@@ -1015,6 +1180,31 @@ function bindEvents() {
   modelToggle.addEventListener('click', onModelToggle);
   reasoningSelect.addEventListener('change', onReasoningChange);
   webSearchToggle.addEventListener('change', onWebSearchChange);
+  testBtn.addEventListener('click', testConnection);
+
+  screenSelect.addEventListener('change', onScreenChange);
+  positionRadios.forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      settings.position = radio.value;
+      screenMap.dataset.position = settings.position;
+      positionCurrent.textContent = positionLabel(settings.position);
+      savePlacement();
+    });
+  });
+  levelBtns.forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const level = Math.min(4, Math.max(1, Number(btn.dataset.level) || 1));
+      settings.close_protection = level;
+      showWindowError('');
+      renderProtection();
+      try {
+        await invoke('set_close_protection', { level });
+      } catch (err) {
+        showWindowError(String(err));
+      }
+    });
+  });
 
   hotkeyBtn.addEventListener('click', () => {
     if (recording) cancelRecording();

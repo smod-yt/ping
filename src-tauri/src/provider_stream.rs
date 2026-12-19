@@ -1089,6 +1089,74 @@ fn build_request<'a>(plan: &GenerationPlan, messages: &'a [Value]) -> (String, V
     (url, body)
 }
 
+#[derive(Serialize)]
+pub(crate) struct ConnectionTest {
+    pub provider: String,
+    pub model: String,
+    pub latency_ms: u64,
+}
+
+// Sends a tiny non-streaming request to verify the saved provider, key and model.
+pub(crate) async fn test_connection(
+    app: &AppHandle,
+    mut plan: GenerationPlan,
+) -> Result<ConnectionTest, String> {
+    let started = std::time::Instant::now();
+    plan.supports_streaming = false;
+    plan.effective_web_search = false;
+    plan.reasoning_level = ReasoningLevel::Off;
+    plan.system_prompt.clear();
+    let messages = vec![json!({ "role": "user", "content": "Reply with OK." })];
+    let (url, body) = build_request(&plan, &messages);
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|e| redacted(&plan, &e.to_string()))?;
+    let response = client
+        .post(&url)
+        .headers(plan.headers.clone())
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| {
+            let err = redacted(&plan, &e.to_string());
+            tr(app, "error.network", &[("err", &err)])
+        })?;
+    if !response.status().is_success() {
+        let status = response.status().to_string();
+        let text = response.text().await.unwrap_or_default();
+        let err = redacted(&plan, &error_message(&text));
+        return Err(tr(
+            app,
+            "error.provider_status",
+            &[
+                ("provider", plan.provider_name.as_str()),
+                ("status", &status),
+                ("err", &err),
+            ],
+        ));
+    }
+    let text = response.text().await.map_err(|e| {
+        let err = redacted(&plan, &e.to_string());
+        tr(app, "error.network", &[("err", &err)])
+    })?;
+    let value: Value = serde_json::from_str(&text).map_err(|_| {
+        let err: String = text.chars().take(400).collect();
+        provider_error(app, &plan, &err)
+    })?;
+    let (content, reasoning) = parse_non_stream(&plan, &value)
+        .map_err(|err| provider_error(app, &plan, &err))?;
+    if content.trim().is_empty() && reasoning.trim().is_empty() {
+        return Err(tr(app, "error.empty", &[]));
+    }
+    Ok(ConnectionTest {
+        provider: plan.provider_name.clone(),
+        model: plan.model.clone(),
+        latency_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
 // ---------- Streaming parsers ----------
 
 fn reasoning_from_compat(message: &Value) -> Option<String> {

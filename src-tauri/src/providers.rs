@@ -1824,6 +1824,15 @@ pub(crate) fn get_providers(app: AppHandle) -> Result<ProviderState, String> {
     build_state(&app, &cfg, &cache)
 }
 
+#[tauri::command]
+pub(crate) async fn test_provider_connection(
+    app: AppHandle,
+) -> Result<super::provider_stream::ConnectionTest, String> {
+    let cfg = load_config(&app)?;
+    let plan = prepare_plan(&app, &cfg, false)?;
+    super::provider_stream::test_connection(&app, plan).await
+}
+
 #[derive(Serialize)]
 pub(crate) struct QuickModelView {
     id: String,

@@ -130,9 +130,61 @@
                     </label>
                     <p id="ob-web-hint" class="ob-hint"></p>
                   </div>
+                  <div class="ob-test-row">
+                    <button id="ob-test" class="ob-btn secondary" type="button"></button>
+                    <span id="ob-test-status" class="ob-status" role="status" hidden></span>
+                  </div>
                 </div>
 
                 <p id="ob-error" class="ob-error" role="alert" hidden></p>
+              </div>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="window">
+            <div class="ob-inner">
+              <h1 class="ob-title" data-i18n="onboarding.window.title"></h1>
+              <p class="ob-lead" data-i18n="onboarding.window.hint"></p>
+              <div class="ob-card ob-window">
+                <div class="ob-field">
+                  <span data-i18n="settings.screen.title"></span>
+                  <select id="ob-screen"></select>
+                  <p class="ob-hint" data-i18n="settings.screen.hint"></p>
+                </div>
+                <div class="ob-field">
+                  <span data-i18n="settings.position.title"></span>
+                  <div class="ob-position-picker">
+                    <div
+                      class="ob-screen-map"
+                      id="ob-screen-map"
+                      data-position="center-below"
+                      role="radiogroup"
+                      aria-label="Window position"
+                      data-i18n-aria-label="settings.position.title"
+                    >
+                      <label class="ob-pos ob-pos-top-left" title="Top-left corner" data-i18n-title="position.top_left"><input type="radio" name="ob-position" value="top-left" aria-label="Top-left corner" data-i18n-aria-label="position.top_left" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-top-center" title="Top center" data-i18n-title="position.top_center"><input type="radio" name="ob-position" value="top-center" aria-label="Top center" data-i18n-aria-label="position.top_center" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-top-right" title="Top-right corner" data-i18n-title="position.top_right"><input type="radio" name="ob-position" value="top-right" aria-label="Top-right corner" data-i18n-aria-label="position.top_right" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-center-above" title="Slightly above center" data-i18n-title="position.center_above"><input type="radio" name="ob-position" value="center-above" aria-label="Slightly above center" data-i18n-aria-label="position.center_above" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-center-below" title="Slightly below center" data-i18n-title="position.center_below"><input type="radio" name="ob-position" value="center-below" aria-label="Slightly below center" data-i18n-aria-label="position.center_below" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-bottom-left" title="Bottom-left corner" data-i18n-title="position.bottom_left"><input type="radio" name="ob-position" value="bottom-left" aria-label="Bottom-left corner" data-i18n-aria-label="position.bottom_left" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-bottom-center" title="Bottom center" data-i18n-title="position.bottom_center"><input type="radio" name="ob-position" value="bottom-center" aria-label="Bottom center" data-i18n-aria-label="position.bottom_center" /><span class="ob-pos-pill"></span></label>
+                      <label class="ob-pos ob-pos-bottom-right" title="Bottom-right corner" data-i18n-title="position.bottom_right"><input type="radio" name="ob-position" value="bottom-right" aria-label="Bottom-right corner" data-i18n-aria-label="position.bottom_right" /><span class="ob-pos-pill"></span></label>
+                    </div>
+                    <div class="ob-position-picked"><span data-i18n="settings.position.current"></span> <strong id="ob-position-current"></strong></div>
+                  </div>
+                </div>
+                <div class="ob-field">
+                  <span data-i18n="settings.close_protection.title"></span>
+                  <div class="ob-levels" id="ob-levels" role="radiogroup" aria-label="Accidental close protection" data-i18n-aria-label="settings.close_protection.title">
+                    <button class="ob-level-btn" data-level="1" type="button" role="radio" data-i18n="settings.close_protection.short_1"></button>
+                    <button class="ob-level-btn" data-level="2" type="button" role="radio" data-i18n="settings.close_protection.short_2"></button>
+                    <button class="ob-level-btn" data-level="3" type="button" role="radio" data-i18n="settings.close_protection.short_3"></button>
+                    <button class="ob-level-btn" data-level="4" type="button" role="radio" data-i18n="settings.close_protection.short_4"></button>
+                  </div>
+                  <p id="ob-protection-desc" class="ob-hint"></p>
+                  <p id="ob-window-error" class="ob-error" role="alert" hidden></p>
+                </div>
               </div>
             </div>
           </section>
@@ -210,7 +262,7 @@
           id="ob-dots"
           role="progressbar"
           aria-valuemin="1"
-          aria-valuemax="5"
+          aria-valuemax="6"
           aria-valuenow="1"
           aria-label="Setup steps"
           data-i18n-aria-label="onboarding.steps_aria"

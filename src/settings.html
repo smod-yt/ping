@@ -517,6 +517,11 @@
                   </label>
                 </div>
                 <p id="providers-active-warning" class="provider-warning" role="status" hidden></p>
+                <div class="provider-toolbar">
+                  <button id="test-connection" class="ghost-btn" type="button" data-i18n="settings.providers.test_connection">Проверить подключение</button>
+                </div>
+                <p id="test-connection-status" class="provider-info" role="status" hidden></p>
+                <p id="test-connection-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group provider-card" data-cat="providers" data-setting="providers_connection">
                 <h2 class="setting-title" data-i18n="settings.providers.connection_title">Настройки провайдера</h2>
@@ -642,6 +647,14 @@
                   </label>
                   <p id="system-prompt-error" class="setting-error" role="alert" hidden></p>
                 </div>
+              </section>
+              <section class="setting-group provider-card" data-cat="providers" data-setting="onboarding">
+                <h2 class="setting-title" data-i18n="settings.onboarding.title">Мастер настройки</h2>
+                <p class="setting-hint" data-i18n="settings.onboarding.hint">Пройти первичную настройку заново: язык, провайдер и модель, окно, тема.</p>
+                <div class="provider-toolbar">
+                  <button id="open-onboarding" class="ghost-btn" type="button" data-i18n="settings.onboarding.open">Открыть мастер настройки</button>
+                </div>
+                <p id="onboarding-error" class="setting-error" role="alert" hidden></p>
               </section>
             </div>
             <p class="empty" id="cat-empty"></p>

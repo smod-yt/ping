@@ -4688,11 +4688,11 @@ fn open_settings(app: &AppHandle) {
     }
 }
 
-fn open_onboarding(app: &AppHandle) {
+fn open_onboarding(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("onboarding") {
         let _ = window.show();
         let _ = window.set_focus();
-        return;
+        return Ok(());
     }
     let builder = tauri::WebviewWindowBuilder::new(
         app,
@@ -4706,16 +4706,23 @@ fn open_onboarding(app: &AppHandle) {
     .transparent(true)
     .shadow(false)
     .center();
-    let result = builder
+    builder
         .icon(tauri::image::Image::new(
             SETTINGS_ICON,
             SETTINGS_ICON_SIZE,
             SETTINGS_ICON_SIZE,
         ))
-        .and_then(|builder| builder.build());
-    if let Err(err) = result {
+        .and_then(|builder| builder.build())
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+async fn open_onboarding_window(app: AppHandle) -> Result<(), String> {
+    open_onboarding(&app).map_err(|err| {
         eprintln!("Не удалось открыть первичную настройку: {err}");
-    }
+        tr(&app, "error.onboarding_open", &[("err", &err)])
+    })
 }
 
 // Double-click always opens for input, but keeps an already open session.
@@ -4888,7 +4895,9 @@ pub fn run() {
             }
             tray.build(app)?;
             if show_onboarding {
-                open_onboarding(&handle);
+                if let Err(err) = open_onboarding(&handle) {
+                    eprintln!("Не удалось открыть первичную настройку: {err}");
+                }
             }
             Ok(())
         })
@@ -4974,6 +4983,7 @@ pub fn run() {
             hide_toast,
             set_height,
             complete_onboarding,
+            open_onboarding_window,
             get_settings,
             set_autostart,
             set_input,
@@ -5021,6 +5031,7 @@ pub fn run() {
             providers::has_secret,
             providers::mask_secret,
             providers::delete_model,
+            providers::test_provider_connection,
             providers::get_quick_settings
         ])
         .run(tauri::generate_context!())
