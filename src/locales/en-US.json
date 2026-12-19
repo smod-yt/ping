@@ -348,6 +348,7 @@
         "protocol_label": "Protocol",
         "provider_label": "Provider",
         "reasoning": {
+          "disabled": "Disabled",
           "high": "High",
           "low": "Low",
           "medium": "Medium",

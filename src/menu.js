@@ -260,7 +260,7 @@ function renderQuickMenu() {
   quickModel.value = activeModel ? activeModel.id : '';
   quickModel.disabled = models.length === 0;
 
-  const levels = ['off', 'low', 'medium', 'high'];
+  const levels = ['off', 'disabled', 'low', 'medium', 'high'];
   quickReasoning.replaceChildren();
   levels.forEach((level) => {
     const option = document.createElement('option');

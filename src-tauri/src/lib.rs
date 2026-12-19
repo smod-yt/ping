@@ -3513,13 +3513,20 @@ fn capture_rect_png(_x: i32, _y: i32, _width: u32, _height: u32) -> Result<Vec<u
 }
 
 fn close_screenshot_overlay(app: &AppHandle) {
-    app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+    // Keep the focus-loss guard during the overlay close/focus handoff, otherwise the
+    // main window can receive Focused(false) mid-transition and hide itself.
+    app.state::<DialogOpen>().0.store(true, Ordering::SeqCst);
     if let Some(overlay) = app.get_webview_window("screenshot") {
         let _ = overlay.close();
     }
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.set_focus();
     }
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        handle.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+    });
 }
 
 #[tauri::command]

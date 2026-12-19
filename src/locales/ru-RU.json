@@ -348,6 +348,7 @@
         "protocol_label": "Протокол",
         "provider_label": "Провайдер",
         "reasoning": {
+          "disabled": "Отключено",
           "high": "Высокий",
           "low": "Низкий",
           "medium": "Средний",

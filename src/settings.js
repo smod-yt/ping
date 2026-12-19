@@ -2192,7 +2192,7 @@ function setupThemeControls() {
 
 const PROVIDER_PROTOCOLS = ['openai_compat', 'openai_responses', 'anthropic_native', 'gemini_native', 'cohere_native'];
 const PROVIDER_CATEGORY_ORDER = ['main', 'gateway', 'direct', 'local', 'custom'];
-const REASONING_LEVELS = ['off', 'low', 'medium', 'high'];
+const REASONING_LEVELS = ['off', 'disabled', 'low', 'medium', 'high'];
 const CAPABILITY_LABEL_KEYS = {
   supports_images: 'images',
   supports_files: 'files',

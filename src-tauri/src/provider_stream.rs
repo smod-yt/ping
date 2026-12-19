@@ -24,10 +24,19 @@ fn error_message(body: &str) -> String {
     serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|value| {
-            value["error"]["message"]
+            let message = value["error"]["message"]
                 .as_str()
-                .or_else(|| value["message"].as_str())
-                .map(String::from)
+                .or_else(|| value["message"].as_str())?;
+            let raw = value["error"]["metadata"]["raw"]
+                .as_str()
+                .or_else(|| value["error"]["metadata"]["provider_name"].as_str());
+            if let Some(raw) = raw {
+                let detail: String = raw.chars().take(300).collect();
+                if !detail.trim().is_empty() && !message.contains(detail.trim()) {
+                    return Some(format!("{message} — {}", detail.trim()));
+                }
+            }
+            Some(message.to_string())
         })
         .unwrap_or_else(|| body.chars().take(400).collect())
 }
@@ -447,10 +456,14 @@ fn parse_attachment(part: &Value) -> Option<AttachmentData<'_>> {
     })
 }
 
-fn protocol_supports(protocol: Protocol, kind: AttachmentKind, mime: &str) -> bool {
-    match protocol {
+fn protocol_supports(plan: &GenerationPlan, kind: AttachmentKind, mime: &str) -> bool {
+    match plan.protocol {
         Protocol::OpenaiCompat | Protocol::GeminiNative => true,
-        Protocol::OpenaiResponses => kind != AttachmentKind::Video,
+        Protocol::OpenaiResponses => match kind {
+            // OpenRouter's Responses API accepts video_url; OpenAI's own does not.
+            AttachmentKind::Video => plan.flavor == PresetFlavor::OpenRouter,
+            _ => true,
+        },
         Protocol::AnthropicNative => match kind {
             AttachmentKind::Image => true,
             AttachmentKind::File => mime.eq_ignore_ascii_case("application/pdf"),
@@ -513,7 +526,7 @@ fn validate_attachments(
                     ],
                 ));
             }
-            if !protocol_supports(plan.protocol, kind, &parsed.mime) {
+            if !protocol_supports(plan, kind, &parsed.mime) {
                 let kind_label = tr(app, kind.label_key(), &[]);
                 return Err(tr(
                     app,
@@ -605,7 +618,7 @@ fn responses_part(part: &Value) -> Value {
             "type": "input_audio",
             "input_audio": { "data": att.base64, "format": audio_format(&att.mime) }
         }),
-        AttachmentKind::Video => json!({ "type": "input_text", "text": "[unsupported attachment]" }),
+        AttachmentKind::Video => json!({ "type": "input_video", "video_url": att.data_url }),
     }
 }
 
@@ -703,7 +716,7 @@ fn map_messages(messages: &[Value], content_fn: fn(&Value) -> Value) -> Vec<Valu
 
 fn reasoning_budget(level: ReasoningLevel) -> u64 {
     match level {
-        ReasoningLevel::Off => 0,
+        ReasoningLevel::Off | ReasoningLevel::Disabled => 0,
         ReasoningLevel::Low => 1024,
         ReasoningLevel::Medium => 4096,
         ReasoningLevel::High => 8192,
@@ -712,8 +725,12 @@ fn reasoning_budget(level: ReasoningLevel) -> u64 {
 
 fn apply_compat_reasoning(plan: &GenerationPlan, body: &mut Value) {
     if !plan.supports_reasoning || plan.reasoning_level == ReasoningLevel::Off {
-        // DeepSeek exposes an explicit "none" switch, so an explicit off really disables thinking.
-        if plan.supports_reasoning && plan.flavor == PresetFlavor::DeepSeek {
+        return;
+    }
+    if plan.reasoning_level == ReasoningLevel::Disabled {
+        if plan.flavor == PresetFlavor::OpenRouter {
+            body["reasoning"] = json!({ "effort": "none" });
+        } else {
             body["reasoning_effort"] = json!("none");
         }
         return;
@@ -771,10 +788,14 @@ fn responses_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
         body["max_output_tokens"] = json!(limit);
     }
     if plan.supports_reasoning && plan.reasoning_level != ReasoningLevel::Off {
-        let effort = plan.reasoning_level.as_str();
+        let effort = if plan.reasoning_level == ReasoningLevel::Disabled {
+            "none"
+        } else {
+            plan.reasoning_level.as_str()
+        };
         if plan.flavor == PresetFlavor::Perplexity {
             body["effort"] = json!(effort);
-        } else if plan.flavor == PresetFlavor::OpenAi {
+        } else if plan.flavor == PresetFlavor::OpenAi && plan.reasoning_level != ReasoningLevel::Disabled {
             // Ask OpenAI for a readable reasoning summary alongside the answer.
             body["reasoning"] = json!({ "effort": effort, "summary": "auto" });
         } else {
@@ -782,7 +803,11 @@ fn responses_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
         }
     }
     if native_search(plan) {
-        body["tools"] = json!([{ "type": "web_search" }]);
+        if plan.flavor == PresetFlavor::OpenRouter {
+            body["tools"] = json!([{ "type": "openrouter:web_search" }]);
+        } else {
+            body["tools"] = json!([{ "type": "web_search" }]);
+        }
     }
     body
 }
@@ -874,7 +899,10 @@ fn anthropic_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if !system.is_empty() {
         body["system"] = json!(system);
     }
-    if plan.supports_reasoning && plan.reasoning_level != ReasoningLevel::Off {
+    if plan.supports_reasoning
+        && plan.reasoning_level != ReasoningLevel::Off
+        && plan.reasoning_level != ReasoningLevel::Disabled
+    {
         let lower = plan.model.to_ascii_lowercase();
         if anthropic_adaptive(&lower) {
             body["thinking"] = json!({ "type": "adaptive" });
@@ -935,14 +963,23 @@ fn gemini_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if let Some(limit) = plan.max_output_tokens {
         generation.insert("maxOutputTokens".into(), json!(limit));
     }
-    if plan.supports_reasoning && plan.reasoning_level != ReasoningLevel::Off {
+    if plan.supports_reasoning && plan.reasoning_level == ReasoningLevel::Disabled {
+        let lower = plan.model.to_ascii_lowercase();
+        // Gemini 2.5 Flash/Flash-Lite can turn thinking off with a zero budget; Pro cannot.
+        if lower.contains("gemini-2.5") && !lower.contains("pro") {
+            generation.insert(
+                "thinkingConfig".into(),
+                json!({ "thinkingBudget": 0, "includeThoughts": false }),
+            );
+        }
+    } else if plan.supports_reasoning && plan.reasoning_level != ReasoningLevel::Off {
         let lower = plan.model.to_ascii_lowercase();
         if lower.contains("gemini-2.5") {
             let mut budget = match plan.reasoning_level {
                 ReasoningLevel::Low => 1024,
                 ReasoningLevel::Medium => 4096,
                 ReasoningLevel::High => 8192,
-                ReasoningLevel::Off => 0,
+                ReasoningLevel::Off | ReasoningLevel::Disabled => 0,
             };
             if let Some(limit) = plan.max_output_tokens {
                 if budget + 256 > limit {
@@ -998,15 +1035,15 @@ fn cohere_body(plan: &GenerationPlan, messages: &[Value]) -> Value {
     if let Some(limit) = plan.max_output_tokens {
         body["max_tokens"] = json!(limit);
     }
-    if plan.supports_reasoning {
-        if plan.reasoning_level == ReasoningLevel::Off {
+    if plan.supports_reasoning && plan.reasoning_level != ReasoningLevel::Off {
+        if plan.reasoning_level == ReasoningLevel::Disabled {
             body["thinking"] = json!({ "type": "disabled" });
         } else {
             let mut budget = match plan.reasoning_level {
                 ReasoningLevel::Low => 512,
                 ReasoningLevel::Medium => 2048,
                 ReasoningLevel::High => 8192,
-                ReasoningLevel::Off => 0,
+                ReasoningLevel::Off | ReasoningLevel::Disabled => 0,
             };
             if let Some(limit) = plan.max_output_tokens {
                 budget = budget.min(limit.saturating_sub(1024));
@@ -1661,12 +1698,31 @@ async fn run_external_search(
     Ok(true)
 }
 
+// OpenRouter serves multimodal content through its Responses API; /chat/completions
+// fails upstream for many vision models (provider error 503).
+fn apply_openrouter_multimodal_override(plan: &mut GenerationPlan, messages: &[Value]) {
+    let has_attachments = messages.iter().any(|message| message["content"].is_array());
+    if has_attachments
+        && plan.flavor == PresetFlavor::OpenRouter
+        && plan.protocol == Protocol::OpenaiCompat
+    {
+        let base = plan
+            .url
+            .trim_end_matches("/chat/completions")
+            .to_string();
+        plan.protocol = Protocol::OpenaiResponses;
+        plan.url = format!("{base}/responses");
+        plan.url_non_stream = plan.url.clone();
+    }
+}
+
 pub(crate) async fn stream_chat(
     app: &AppHandle,
-    plan: GenerationPlan,
+    mut plan: GenerationPlan,
     mut messages: Vec<Value>,
     generation: u64,
 ) -> Result<(), String> {
+    apply_openrouter_multimodal_override(&mut plan, &messages);
     validate_attachments(app, &plan, &messages)?;
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
@@ -1858,6 +1914,61 @@ mod tests {
     }
 
     #[test]
+    fn openrouter_attachments_use_responses_api() {
+        let mut openrouter = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::OpenRouter,
+            "qwen/qwen3-vl",
+            ReasoningLevel::Off,
+            false,
+            None,
+        );
+        openrouter.url = "https://openrouter.ai/api/v1/chat/completions".into();
+        openrouter.url_non_stream = openrouter.url.clone();
+        let messages = vec![json!({
+            "role": "user",
+            "content": [
+                { "type": "text", "text": "Look" },
+                { "type": "image", "mime": "image/png", "name": "a.png", "data": "data:image/png;base64,AAAA" },
+                { "type": "video", "mime": "video/mp4", "name": "v.mp4", "data": "data:video/mp4;base64,BBBB" },
+                { "type": "audio", "mime": "audio/wav", "name": "a.wav", "data": "data:audio/wav;base64,CCCC" },
+                { "type": "file", "mime": "application/pdf", "name": "d.pdf", "data": "data:application/pdf;base64,DDDD" }
+            ]
+        })];
+        apply_openrouter_multimodal_override(&mut openrouter, &messages);
+        assert_eq!(openrouter.protocol, Protocol::OpenaiResponses);
+        let (url, body) = build_request(&openrouter, &messages);
+        assert_eq!(url, "https://openrouter.ai/api/v1/responses");
+        assert_eq!(body["stream"], true);
+        let parts = body["input"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[0]["type"], "input_text");
+        assert_eq!(parts[1]["type"], "input_image");
+        assert_eq!(parts[1]["image_url"], "data:image/png;base64,AAAA");
+        assert_eq!(parts[2]["type"], "input_video");
+        assert_eq!(parts[2]["video_url"], "data:video/mp4;base64,BBBB");
+        assert_eq!(parts[3]["type"], "input_audio");
+        assert_eq!(parts[4]["type"], "input_file");
+        assert_eq!(parts[4]["filename"], "d.pdf");
+        assert_eq!(parts[4]["file_data"], "data:application/pdf;base64,DDDD");
+        assert!(body.get("tools").is_none());
+
+        let mut text_only = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::OpenRouter,
+            "qwen/qwen3-vl",
+            ReasoningLevel::Off,
+            false,
+            None,
+        );
+        text_only.url = "https://openrouter.ai/api/v1/chat/completions".into();
+        text_only.url_non_stream = text_only.url.clone();
+        let text_messages = vec![json!({ "role": "user", "content": "Hi" })];
+        apply_openrouter_multimodal_override(&mut text_only, &text_messages);
+        assert_eq!(text_only.protocol, Protocol::OpenaiCompat);
+        assert_eq!(text_only.url, "https://openrouter.ai/api/v1/chat/completions");
+    }
+
+    #[test]
     fn external_engine_injects_context_without_native_search_params() {
         let mut plan = plan(
             Protocol::OpenaiCompat,
@@ -1938,8 +2049,8 @@ mod tests {
     }
 
     #[test]
-    fn deepseek_disables_thinking_with_none_and_uses_web_tool() {
-        let plan = plan(
+    fn deepseek_default_sends_no_effort_and_disabled_sends_none() {
+        let default_plan = plan(
             Protocol::OpenaiCompat,
             PresetFlavor::DeepSeek,
             "deepseek-flash",
@@ -1947,10 +2058,68 @@ mod tests {
             true,
             None,
         );
-        let body = openai_compat_body(&plan, &[json!({ "role": "user", "content": "Hi" })]);
-        assert_eq!(body["reasoning_effort"], "none");
+        let body = openai_compat_body(&default_plan, &[json!({ "role": "user", "content": "Hi" })]);
+        assert!(body.get("reasoning_effort").is_none());
         assert_eq!(body["tools"][0]["type"], "deepseek_web_search");
         assert!(body.get("web_search_options").is_none());
+
+        let disabled = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::DeepSeek,
+            "deepseek-flash",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = openai_compat_body(&disabled, &[json!({ "role": "user", "content": "Hi" })]);
+        assert_eq!(body["reasoning_effort"], "none");
+    }
+
+    #[test]
+    fn disabled_level_maps_per_protocol() {
+        let openrouter = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::OpenRouter,
+            "qwen/qwen3-vl",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = openai_compat_body(&openrouter, &[json!({ "role": "user", "content": "Hi" })]);
+        assert_eq!(body["reasoning"]["effort"], "none");
+
+        let responses = plan(
+            Protocol::OpenaiResponses,
+            PresetFlavor::OpenAi,
+            "gpt-5",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = responses_body(&responses, &[json!({ "role": "user", "content": "Hi" })]);
+        assert_eq!(body["reasoning"]["effort"], "none");
+
+        let gemini = plan(
+            Protocol::GeminiNative,
+            PresetFlavor::Gemini,
+            "gemini-2.5-flash",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = gemini_body(&gemini, &[json!({ "role": "user", "content": "Hi" })]);
+        assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0);
+
+        let anthropic = plan(
+            Protocol::AnthropicNative,
+            PresetFlavor::Anthropic,
+            "claude-sonnet-4-5",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = anthropic_body(&anthropic, &[json!({ "role": "user", "content": "Hi" })]);
+        assert!(body.get("thinking").is_none());
     }
 
     #[test]
@@ -2044,7 +2213,7 @@ mod tests {
 
     #[test]
     fn cohere_thinking_can_be_disabled_or_budgeted() {
-        let off = plan(
+        let default_plan = plan(
             Protocol::CohereNative,
             PresetFlavor::Cohere,
             "command-a-reasoning",
@@ -2052,7 +2221,18 @@ mod tests {
             false,
             None,
         );
-        let body = cohere_body(&off, &[json!({ "role": "user", "content": "Hi" })]);
+        let body = cohere_body(&default_plan, &[json!({ "role": "user", "content": "Hi" })]);
+        assert!(body.get("thinking").is_none());
+
+        let disabled = plan(
+            Protocol::CohereNative,
+            PresetFlavor::Cohere,
+            "command-a-reasoning",
+            ReasoningLevel::Disabled,
+            false,
+            None,
+        );
+        let body = cohere_body(&disabled, &[json!({ "role": "user", "content": "Hi" })]);
         assert_eq!(body["thinking"]["type"], "disabled");
 
         let high = plan(
@@ -2134,10 +2314,15 @@ mod tests {
         let parsed = parse_attachment(&bare).unwrap();
         assert_eq!(parsed.mime, "application/octet-stream");
         assert_eq!(parsed.data_url, "data:application/octet-stream;base64,AAAA");
-        assert!(protocol_supports(Protocol::AnthropicNative, AttachmentKind::File, "application/pdf"));
-        assert!(!protocol_supports(Protocol::AnthropicNative, AttachmentKind::File, "text/plain"));
-        assert!(!protocol_supports(Protocol::CohereNative, AttachmentKind::Audio, "audio/wav"));
-        assert!(!protocol_supports(Protocol::OpenaiResponses, AttachmentKind::Video, "video/mp4"));
+        let anthropic = plan(Protocol::AnthropicNative, PresetFlavor::Anthropic, "claude-sonnet-4-5", ReasoningLevel::Off, false, None);
+        assert!(protocol_supports(&anthropic, AttachmentKind::File, "application/pdf"));
+        assert!(!protocol_supports(&anthropic, AttachmentKind::File, "text/plain"));
+        let cohere = plan(Protocol::CohereNative, PresetFlavor::Cohere, "command-a", ReasoningLevel::Off, false, None);
+        assert!(!protocol_supports(&cohere, AttachmentKind::Audio, "audio/wav"));
+        let responses = plan(Protocol::OpenaiResponses, PresetFlavor::OpenAi, "gpt-5", ReasoningLevel::Off, false, None);
+        assert!(!protocol_supports(&responses, AttachmentKind::Video, "video/mp4"));
+        let openrouter = plan(Protocol::OpenaiResponses, PresetFlavor::OpenRouter, "qwen/qwen3-vl", ReasoningLevel::Off, false, None);
+        assert!(protocol_supports(&openrouter, AttachmentKind::Video, "video/mp4"));
         let caps = ModelCapabilities { supports_images: false, ..Default::default() };
         assert!(!AttachmentKind::Image.supported_by(&caps));
     }

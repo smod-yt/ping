@@ -1574,7 +1574,10 @@ fn parse_catalog(protocol: Protocol, flavor: PresetFlavor, root: &Value) -> Vec<
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ReasoningLevel {
+    /// Do not send a reasoning parameter; the model keeps its own default.
     Off,
+    /// Explicitly ask the provider to disable reasoning where supported.
+    Disabled,
     Low,
     Medium,
     High,
@@ -1584,6 +1587,7 @@ impl ReasoningLevel {
     pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim() {
             "off" | "" => Some(Self::Off),
+            "disabled" | "none" => Some(Self::Disabled),
             "low" => Some(Self::Low),
             "medium" => Some(Self::Medium),
             "high" => Some(Self::High),
@@ -1594,6 +1598,7 @@ impl ReasoningLevel {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Off => "off",
+            Self::Disabled => "disabled",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
