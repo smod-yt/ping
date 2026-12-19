@@ -2536,6 +2536,16 @@ body {
   align-items: end;
 }
 
+.provider-key-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.provider-key-stack .field {
+  margin-top: 0;
+}
+
 .provider-select-row .field {
   margin-top: 0;
 }

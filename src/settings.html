@@ -603,21 +603,19 @@
                   </select>
                 </label>
                 <p class="setting-hint" data-i18n="settings.providers.search_engine_hint">Авто использует нативный поиск модели, если она его поддерживает, иначе настроенный внешний движок. Внешние движки работают с любой моделью: сами ищут в интернете и передают нумерованные источники в запрос.</p>
-                <div class="provider-select-row">
+                <div class="provider-key-stack">
                   <label class="field">
                     <span data-i18n="settings.providers.search_parallel_key_label">API-ключ Parallel</span>
                     <div class="provider-input-row">
                       <input id="search-parallel-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Parallel" data-i18n-aria-label="settings.providers.search_parallel_key_label" />
-                      <button id="search-parallel-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
-                      <button id="search-parallel-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" hidden>Удалить ключ</button>
+                      <button id="search-parallel-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" disabled>Удалить ключ</button>
                     </div>
                   </label>
                   <label class="field">
                     <span data-i18n="settings.providers.search_exa_key_label">API-ключ Exa</span>
                     <div class="provider-input-row">
                       <input id="search-exa-key" class="provider-input" type="password" autocomplete="off" spellcheck="false" aria-label="API-ключ Exa" data-i18n-aria-label="settings.providers.search_exa_key_label" />
-                      <button id="search-exa-toggle" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_show">Показать ключ</button>
-                      <button id="search-exa-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" hidden>Удалить ключ</button>
+                      <button id="search-exa-delete" class="ghost-btn provider-inline-btn" type="button" data-i18n="settings.providers.api_key_delete" disabled>Удалить ключ</button>
                     </div>
                   </label>
                 </div>

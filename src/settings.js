@@ -384,8 +384,6 @@ const webSearchInfo = document.getElementById('web-search-info');
 const searchEngineSelect = document.getElementById('search-engine-select');
 const searchParallelKey = document.getElementById('search-parallel-key');
 const searchExaKey = document.getElementById('search-exa-key');
-const searchParallelToggle = document.getElementById('search-parallel-toggle');
-const searchExaToggle = document.getElementById('search-exa-toggle');
 const searchParallelDelete = document.getElementById('search-parallel-delete');
 const searchExaDelete = document.getElementById('search-exa-delete');
 const searchEngineWarning = document.getElementById('search-engine-warning');
@@ -2552,8 +2550,8 @@ function renderProviderFlags() {
       ? t('settings.providers.api_key_saved_placeholder', { mask: exa.mask })
       : t('settings.providers.api_key_placeholder');
   }
-  if (searchParallelDelete) searchParallelDelete.hidden = !parallel.has_key;
-  if (searchExaDelete) searchExaDelete.hidden = !exa.has_key;
+  if (searchParallelDelete) searchParallelDelete.disabled = !parallel.has_key;
+  if (searchExaDelete) searchExaDelete.disabled = !exa.has_key;
   let engineWarning = '';
   if (engine === 'parallel' && !parallel.has_key) {
     engineWarning = t('settings.providers.search_engine_warning', { engine: 'Parallel' });
@@ -2642,13 +2640,6 @@ function renderProviderForm() {
       : t('settings.providers.api_key_placeholder'),
   );
   const keyRow = makeEl('div', 'provider-input-row');
-  const keyToggle = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_show'));
-  keyToggle.type = 'button';
-  keyToggle.addEventListener('click', () => {
-    const show = keyInput.type === 'password';
-    keyInput.type = show ? 'text' : 'password';
-    keyToggle.textContent = t(show ? 'settings.providers.api_key_hide' : 'settings.providers.api_key_show');
-  });
   keyInput.addEventListener('change', () => {
     const value = keyInput.value.trim();
     if (!value) {
@@ -2658,13 +2649,11 @@ function renderProviderForm() {
     saveSecret(`provider:${provider.id}`, value);
   });
   keyInput.setAttribute('aria-label', keyLabel);
-  keyRow.append(keyInput, keyToggle);
-  if (provider.has_key) {
-    const keyDelete = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_delete'));
-    keyDelete.type = 'button';
-    keyDelete.addEventListener('click', () => deleteSecret(`provider:${provider.id}`));
-    keyRow.append(keyDelete);
-  }
+  const keyDelete = makeEl('button', 'ghost-btn provider-inline-btn', t('settings.providers.api_key_delete'));
+  keyDelete.type = 'button';
+  keyDelete.disabled = !provider.has_key;
+  keyDelete.addEventListener('click', () => deleteSecret(`provider:${provider.id}`));
+  keyRow.append(keyInput, keyDelete);
   const keyField = makeEl('div', 'field');
   keyField.append(makeEl('span', '', keyLabel), keyRow);
   providerForm.append(keyField);
@@ -3317,16 +3306,6 @@ function setupProviderControls() {
   });
   searchParallelDelete?.addEventListener('click', () => deleteSecret('search:parallel'));
   searchExaDelete?.addEventListener('click', () => deleteSecret('search:exa'));
-  [
-    [searchParallelToggle, searchParallelKey],
-    [searchExaToggle, searchExaKey],
-  ].forEach(([btn, keyInput]) => {
-    btn.addEventListener('click', () => {
-      const show = keyInput.type === 'password';
-      keyInput.type = show ? 'text' : 'password';
-      btn.textContent = t(show ? 'settings.providers.api_key_hide' : 'settings.providers.api_key_show');
-    });
-  });
   refreshModelsBtn.addEventListener('click', refreshModels);
   toggleModelsBtn.addEventListener('click', () => {
     providerUi.modelsHidden = !providerUi.modelsHidden;
