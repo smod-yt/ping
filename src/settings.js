@@ -402,9 +402,15 @@ const addModelCancel = document.getElementById('add-model-cancel');
 const catalogMeta = document.getElementById('catalog-meta');
 const modelsPanel = document.getElementById('models-panel');
 const modelFilter = document.getElementById('model-filter');
+const modelScopeAll = document.getElementById('model-scope-all');
+const modelScopeSelector = document.getElementById('model-scope-selector');
+const modelListMeta = document.getElementById('model-list-meta');
 const modelList = document.getElementById('model-list');
 const providerCatalogStatus = document.getElementById('provider-catalog-status');
 const providerCatalogError = document.getElementById('provider-catalog-error');
+const providerSearchSummary = document.getElementById('provider-search-summary');
+const systemPromptSummary = document.getElementById('system-prompt-summary');
+const providerDisclosures = [...document.querySelectorAll('.provider-disclosure')];
 
 let activeId = 'window';
 let state = {
@@ -458,6 +464,7 @@ const providerUi = {
   editingModelId: '',
   modelsHidden: false,
   filter: '',
+  scope: 'all',
   addOpen: false,
   refreshing: false,
   status: '',
@@ -466,6 +473,10 @@ const providerUi = {
   catalogError: '',
   statusTimer: 0,
   catalogStatusTimer: 0,
+  disclosures: {
+    providers_search: false,
+    system_prompt: false,
+  },
 };
 
 function tokensOf(query) {
@@ -510,6 +521,17 @@ function groupsOf(id) {
   return settingGroups.filter((group) => group.dataset.cat === id);
 }
 
+function syncProviderDisclosures(forceOpen = false) {
+  providerDisclosures.forEach((btn) => {
+    const section = btn.closest('.setting-group');
+    const body = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!section || !body) return;
+    const open = forceOpen || Boolean(providerUi.disclosures[section.dataset.setting]);
+    btn.setAttribute('aria-expanded', String(open));
+    body.hidden = !open;
+  });
+}
+
 function render() {
   const query = search.value.trim();
   const tokens = tokensOf(query);
@@ -547,6 +569,8 @@ function render() {
     settingGroups.forEach((group) => {
       group.hidden = !shown.includes(group);
     });
+    settingGroupsContainer.classList.toggle('providers-layout', activeId === 'providers');
+    syncProviderDisclosures(tokens.length > 0);
     const hasControls = shown.length > 0;
     settingGroupsContainer.hidden = !hasControls;
     catEmpty.hidden = hasControls;
@@ -627,6 +651,7 @@ function renderControls() {
   renderHotkey();
   if (document.activeElement !== systemPromptInput) systemPromptInput.value = state.systemPrompt;
   systemPromptError.hidden = true;
+  renderSystemPromptSummary();
   calculatorToggle.checked = state.calculator;
   calculatorState.textContent = state.calculator ? t('settings.calculator.on') : t('settings.calculator.off');
   voiceToggle.disabled = !SPEECH_SUPPORTED;
@@ -2332,6 +2357,17 @@ function headersToText(headers) {
     .join('\n');
 }
 
+function renderSystemPromptSummary() {
+  if (!systemPromptSummary) return;
+  const value = String(state.systemPrompt || '').trim().replace(/\s+/g, ' ');
+  systemPromptSummary.textContent = value
+    ? value.length > 42
+      ? `${value.slice(0, 42)}…`
+      : value
+    : t('settings.providers.summary_not_set');
+  systemPromptSummary.classList.toggle('on', Boolean(value));
+}
+
 function renderProviderMessages() {
   if (!providerStatusEl || !providerErrorEl) return;
   providerStatusEl.textContent = providerUi.status || '';
@@ -2388,6 +2424,7 @@ function applyProviderState(next) {
   if (previous && previous !== next.active_provider) {
     providerUi.editingModelId = '';
     providerUi.filter = '';
+    providerUi.scope = 'all';
     providerUi.addOpen = false;
     providerUi.modelsHidden = false;
     providerUi.status = '';
@@ -2525,6 +2562,15 @@ function renderProviderFlags() {
   }
   searchEngineWarning.textContent = engineWarning;
   searchEngineWarning.hidden = !engineWarning;
+  if (providerSearchSummary) {
+    const shortEngine = engine === 'parallel' || engine === 'exa'
+      ? (engine === 'parallel' ? 'Parallel' : 'Exa')
+      : t(`settings.providers.search_engine_short_${engine}`);
+    providerSearchSummary.textContent = providersState.global_web_search
+      ? t('settings.providers.summary_search_on', { engine: shortEngine })
+      : t('settings.providers.summary_off');
+    providerSearchSummary.classList.toggle('on', providersState.global_web_search === true);
+  }
 
   const provider = selectedProvider();
   const active = provider?.models.find((m) => m.id === providersState.active_model);
@@ -2992,6 +3038,13 @@ function renderCatalog() {
   }
   modelsPanel.hidden = providerUi.modelsHidden;
   if (modelFilter.value !== providerUi.filter) modelFilter.value = providerUi.filter;
+  if (modelScopeAll && modelScopeSelector) {
+    const selectorOn = providerUi.scope === 'selector';
+    modelScopeAll.classList.toggle('active', !selectorOn);
+    modelScopeAll.setAttribute('aria-pressed', String(!selectorOn));
+    modelScopeSelector.classList.toggle('active', selectorOn);
+    modelScopeSelector.setAttribute('aria-pressed', String(selectorOn));
+  }
   renderCatalogMessages();
   renderModelList();
 }
@@ -3000,20 +3053,37 @@ function renderModelList() {
   const provider = selectedProvider();
   if (!provider) {
     modelList.replaceChildren();
+    if (modelListMeta) modelListMeta.textContent = '';
     return;
   }
   modelList.replaceChildren();
+  const query = providerUi.filter.trim().toLowerCase();
+  const selectorOnly = providerUi.scope === 'selector';
+  const inSelector = (m) => m.enabled && m.visible;
+  const visible = provider.models.filter((m) => {
+    if (selectorOnly && !inSelector(m)) return false;
+    if (!query) return true;
+    return `${m.id} ${m.alias || ''} ${m.catalog_name || ''}`.toLowerCase().includes(query);
+  });
+  if (modelListMeta) {
+    const selectedCount = provider.models.filter(inSelector).length;
+    modelListMeta.textContent = provider.models.length
+      ? t('settings.providers.models_count', {
+          shown: visible.length,
+          total: provider.models.length,
+          selected: selectedCount,
+        })
+      : '';
+  }
   if (!provider.models.length) {
     modelList.append(makeEl('p', 'models-empty', t('settings.providers.catalog_empty')));
     return;
   }
-  const query = providerUi.filter.trim().toLowerCase();
-  const visible = provider.models.filter((m) => {
-    if (!query) return true;
-    return `${m.id} ${m.alias || ''} ${m.catalog_name || ''}`.toLowerCase().includes(query);
-  });
   if (!visible.length) {
-    modelList.append(makeEl('p', 'models-empty', t('settings.providers.models_empty_filter')));
+    const key = query
+      ? 'settings.providers.models_empty_filter'
+      : 'settings.providers.models_empty_selector';
+    modelList.append(makeEl('p', 'models-empty', t(key)));
     return;
   }
   visible.forEach((model) => modelList.append(buildModelRow(provider, model)));
@@ -3291,6 +3361,23 @@ function setupProviderControls() {
   modelFilter.addEventListener('input', () => {
     providerUi.filter = modelFilter.value;
     renderModelList();
+  });
+  modelScopeAll?.addEventListener('click', () => {
+    providerUi.scope = 'all';
+    renderCatalog();
+  });
+  modelScopeSelector?.addEventListener('click', () => {
+    providerUi.scope = 'selector';
+    renderCatalog();
+  });
+  providerDisclosures.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const section = btn.closest('.setting-group');
+      if (!section) return;
+      const key = section.dataset.setting;
+      providerUi.disclosures[key] = !providerUi.disclosures[key];
+      syncProviderDisclosures();
+    });
   });
 }
 
@@ -3580,6 +3667,7 @@ function saveSystemPrompt() {
 
 systemPromptInput.addEventListener('input', () => {
   state.systemPrompt = systemPromptInput.value;
+  renderSystemPromptSummary();
   systemPromptDirty = true;
   clearTimeout(promptSaveTimer);
   promptSaveTimer = setTimeout(saveSystemPrompt, 500);

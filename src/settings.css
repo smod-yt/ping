@@ -2398,6 +2398,137 @@ body {
 }
 
 /* Providers & models */
+.setting-groups.providers-layout {
+  gap: 12px;
+}
+
+.provider-card {
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.03);
+}
+
+.provider-hero {
+  border-color: color-mix(in srgb, var(--accent-solid) 35%, var(--border-subtle));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-solid) 7%, var(--bg-surface)) 0%,
+    var(--bg-surface) 100%
+  );
+}
+
+.provider-card .provider-input,
+.provider-card .field select {
+  background: var(--bg-canvas);
+}
+
+.provider-card .provider-meta-chip,
+.provider-card .models-empty,
+.provider-card .provider-add-form {
+  background: var(--bg-canvas);
+}
+
+.provider-card .model-item {
+  background: var(--bg-canvas);
+  box-shadow: none;
+}
+
+.provider-card .model-item.active {
+  background: var(--bg-surface-elevated);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.04),
+    0 0 12px color-mix(in srgb, var(--accent-solid) 16%, transparent);
+}
+
+.provider-card .model-editor {
+  background: var(--bg-surface);
+}
+
+.provider-collapsible {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.provider-disclosure {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.provider-disclosure:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.provider-disclosure:focus-visible {
+  border-radius: 12px;
+  outline: 1px solid var(--accent-solid);
+  outline-offset: -2px;
+}
+
+.provider-disclosure-meta {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.provider-summary {
+  overflow: hidden;
+  max-width: 220px;
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-summary.on {
+  color: var(--accent-solid);
+}
+
+.provider-disclosure-chevron {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.provider-disclosure[aria-expanded="true"] .provider-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.provider-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.provider-disclosure-body[hidden] {
+  display: none;
+}
+
 .provider-select-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2587,6 +2718,60 @@ body {
 
 .provider-primary-btn {
   border-color: color-mix(in srgb, var(--accent-solid) 55%, var(--border-subtle));
+}
+
+.model-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.model-filter-row .provider-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.model-scope {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-canvas);
+}
+
+.model-scope-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.model-scope-btn:hover {
+  color: var(--text-primary);
+}
+
+.model-scope-btn.active {
+  background: var(--bg-surface-elevated);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.model-scope-btn:focus-visible {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 1px;
 }
 
 .models-panel {
@@ -2895,7 +3080,16 @@ body {
 .provider-input:focus-visible,
 .provider-inline-btn:focus-visible,
 .provider-toolbar .ghost-btn:focus-visible,
-.model-reset-btn:focus-visible {
+.model-reset-btn:focus-visible,
+.model-scope-btn:focus-visible {
   outline: 1px solid var(--accent-solid);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .provider-disclosure,
+  .provider-disclosure-chevron,
+  .model-scope-btn {
+    transition: none;
+  }
 }

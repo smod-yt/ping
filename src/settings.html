@@ -503,7 +503,7 @@
                   <p id="voice-lang-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
                 </div>
               </section>
-              <section class="setting-group" data-cat="providers" data-setting="providers_active">
+              <section class="setting-group provider-card provider-hero" data-cat="providers" data-setting="providers_active">
                 <h2 class="setting-title" data-i18n="settings.providers.active_title">Провайдер и модель</h2>
                 <p class="setting-hint" data-i18n="settings.providers.active_hint">Какой провайдер и модель отвечают на вопросы. Изменения сохраняются сразу.</p>
                 <div class="provider-select-row">
@@ -518,16 +518,7 @@
                 </div>
                 <p id="providers-active-warning" class="provider-warning" role="status" hidden></p>
               </section>
-              <section class="setting-group" data-cat="providers" data-setting="system_prompt">
-                <h2 class="setting-title" data-i18n="settings.system_prompt.title">Системный промпт</h2>
-                <p class="setting-hint" data-i18n="settings.system_prompt.hint">Системная инструкция, которая отправляется модели перед каждым запросом. Если поле пустое, системное сообщение не отправляется. Изменения сохраняются автоматически.</p>
-                <label class="field">
-                  <span data-i18n="settings.system_prompt.label">Системное сообщение</span>
-                  <textarea id="system-prompt" class="provider-input system-prompt" rows="4" autocomplete="off" spellcheck="false" placeholder="Например: отвечай кратко и по делу" data-i18n-placeholder="settings.system_prompt.placeholder" aria-label="Системный промпт" data-i18n-aria-label="settings.system_prompt.title"></textarea>
-                </label>
-                <p id="system-prompt-error" class="setting-error" role="alert" hidden></p>
-              </section>
-              <section class="setting-group" data-cat="providers" data-setting="providers_connection">
+              <section class="setting-group provider-card" data-cat="providers" data-setting="providers_connection">
                 <h2 class="setting-title" data-i18n="settings.providers.connection_title">Настройки провайдера</h2>
                 <p class="setting-hint" id="provider-connection-hint"></p>
                 <div id="provider-form" class="provider-form"></div>
@@ -535,8 +526,65 @@
                 <p id="provider-status" class="setting-status" role="status" hidden></p>
                 <p id="provider-error" class="setting-error" role="alert" hidden></p>
               </section>
-              <section class="setting-group" data-cat="providers" data-setting="providers_search">
-                <h2 class="setting-title" data-i18n="settings.providers.web_search_title">Поиск в интернете</h2>
+              <section class="setting-group provider-card" data-cat="providers" data-setting="providers_catalog">
+                <h2 class="setting-title" data-i18n="settings.providers.catalog_title">Модели</h2>
+                <p class="setting-hint" data-i18n="settings.providers.catalog_hint">Загрузите список моделей провайдера, скройте или покажите его либо добавьте свою модель. Скрытые и свои записи профиля сохраняются при обновлении каталога.</p>
+                <div class="provider-toolbar">
+                  <button id="refresh-models" class="ghost-btn" type="button"></button>
+                  <button id="toggle-models" class="ghost-btn" type="button"></button>
+                  <button id="add-model-toggle" class="ghost-btn" type="button"></button>
+                </div>
+                <div id="add-model-form" class="provider-add-form" hidden>
+                  <label class="field">
+                    <span data-i18n="settings.providers.add_model_id">ID модели</span>
+                    <input id="add-model-id" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="ID модели" data-i18n-aria-label="settings.providers.add_model_id" />
+                  </label>
+                  <label class="field">
+                    <span data-i18n="settings.providers.add_model_alias">Отображаемое имя (необязательно)</span>
+                    <input id="add-model-alias" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="Отображаемое имя" data-i18n-aria-label="settings.providers.add_model_alias" />
+                  </label>
+                  <div class="provider-form-actions">
+                    <button id="add-model-submit" class="ghost-btn provider-primary-btn" type="button" data-i18n="settings.providers.add">Добавить</button>
+                    <button id="add-model-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
+                  </div>
+                </div>
+                <p id="catalog-meta" class="provider-info"></p>
+                <div id="models-panel" class="models-panel">
+                  <div class="model-filter-row">
+                    <input id="model-filter" class="provider-input" type="search" autocomplete="off" spellcheck="false" placeholder="Фильтр моделей по ID или имени..." data-i18n-placeholder="settings.providers.filter_placeholder" aria-label="Фильтр моделей" data-i18n-aria-label="settings.providers.filter_placeholder" />
+                    <div class="model-scope" role="group" aria-label="Какие модели показывать" data-i18n-aria-label="settings.providers.scope_aria">
+                      <button id="model-scope-all" class="model-scope-btn active" type="button" aria-pressed="true" data-i18n="settings.providers.scope_all">Все</button>
+                      <button id="model-scope-selector" class="model-scope-btn" type="button" aria-pressed="false" data-i18n="settings.providers.scope_selector">В выборе</button>
+                    </div>
+                  </div>
+                  <p id="model-list-meta" class="provider-subhint"></p>
+                  <div id="model-list" class="model-list"></div>
+                </div>
+                <p id="provider-catalog-status" class="setting-status" role="status" hidden></p>
+                <p id="provider-catalog-error" class="setting-error" role="alert" hidden></p>
+              </section>
+              <section class="setting-group provider-card provider-extra provider-autodetect" data-cat="providers" data-setting="providers_autodetect">
+                <div class="provider-autodetect-text">
+                  <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>
+                  <p class="setting-hint" data-i18n="settings.providers.auto_detect_hint">Приоритет: ваши переопределения → метаданные каталога → эвристика по ID модели → безопасный дефолт (только текст). Выключите, чтобы задавать флаги вручную: выбор другой модели не будет их менять.</p>
+                </div>
+                <label class="switch provider-autodetect-switch">
+                  <input type="checkbox" id="auto-detect-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="auto-detect-state"></span>
+                </label>
+              </section>
+              <section class="setting-group provider-card provider-extra provider-collapsible" data-cat="providers" data-setting="providers_search">
+                <button class="provider-disclosure" type="button" aria-expanded="false" aria-controls="providers-search-body">
+                  <span class="setting-title" data-i18n="settings.providers.web_search_title">Поиск в интернете</span>
+                  <span class="provider-disclosure-meta">
+                    <span id="provider-search-summary" class="provider-summary"></span>
+                    <span class="provider-disclosure-chevron" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                    </span>
+                  </span>
+                </button>
+                <div id="providers-search-body" class="provider-disclosure-body" hidden>
                 <p class="setting-hint" data-i18n="settings.providers.web_search_hint">Общее разрешение на поиск в интернете. Он используется, только если модель тоже поддерживает поиск; иначе запрос уходит без параметров поиска.</p>
                 <p class="provider-warning" data-i18n="settings.providers.web_search_cost_warning">У некоторых провайдеров поиск в интернете платный или может увеличивать стоимость запроса.</p>
                 <label class="switch">
@@ -576,45 +624,26 @@
                 <p class="provider-subhint" data-i18n="settings.providers.search_keys_hint">Ключи хранятся в защищённом хранилище и отправляются только своему движку поиска.</p>
                 <p id="search-secret-status" class="provider-subhint" hidden></p>
                 <p id="search-engine-warning" class="provider-warning" role="status" hidden></p>
+                </div>
               </section>
-              <section class="setting-group" data-cat="providers" data-setting="providers_autodetect">
-                <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>
-                <p class="setting-hint" data-i18n="settings.providers.auto_detect_hint">Приоритет: ваши переопределения → метаданные каталога → эвристика по ID модели → безопасный дефолт (только текст). Выключите, чтобы задавать флаги вручную: выбор другой модели не будет их менять.</p>
-                <label class="switch">
-                  <input type="checkbox" id="auto-detect-toggle" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                  <span class="switch-text" id="auto-detect-state"></span>
-                </label>
-              </section>
-              <section class="setting-group" data-cat="providers" data-setting="providers_catalog">
-                <h2 class="setting-title" data-i18n="settings.providers.catalog_title">Модели</h2>
-                <p class="setting-hint" data-i18n="settings.providers.catalog_hint">Загрузите список моделей провайдера, скройте или покажите его либо добавьте свою модель. Скрытые и свои записи профиля сохраняются при обновлении каталога.</p>
-                <div class="provider-toolbar">
-                  <button id="refresh-models" class="ghost-btn" type="button"></button>
-                  <button id="toggle-models" class="ghost-btn" type="button"></button>
-                  <button id="add-model-toggle" class="ghost-btn" type="button"></button>
-                </div>
-                <div id="add-model-form" class="provider-add-form" hidden>
+              <section class="setting-group provider-card provider-extra provider-collapsible" data-cat="providers" data-setting="system_prompt">
+                <button class="provider-disclosure" type="button" aria-expanded="false" aria-controls="system-prompt-body">
+                  <span class="setting-title" data-i18n="settings.system_prompt.title">Системный промпт</span>
+                  <span class="provider-disclosure-meta">
+                    <span id="system-prompt-summary" class="provider-summary"></span>
+                    <span class="provider-disclosure-chevron" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                    </span>
+                  </span>
+                </button>
+                <div id="system-prompt-body" class="provider-disclosure-body" hidden>
+                  <p class="setting-hint" data-i18n="settings.system_prompt.hint">Системная инструкция, которая отправляется модели перед каждым запросом. Если поле пустое, системное сообщение не отправляется. Изменения сохраняются автоматически.</p>
                   <label class="field">
-                    <span data-i18n="settings.providers.add_model_id">ID модели</span>
-                    <input id="add-model-id" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="ID модели" data-i18n-aria-label="settings.providers.add_model_id" />
+                    <span data-i18n="settings.system_prompt.label">Системное сообщение</span>
+                    <textarea id="system-prompt" class="provider-input system-prompt" rows="4" autocomplete="off" spellcheck="false" placeholder="Например: отвечай кратко и по делу" data-i18n-placeholder="settings.system_prompt.placeholder" aria-label="Системный промпт" data-i18n-aria-label="settings.system_prompt.title"></textarea>
                   </label>
-                  <label class="field">
-                    <span data-i18n="settings.providers.add_model_alias">Отображаемое имя (необязательно)</span>
-                    <input id="add-model-alias" class="provider-input" type="text" autocomplete="off" spellcheck="false" aria-label="Отображаемое имя" data-i18n-aria-label="settings.providers.add_model_alias" />
-                  </label>
-                  <div class="provider-form-actions">
-                    <button id="add-model-submit" class="ghost-btn provider-primary-btn" type="button" data-i18n="settings.providers.add">Добавить</button>
-                    <button id="add-model-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
-                  </div>
+                  <p id="system-prompt-error" class="setting-error" role="alert" hidden></p>
                 </div>
-                <p id="catalog-meta" class="provider-info"></p>
-                <div id="models-panel" class="models-panel">
-                  <input id="model-filter" class="provider-input" type="search" autocomplete="off" spellcheck="false" placeholder="Фильтр моделей по ID или имени..." data-i18n-placeholder="settings.providers.filter_placeholder" aria-label="Фильтр моделей" data-i18n-aria-label="settings.providers.filter_placeholder" />
-                  <div id="model-list" class="model-list"></div>
-                </div>
-                <p id="provider-catalog-status" class="setting-status" role="status" hidden></p>
-                <p id="provider-catalog-error" class="setting-error" role="alert" hidden></p>
               </section>
             </div>
             <p class="empty" id="cat-empty"></p>
