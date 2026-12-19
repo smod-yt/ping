@@ -285,7 +285,13 @@ function setMenuState(menu) {
 }
 
 function toggleMenu(kind) {
-  invoke('toggle_menu', { menu: kind }).catch((err) => showAttachError(String(err)));
+  const row = document.querySelector('.bar-row')?.getBoundingClientRect();
+  invoke('toggle_menu', {
+    menu: kind,
+    anchorLeft: row ? row.left : null,
+    anchorTop: row ? row.top : null,
+    anchorBottom: row ? row.bottom : null,
+  }).catch((err) => showAttachError(String(err)));
 }
 
 const pingEl = document.createElement('span');
@@ -451,7 +457,38 @@ const esc = (s) =>
 // GFM via marked (tables, lists, headings, quotes, links, code); DOMPurify strips unsafe HTML.
 marked.setOptions({ gfm: true, breaks: true });
 const SANITIZE_OPTS = { FORBID_TAGS: ['img'], FORBID_ATTR: ['style'] };
-const md = (src) => DOMPurify.sanitize(marked.parse(src), SANITIZE_OPTS);
+// Turns [n] citation markers into clickable links pointing at the collected sources.
+function linkCitations(src) {
+  if (!sources.length) return src;
+  let inFence = false;
+  return src
+    .split('\n')
+    .map((line) => {
+      if (/^(```|~~~)/.test(line.trimStart())) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line
+        .split(/(`+[^`]*`+)/g)
+        .map((part) => {
+          if (!part || part.startsWith('`')) return part;
+          return part.replace(/\[(\d{1,2})\](?!\(|:)/g, (match, num, offset, str) => {
+            const source = sources[Number(num) - 1];
+            if (!source) return match;
+            if (offset > 0 && str[offset - 1] === '!') return match;
+            const url = source.url.replace(/[()\s]/g, (c) =>
+              c === '(' ? '%28' : c === ')' ? '%29' : '%20',
+            );
+            return `[${num}](${url})`;
+          });
+        })
+        .join('');
+    })
+    .join('\n');
+}
+
+const md = (src) => DOMPurify.sanitize(marked.parse(linkCitations(src)), SANITIZE_OPTS);
 
 const PLAIN_LANGS = new Set(['text', 'plain', 'plaintext', 'txt', 'none']);
 

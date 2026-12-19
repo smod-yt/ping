@@ -443,9 +443,26 @@ struct Protected(AtomicBool);
 #[derive(Default)]
 struct DialogOpen(AtomicBool);
 
-// Label of the currently open popup menu window ("attach_menu" or "quick_menu").
+#[derive(Clone, Copy)]
+struct MenuAnchor {
+    left: f64,
+    top: f64,
+    bottom: f64,
+}
+
+impl Default for MenuAnchor {
+    fn default() -> Self {
+        Self {
+            left: 14.0,
+            top: 0.0,
+            bottom: 56.0,
+        }
+    }
+}
+
+// Label and bar anchor of the currently open popup menu window ("attach_menu"/"quick_menu").
 #[derive(Default)]
-struct MenuState(Mutex<Option<String>>);
+struct MenuState(Mutex<Option<(String, MenuAnchor)>>);
 
 // 0 = not closing; otherwise the token of the close animation in progress.
 #[derive(Default)]
@@ -3149,22 +3166,78 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let Some(menu) = app.get_webview_window(label) else {
         return;
     };
-    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
-        (main.outer_position(), main.outer_size(), menu.outer_size())
-    else {
+    let (Ok(mpos), Ok(menu_size)) = (main.outer_position(), menu.outer_size()) else {
         return;
     };
+    let anchor = app
+        .state::<MenuState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| match guard.as_ref() {
+            Some((current, anchor)) if current == label => Some(*anchor),
+            _ => None,
+        })
+        .unwrap_or_default();
     let scale = main.scale_factor().unwrap_or(1.0);
-    let gap = (8.0 * scale).round() as i32;
-    let left = (14.0 * scale).round() as i32;
+    let gap = (6.0 * scale).round() as i32;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
-    let x = mpos.x + left;
-    let y = if top_anchor {
-        mpos.y + msize.height as i32 + gap
+    let mut x = mpos.x + (anchor.left * scale).round() as i32;
+    // Menus overlay the chat next to the input bar instead of leaving the monitor.
+    let mut y = if top_anchor {
+        mpos.y + (anchor.bottom * scale).round() as i32 + gap
     } else {
-        mpos.y - menu_size.height as i32 - gap
+        mpos.y + (anchor.top * scale).round() as i32 - menu_size.height as i32 - gap
     };
+    if let Ok(Some(monitor)) = main.current_monitor() {
+        let work = monitor.work_area();
+        let margin = (8.0 * scale).round() as i32;
+        let min_x = work.position.x + margin;
+        let max_x = (work.position.x + work.size.width as i32 - menu_size.width as i32 - margin)
+            .max(min_x);
+        let min_y = work.position.y + margin;
+        let max_y = (work.position.y + work.size.height as i32 - menu_size.height as i32 - margin)
+            .max(min_y);
+        x = x.clamp(min_x, max_x);
+        y = y.clamp(min_y, max_y);
+    }
     let _ = menu.set_position(PhysicalPosition::new(x, y));
+}
+
+#[cfg(windows)]
+fn foreground_is_own_process() -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        pid == GetCurrentProcessId()
+    }
+}
+
+#[cfg(not(windows))]
+fn foreground_is_own_process() -> bool {
+    false
+}
+
+fn menu_is_open(app: &AppHandle) -> bool {
+    app.state::<MenuState>()
+        .0
+        .lock()
+        .map(|guard| guard.is_some())
+        .unwrap_or(false)
 }
 
 fn close_menu_windows(app: &AppHandle) {
@@ -3197,7 +3270,13 @@ fn reposition_menu_windows(app: &AppHandle) {
 }
 
 #[tauri::command]
-async fn toggle_menu(app: AppHandle, menu: String) -> Result<(), String> {
+async fn toggle_menu(
+    app: AppHandle,
+    menu: String,
+    anchor_left: Option<f64>,
+    anchor_top: Option<f64>,
+    anchor_bottom: Option<f64>,
+) -> Result<(), String> {
     let (kind, label) = match menu.as_str() {
         "attach" => ("attach", "attach_menu"),
         "quick" => ("quick", "quick_menu"),
@@ -3207,7 +3286,12 @@ async fn toggle_menu(app: AppHandle, menu: String) -> Result<(), String> {
         .state::<MenuState>()
         .0
         .lock()
-        .map(|guard| guard.as_deref() == Some(label))
+        .map(|guard| {
+            guard
+                .as_ref()
+                .map(|(current, _)| current == label)
+                .unwrap_or(false)
+        })
         .unwrap_or(false);
     if already_open {
         close_menu_windows(&app);
@@ -3220,6 +3304,12 @@ async fn toggle_menu(app: AppHandle, menu: String) -> Result<(), String> {
         return Ok(());
     }
     close_menu_windows(&app);
+    let default_anchor = MenuAnchor::default();
+    let anchor = MenuAnchor {
+        left: anchor_left.filter(|v| v.is_finite()).unwrap_or(default_anchor.left),
+        top: anchor_top.filter(|v| v.is_finite()).unwrap_or(default_anchor.top),
+        bottom: anchor_bottom.filter(|v| v.is_finite()).unwrap_or(default_anchor.bottom),
+    };
     let built = tauri::WebviewWindowBuilder::new(
         &app,
         label,
@@ -3240,7 +3330,7 @@ async fn toggle_menu(app: AppHandle, menu: String) -> Result<(), String> {
         Ok(window) => {
             make_no_activate(&window);
             if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
-                *guard = Some(label.to_string());
+                *guard = Some((label.to_string(), anchor));
             }
             let _ = main.emit("ping:menu_state", kind);
             Ok(())
@@ -3979,6 +4069,16 @@ pub fn run() {
                     if app.state::<DialogOpen>().0.load(Ordering::SeqCst) {
                         return;
                     }
+                    // Clicking inside a popup menu (or its webview/select) must not close the input window.
+                    if menu_is_open(app) {
+                        if foreground_is_own_process() {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(40));
+                        if foreground_is_own_process() {
+                            return;
+                        }
+                    }
                     close_menu_windows(app);
                     if app.state::<Listening>().0.load(Ordering::SeqCst) {
                         return;
@@ -3993,12 +4093,14 @@ pub fn run() {
                         .0
                         .lock()
                         .map(|mut guard| {
-                            if guard.as_deref() == Some(label) {
+                            let matches = guard
+                                .as_ref()
+                                .map(|(current, _)| current == label)
+                                .unwrap_or(false);
+                            if matches {
                                 *guard = None;
-                                true
-                            } else {
-                                false
                             }
+                            matches
                         })
                         .unwrap_or(false);
                     if was_current {

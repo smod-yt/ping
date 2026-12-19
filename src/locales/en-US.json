@@ -351,7 +351,7 @@
           "high": "High",
           "low": "Low",
           "medium": "Medium",
-          "off": "Off (model default)"
+          "off": "Model default"
         },
         "refresh_done": "Model list updated: {count}",
         "refresh_list": "Reload list",
