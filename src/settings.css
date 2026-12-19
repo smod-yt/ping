@@ -1,4 +1,10 @@
-﻿.settings {
+﻿html,
+body {
+  /* Keep focus scrolling inside .settings-main even if a hidden control overflows the root. */
+  overflow: clip;
+}
+
+.settings {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1710,6 +1716,7 @@
 }
 
 .switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   align-self: flex-start;

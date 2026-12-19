@@ -116,7 +116,9 @@
       "thoughts_label": "Reasoning",
       "thoughts_thinking": "Thinking…",
       "voice": "Voice input",
-      "voice_stop": "Stop voice input"
+      "voice_stop": "Stop voice input",
+      "web_search_searching": "Searching the web…",
+      "web_search_sources": "Sources"
     },
     // Window positions
     "position": {
@@ -195,7 +197,7 @@
         "title": "Window position"
       },
       "providers": {
-        "active_hint": "Which provider and model answer your questions. Changes are saved immediately.",
+        "active_hint": "Which provider and model answer your questions. The model list shows only models marked visible; changes are saved immediately.",
         "active_title": "Provider and model",
         "add": "Add",
         "add_model": "Add custom model",
@@ -273,15 +275,15 @@
         "model_disabled": "Disabled",
         "model_edit": "Set up model",
         "model_enabled": "Enabled",
-        "model_hide_quick": "Hide from quick selection",
+        "model_hide_quick": "Hide from model selector",
         "model_label": "Model",
         "model_level": "Reasoning level",
         "model_placeholder": "Select a model",
         "model_reasoning_disabled": "Reasoning is not enabled for this model.",
-        "model_show_quick": "Show in quick selection",
+        "model_show_quick": "Show in model selector",
         "model_use": "Use this model",
-        "model_visible": "Visible in quick selection",
-        "model_visible_hint": "The flag is saved in the profile; the quick menu itself will appear in a future update.",
+        "model_visible": "Show in model selector",
+        "model_visible_hint": "Visible models appear in the Model selector next to Provider and will appear in the future quick menu in the input bar.",
         "models_empty_filter": "No models match the filter.",
         "no_models_option": "No models yet",
         "protocol": {
@@ -304,10 +306,11 @@
         "saved": "Saved",
         "show_list": "Show list",
         "warning_no_key": "Enter an API key for {provider}: requests will fail without it.",
-        "warning_no_model": "Choose a model for {provider}: load the model list or add a model manually.",
+        "warning_no_model": "Choose a model for {provider}: load the list, mark models as visible, or add a custom model.",
         "web_search_effective_off_global": "Global web search is off; requests go without search.",
         "web_search_effective_off_model": "The selected model does not support web search (or it is disabled in overrides), so requests go without search: effective_web_search = false.",
         "web_search_effective_off_nomodel": "Select a model to see whether web search will be used.",
+        "web_search_cost_warning": "Some providers charge for web search or may make a request more expensive.",
         "web_search_effective_on": "Web search is active for {model}: effective_web_search = true.",
         "web_search_hint": "Global permission for web search. It is used only when the model supports search too; unsupported requests are sent without search parameters.",
         "web_search_title": "Web search",

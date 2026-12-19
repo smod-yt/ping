@@ -1111,6 +1111,12 @@ fn build_provider_view(
 ) -> ProviderView {
     let resolved = resolve_provider(preset, cfg);
     let saved = cfg.providers.get(preset.id);
+    let active_provider = active_provider_id(cfg);
+    let active_model = if preset.id == active_provider {
+        active_model_id(cfg, &active_provider)
+    } else {
+        String::new()
+    };
     let mut models = Vec::new();
     let mut seen = BTreeSet::new();
     if let Some(entry) = cached {
@@ -1119,13 +1125,18 @@ fn build_provider_view(
                 continue;
             }
             let profile = saved.and_then(|p| p.models.get(&model.id));
-            models.push(build_model_view(
+            let mut view = build_model_view(
                 &model.id,
                 Some(model),
                 profile,
                 auto_detect,
                 preset.flavor,
-            ));
+            );
+            // The active model is always part of the visible selection, even for older profiles.
+            if view.id == active_model {
+                view.visible = true;
+            }
+            models.push(view);
         }
     }
     if let Some(p) = saved {
@@ -1133,27 +1144,28 @@ fn build_provider_view(
             if !seen.insert(id.clone()) {
                 continue;
             }
-            models.push(build_model_view(
+            let mut view = build_model_view(
                 id, None, Some(profile), auto_detect, preset.flavor,
-            ));
+            );
+            if view.id == active_model {
+                view.visible = true;
+            }
+            models.push(view);
         }
     }
     // Legacy configs only have top-level model/model; keep the active model visible in the profile UI.
-    if preset.id == active_provider_id(cfg) {
-        let active = active_model_id(cfg, preset.id);
-        if !active.is_empty() && !seen.contains(&active) {
-            let profile = ModelProfile {
-                visible: true,
-                ..ModelProfile::default()
-            };
-            models.push(build_model_view(
-                &active,
-                None,
-                Some(&profile),
-                auto_detect,
-                preset.flavor,
-            ));
-        }
+    if !active_model.is_empty() && !seen.contains(&active_model) {
+        let profile = ModelProfile {
+            visible: true,
+            ..ModelProfile::default()
+        };
+        models.push(build_model_view(
+            &active_model,
+            None,
+            Some(&profile),
+            auto_detect,
+            preset.flavor,
+        ));
     }
     ProviderView {
         id: preset.id.to_string(),
@@ -1980,11 +1992,10 @@ fn merge_override_fields(base: &mut CapabilityOverrides, extra: &CapabilityOverr
     }
 }
 
-fn pick_enabled_model(models: &[ModelView], skip: &str) -> Option<String> {
+fn pick_visible_model(models: &[ModelView], skip: &str) -> Option<String> {
     models
         .iter()
         .find(|m| m.id != skip && m.enabled && m.visible)
-        .or_else(|| models.iter().find(|m| m.id != skip && m.enabled))
         .map(|m| m.id.clone())
 }
 
@@ -2071,21 +2082,20 @@ pub(crate) fn update_model(
         profile.overrides = CapabilityOverrides::default();
     }
 
-    // Disabling the active model selects the next available model of the same provider.
+    // Disabling or hiding the active model picks the next visible model of the same provider.
     let active_provider = active_provider_id(&cfg);
     let mut active_model = active_model_id(&cfg, &active_provider);
-    if active_provider == preset.id && active_model == model_id && update.enabled == Some(false) {
+    let active_becomes_unavailable = update.enabled == Some(false) || update.visible == Some(false);
+    if active_provider == preset.id && active_model == model_id && active_becomes_unavailable {
         let state = build_state(&app, &cfg, &cache);
         let replacement = state
             .providers
             .iter()
             .find(|p| p.id == preset.id)
-            .and_then(|p| pick_enabled_model(&p.models, &model_id));
+            .and_then(|p| pick_visible_model(&p.models, &model_id));
         active_model = replacement.unwrap_or_default();
-        cfg.active_provider = active_provider;
-    } else {
-        cfg.active_provider = active_provider;
     }
+    cfg.active_provider = active_provider;
     cfg.active_model = active_model;
     cfg.model = cfg.active_model.clone();
     save_config_file(&app, &cfg)?;
@@ -2384,5 +2394,32 @@ mod tests {
 
         let gpt_chat = heuristic_caps(PresetFlavor::OpenAi, "gpt-5-chat-latest");
         assert!(!gpt_chat.supports_reasoning);
+    }
+
+    #[test]
+    fn replacement_model_must_be_enabled_and_visible() {
+        let view = |id: &str, enabled: bool, visible: bool| ModelView {
+            id: id.into(),
+            alias: String::new(),
+            catalog_name: String::new(),
+            enabled,
+            visible,
+            is_custom: false,
+            in_catalog: true,
+            reasoning_level: "off".into(),
+            overrides: CapabilityOverrides::default(),
+            capabilities: ModelCapabilities::default(),
+        };
+        let models = vec![
+            view("active", true, true),
+            view("hidden", true, false),
+            view("disabled", false, true),
+            view("candidate", true, true),
+        ];
+        assert_eq!(
+            pick_visible_model(&models, "active"),
+            Some("candidate".to_string())
+        );
+        assert_eq!(pick_visible_model(&models[..3], "active"), None);
     }
 }

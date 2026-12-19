@@ -2378,22 +2378,23 @@ function renderProviders() {
   providerSelect.value = provider.id;
 
   activeModelSelect.replaceChildren();
-  const enabledModels = provider.models.filter((m) => m.enabled);
+  const visibleModels = provider.models.filter((m) => m.enabled && m.visible);
+  const hasEnabledModels = provider.models.some((m) => m.enabled);
   const placeholder = document.createElement('option');
   placeholder.value = '';
-  placeholder.textContent = enabledModels.length
+  placeholder.textContent = hasEnabledModels
     ? t('settings.providers.model_placeholder')
     : t('settings.providers.no_models_option');
   activeModelSelect.append(placeholder);
-  enabledModels.forEach((m) => {
+  visibleModels.forEach((m) => {
     const option = document.createElement('option');
     option.value = m.id;
     option.textContent = modelOptionLabel(m);
     activeModelSelect.append(option);
   });
-  const activeValid = enabledModels.some((m) => m.id === providersState.active_model);
+  const activeValid = visibleModels.some((m) => m.id === providersState.active_model);
   activeModelSelect.value = activeValid ? providersState.active_model : '';
-  activeModelSelect.disabled = enabledModels.length === 0;
+  activeModelSelect.disabled = visibleModels.length === 0;
 
   let warning = '';
   if (!activeValid) {
@@ -2674,10 +2675,7 @@ async function setActiveModel(providerId, modelId) {
 function selectProvider(providerId) {
   const provider = providerById(providerId);
   if (!provider) return;
-  const nextModel =
-    provider.models.find((m) => m.enabled && m.visible) ||
-    provider.models.find((m) => m.enabled) ||
-    null;
+  const nextModel = provider.models.find((m) => m.enabled && m.visible) || null;
   setActiveModel(provider.id, nextModel ? nextModel.id : '');
 }
 

@@ -1,6 +1,8 @@
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use futures_util::StreamExt;
+use reqwest::Url;
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
@@ -25,6 +27,212 @@ fn error_message(body: &str) -> String {
                 .map(String::from)
         })
         .unwrap_or_else(|| body.chars().take(400).collect())
+}
+
+const MAX_SOURCES: usize = 20;
+
+#[derive(Clone, Serialize)]
+struct SearchSource {
+    url: String,
+    title: String,
+}
+
+#[derive(Default)]
+struct SearchState {
+    active: bool,
+    items: Vec<SearchSource>,
+    seen: HashSet<String>,
+}
+
+impl SearchState {
+    fn start(&mut self, app: &AppHandle) {
+        if !self.active {
+            self.active = true;
+            let _ = app.emit("ping:search", json!({ "active": true }));
+        }
+    }
+
+    fn stop(&mut self, app: &AppHandle) {
+        if self.active {
+            self.active = false;
+            let _ = app.emit("ping:search", json!({ "active": false }));
+        }
+    }
+
+    fn add(&mut self, url: &str, title: Option<&str>) -> bool {
+        if self.items.len() >= MAX_SOURCES {
+            return false;
+        }
+        let url = url.trim();
+        if url.is_empty() || self.seen.contains(url) {
+            return false;
+        }
+        let Ok(parsed) = Url::parse(url) else {
+            return false;
+        };
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return false;
+        }
+        let domain = parsed.host_str().unwrap_or("").trim_start_matches("www.");
+        let title = title
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(domain)
+            .chars()
+            .take(200)
+            .collect::<String>();
+        self.seen.insert(url.to_string());
+        self.items.push(SearchSource {
+            url: url.to_string(),
+            title,
+        });
+        true
+    }
+
+    fn add_all(&mut self, app: &AppHandle, items: &[(String, String)]) {
+        let mut changed = false;
+        for (url, title) in items {
+            changed |= self.add(url, Some(title));
+        }
+        if changed {
+            let _ = app.emit("ping:sources", &self.items);
+        }
+    }
+}
+
+fn citation_object_source(citation: &Value) -> Option<(String, String)> {
+    let inner = citation.get("url_citation").unwrap_or(citation);
+    let url = inner["url"]
+        .as_str()
+        .or_else(|| inner["uri"].as_str())
+        .or_else(|| citation["url"].as_str())?;
+    let title = inner["title"]
+        .as_str()
+        .or_else(|| citation["title"].as_str())
+        .unwrap_or("")
+        .to_string();
+    Some((url.to_string(), title))
+}
+
+/// Extracts `annotations` / `citations` links that OpenAI-compatible providers attach to a message.
+fn annotation_sources(object: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(annotations) = object["annotations"].as_array() {
+        for annotation in annotations {
+            if let Some(source) = citation_object_source(annotation) {
+                out.push(source);
+            }
+        }
+    }
+    if let Some(citations) = object["citations"].as_array() {
+        for citation in citations {
+            if let Some(url) = citation.as_str() {
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    out.push((url.to_string(), String::new()));
+                }
+            } else if let Some(source) = citation_object_source(citation) {
+                out.push(source);
+            }
+        }
+    }
+    if let Some(results) = object["search_results"].as_array() {
+        for result in results {
+            if let Some(url) = result["url"].as_str() {
+                out.push((
+                    url.to_string(),
+                    result["title"].as_str().unwrap_or("").to_string(),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn responses_sources(output: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let Some(items) = output.as_array() else {
+        return out;
+    };
+    for item in items {
+        match item["type"].as_str().unwrap_or("") {
+            "message" => {
+                if let Some(parts) = item["content"].as_array() {
+                    for part in parts {
+                        out.extend(annotation_sources(part));
+                    }
+                }
+            }
+            "search_results" => {
+                if let Some(results) = item["results"].as_array() {
+                    for result in results {
+                        if let Some(url) = result["url"].as_str() {
+                            out.push((
+                                url.to_string(),
+                                result["title"].as_str().unwrap_or("").to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+            "web_search_call" => {
+                if let Some(sources) = item["action"]["sources"].as_array() {
+                    for source in sources {
+                        if let Some(url) = source["url"].as_str() {
+                            out.push((
+                                url.to_string(),
+                                source["title"].as_str().unwrap_or("").to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn anthropic_sources(value: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(blocks) = value["content"].as_array() {
+        for block in blocks {
+            if block["type"].as_str() == Some("web_search_tool_result") {
+                if let Some(results) = block["content"].as_array() {
+                    for result in results {
+                        if let Some(url) = result["url"].as_str() {
+                            out.push((
+                                url.to_string(),
+                                result["title"].as_str().unwrap_or("").to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+            out.extend(annotation_sources(block));
+        }
+    } else {
+        out.extend(annotation_sources(value));
+    }
+    out
+}
+
+fn gemini_sources(value: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(candidates) = value["candidates"].as_array() {
+        for candidate in candidates {
+            if let Some(chunks) = candidate["groundingMetadata"]["groundingChunks"].as_array() {
+                for chunk in chunks {
+                    if let Some(url) = chunk["web"]["uri"].as_str() {
+                        out.push((
+                            url.to_string(),
+                            chunk["web"]["title"].as_str().unwrap_or("").to_string(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 fn content_text(value: &Value) -> Option<String> {
@@ -445,6 +653,7 @@ fn handle_compat_event(
     value: &Value,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     if let Some(message) = value["error"]["message"].as_str() {
         return Err(provider_error(app, plan, message));
@@ -452,13 +661,18 @@ fn handle_compat_event(
     if let Some(message) = value["error"].as_str() {
         return Err(provider_error(app, plan, message));
     }
-    let delta = &value["choices"][0]["delta"];
+    let choice = &value["choices"][0];
+    let delta = &choice["delta"];
+    search.add_all(app, &annotation_sources(delta));
+    search.add_all(app, &annotation_sources(&choice["message"]));
+    search.add_all(app, &annotation_sources(value));
     if let Some(reasoning) = reasoning_from_compat(delta) {
         *got_reasoning = true;
         let _ = app.emit("ping:reasoning", reasoning);
     }
     if let Some(text) = content_text(&delta["content"]).filter(|t| !t.is_empty()) {
         *got_content = true;
+        search.stop(app);
         let _ = app.emit("ping:chunk", text);
     }
     Ok(false)
@@ -535,6 +749,7 @@ fn handle_responses_event(
     value: &Value,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     let kind = value["type"].as_str().unwrap_or("");
     let delta = value["delta"].as_str();
@@ -542,8 +757,13 @@ fn handle_responses_event(
         "response.output_text.delta" => {
             if let Some(text) = delta.filter(|t| !t.is_empty()) {
                 *got_content = true;
+                search.stop(app);
                 let _ = app.emit("ping:chunk", text);
             }
+        }
+        "response.output_text.annotation.added" | "response.annotation.added" => {
+            let annotation = value.get("annotation").unwrap_or(value);
+            search.add_all(app, &annotation_sources(annotation));
         }
         "response.reasoning_summary_text.delta"
         | "response.reasoning_text.delta"
@@ -557,6 +777,7 @@ fn handle_responses_event(
             if !*got_content {
                 if let Some(text) = value["text"].as_str().filter(|t| !t.is_empty()) {
                     *got_content = true;
+                    search.stop(app);
                     let _ = app.emit("ping:chunk", text);
                 }
             }
@@ -574,6 +795,8 @@ fn handle_responses_event(
             if let Some(err) = responses_error(response) {
                 return Err(provider_error(app, plan, &err));
             }
+            search.add_all(app, &responses_sources(&response["output"]));
+            search.add_all(app, &annotation_sources(response));
             let (content, reasoning) = responses_output(&response["output"]);
             if !*got_reasoning && !reasoning.is_empty() {
                 *got_reasoning = true;
@@ -581,6 +804,7 @@ fn handle_responses_event(
             }
             if !*got_content && !content.is_empty() {
                 *got_content = true;
+                search.stop(app);
                 let _ = app.emit("ping:chunk", content);
             }
             return Ok(true);
@@ -610,6 +834,7 @@ fn handle_anthropic_event(
     value: &Value,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     match value["type"].as_str().unwrap_or("") {
         "content_block_delta" => {
@@ -618,6 +843,7 @@ fn handle_anthropic_event(
                 "text_delta" => {
                     if let Some(text) = delta["text"].as_str().filter(|t| !t.is_empty()) {
                         *got_content = true;
+                        search.stop(app);
                         let _ = app.emit("ping:chunk", text);
                     }
                 }
@@ -625,6 +851,11 @@ fn handle_anthropic_event(
                     if let Some(text) = delta["thinking"].as_str().filter(|t| !t.is_empty()) {
                         *got_reasoning = true;
                         let _ = app.emit("ping:reasoning", text);
+                    }
+                }
+                "citations_delta" => {
+                    if let Some((url, title)) = citation_object_source(&delta["citation"]) {
+                        search.add_all(app, &[(url, title)]);
                     }
                 }
                 _ => {}
@@ -636,6 +867,7 @@ fn handle_anthropic_event(
                 "text" => {
                     if let Some(text) = block["text"].as_str().filter(|t| !t.is_empty()) {
                         *got_content = true;
+                        search.stop(app);
                         let _ = app.emit("ping:chunk", text);
                     }
                 }
@@ -644,6 +876,20 @@ fn handle_anthropic_event(
                         *got_reasoning = true;
                         let _ = app.emit("ping:reasoning", text);
                     }
+                }
+                "web_search_tool_result" => {
+                    let mut items = Vec::new();
+                    if let Some(results) = block["content"].as_array() {
+                        for result in results {
+                            if let Some(url) = result["url"].as_str() {
+                                items.push((
+                                    url.to_string(),
+                                    result["title"].as_str().unwrap_or("").to_string(),
+                                ));
+                            }
+                        }
+                    }
+                    search.add_all(app, &items);
                 }
                 _ => {}
             }
@@ -702,16 +948,20 @@ fn handle_cohere_event(
     value: &Value,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     match value["type"].as_str().unwrap_or("") {
         "content-delta" => {
             let content = &value["delta"]["message"]["content"];
+            search.add_all(app, &annotation_sources(content));
+            search.add_all(app, &annotation_sources(&value["delta"]["message"]));
             if let Some(text) = content["thinking"].as_str().filter(|t| !t.is_empty()) {
                 *got_reasoning = true;
                 let _ = app.emit("ping:reasoning", text);
             }
             if let Some(text) = content["text"].as_str().filter(|t| !t.is_empty()) {
                 *got_content = true;
+                search.stop(app);
                 let _ = app.emit("ping:chunk", text);
             }
         }
@@ -735,27 +985,39 @@ fn handle_sse_data(
     data: &str,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     let Ok(value) = serde_json::from_str::<Value>(data) else {
         return Ok(false);
     };
     match plan.protocol {
-        Protocol::OpenaiCompat => handle_compat_event(app, plan, &value, got_content, got_reasoning),
-        Protocol::OpenaiResponses => handle_responses_event(app, plan, &value, got_content, got_reasoning),
-        Protocol::AnthropicNative => handle_anthropic_event(app, plan, &value, got_content, got_reasoning),
+        Protocol::OpenaiCompat => {
+            handle_compat_event(app, plan, &value, got_content, got_reasoning, search)
+        }
+        Protocol::OpenaiResponses => {
+            handle_responses_event(app, plan, &value, got_content, got_reasoning, search)
+        }
+        Protocol::AnthropicNative => {
+            handle_anthropic_event(app, plan, &value, got_content, got_reasoning, search)
+        }
         Protocol::GeminiNative => {
-            let (content, reasoning) = gemini_chunk(&value).map_err(|err| provider_error(app, plan, &err))?;
+            search.add_all(app, &gemini_sources(&value));
+            let (content, reasoning) =
+                gemini_chunk(&value).map_err(|err| provider_error(app, plan, &err))?;
             if !reasoning.is_empty() {
                 *got_reasoning = true;
                 let _ = app.emit("ping:reasoning", reasoning);
             }
             if !content.is_empty() {
                 *got_content = true;
+                search.stop(app);
                 let _ = app.emit("ping:chunk", content);
             }
             Ok(false)
         }
-        Protocol::CohereNative => handle_cohere_event(app, plan, &value, got_content, got_reasoning),
+        Protocol::CohereNative => {
+            handle_cohere_event(app, plan, &value, got_content, got_reasoning, search)
+        }
     }
 }
 
@@ -765,6 +1027,7 @@ fn process_sse_line(
     line: &str,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<bool, String> {
     let Some(rest) = line.strip_prefix("data:") else {
         return Ok(false);
@@ -776,7 +1039,7 @@ fn process_sse_line(
     if data == "[DONE]" {
         return Ok(true);
     }
-    handle_sse_data(app, plan, data, got_content, got_reasoning)
+    handle_sse_data(app, plan, data, got_content, got_reasoning, search)
 }
 
 // ---------- Non-streaming responses ----------
@@ -847,7 +1110,35 @@ fn parse_non_stream(plan: &GenerationPlan, value: &Value) -> Result<(String, Str
     }
 }
 
-fn finish(app: &AppHandle, got_content: bool, got_reasoning: bool) -> Result<(), String> {
+fn non_stream_sources(plan: &GenerationPlan, value: &Value) -> Vec<(String, String)> {
+    match plan.protocol {
+        Protocol::OpenaiCompat => {
+            let mut out = annotation_sources(&value["choices"][0]["message"]);
+            out.extend(annotation_sources(value));
+            out
+        }
+        Protocol::OpenaiResponses => {
+            let mut out = responses_sources(&value["output"]);
+            out.extend(annotation_sources(value));
+            out
+        }
+        Protocol::AnthropicNative => anthropic_sources(value),
+        Protocol::GeminiNative => gemini_sources(value),
+        Protocol::CohereNative => {
+            let mut out = annotation_sources(&value["message"]);
+            out.extend(anthropic_sources(value));
+            out
+        }
+    }
+}
+
+fn finish(
+    app: &AppHandle,
+    got_content: bool,
+    got_reasoning: bool,
+    search: &mut SearchState,
+) -> Result<(), String> {
+    search.stop(app);
     if got_content || got_reasoning {
         Ok(())
     } else {
@@ -861,14 +1152,18 @@ fn emit_non_stream(
     value: &Value,
     got_content: &mut bool,
     got_reasoning: &mut bool,
+    search: &mut SearchState,
 ) -> Result<(), String> {
-    let (content, reasoning) = parse_non_stream(plan, value).map_err(|err| provider_error(app, plan, &err))?;
+    let (content, reasoning) =
+        parse_non_stream(plan, value).map_err(|err| provider_error(app, plan, &err))?;
+    search.add_all(app, &non_stream_sources(plan, value));
     if !reasoning.is_empty() {
         *got_reasoning = true;
         let _ = app.emit("ping:reasoning", reasoning);
     }
     if !content.is_empty() {
         *got_content = true;
+        search.stop(app);
         let _ = app.emit("ping:chunk", content);
     }
     Ok(())
@@ -888,18 +1183,30 @@ pub(crate) async fn stream_chat(
         .build()
         .map_err(|e| e.to_string())?;
 
-    let response = client
+    let mut search = SearchState::default();
+    if plan.effective_web_search {
+        search.start(app);
+    }
+
+    let response = match client
         .post(&url)
         .headers(plan.headers.clone())
         .json(&body)
         .send()
         .await
-        .map_err(|e| tr(app, "error.network", &[("err", &e.to_string())]))?;
+    {
+        Ok(response) => response,
+        Err(err) => {
+            search.stop(app);
+            return Err(tr(app, "error.network", &[("err", &err.to_string())]));
+        }
+    };
 
     if !response.status().is_success() {
         let status = response.status().to_string();
         let text = response.text().await.unwrap_or_default();
         let err = error_message(&text);
+        search.stop(app);
         return Err(tr(
             app,
             "error.provider_status",
@@ -931,8 +1238,15 @@ pub(crate) async fn stream_chat(
             let err: String = text.chars().take(400).collect();
             provider_error(app, &plan, &err)
         })?;
-        emit_non_stream(app, &plan, &value, &mut got_content, &mut got_reasoning)?;
-        return finish(app, got_content, got_reasoning);
+        emit_non_stream(
+            app,
+            &plan,
+            &value,
+            &mut got_content,
+            &mut got_reasoning,
+            &mut search,
+        )?;
+        return finish(app, got_content, got_reasoning, &mut search);
     }
 
     let mut stream = response.bytes_stream();
@@ -955,16 +1269,24 @@ pub(crate) async fn stream_chat(
                 while let Some(pos) = buffer.iter().position(|&b| b == b'\n') {
                     let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
                     let line = String::from_utf8_lossy(&line_bytes);
-                    if process_sse_line(app, &plan, line.trim(), &mut got_content, &mut got_reasoning)? {
-                        return finish(app, got_content, got_reasoning);
+                    if process_sse_line(
+                        app,
+                        &plan,
+                        line.trim(),
+                        &mut got_content,
+                        &mut got_reasoning,
+                        &mut search,
+                    )? {
+                        return finish(app, got_content, got_reasoning, &mut search);
                     }
                 }
             }
             _ = tokio::time::sleep_until(idle_at) => {
+                search.stop(app);
                 return Err(tr(app, "error.timeout", &[]));
             }
             _ = tokio::time::sleep_until(hint_at.unwrap_or(idle_at)),
-                if hint_at.is_some() && !got_content && !got_reasoning =>
+                if hint_at.is_some() && !got_content && !got_reasoning && !search.active =>
             {
                 hint_at = None;
                 let _ = app.emit("ping:status", tr(app, "status.thinking", &[]));
@@ -973,11 +1295,18 @@ pub(crate) async fn stream_chat(
     }
     let tail = String::from_utf8_lossy(&buffer);
     if !tail.trim().is_empty()
-        && process_sse_line(app, &plan, tail.trim(), &mut got_content, &mut got_reasoning)?
+        && process_sse_line(
+            app,
+            &plan,
+            tail.trim(),
+            &mut got_content,
+            &mut got_reasoning,
+            &mut search,
+        )?
     {
-        return finish(app, got_content, got_reasoning);
+        return finish(app, got_content, got_reasoning, &mut search);
     }
-    finish(app, got_content, got_reasoning)
+    finish(app, got_content, got_reasoning, &mut search)
 }
 
 #[cfg(test)]
@@ -1159,6 +1488,42 @@ mod tests {
         assert_eq!(body["thinking"]["type"], "enabled");
         assert_eq!(body["thinking"]["token_budget"], 8192);
         assert_eq!(body["max_tokens"], 16384);
+    }
+
+    #[test]
+    fn extracts_sources_from_protocol_payloads() {
+        let compat = json!({
+            "annotations": [{ "type": "url_citation", "url_citation": { "url": "https://a.example/x", "title": "A" } }],
+            "citations": ["https://b.example/"],
+            "search_results": [{ "url": "https://c.example/", "title": "C" }]
+        });
+        let sources = annotation_sources(&compat);
+        assert_eq!(sources[0], ("https://a.example/x".into(), "A".into()));
+        assert_eq!(sources[1], ("https://b.example/".into(), String::new()));
+        assert_eq!(sources[2], ("https://c.example/".into(), "C".into()));
+
+        let responses = json!([
+            { "type": "search_results", "results": [{ "url": "https://d.example/", "title": "D" }] },
+            { "type": "message", "content": [{ "type": "output_text", "annotations": [{ "type": "url_citation", "url": "https://e.example/", "title": "E" }] }] }
+        ]);
+        let sources = responses_sources(&responses);
+        assert_eq!(sources, vec![
+            ("https://d.example/".to_string(), "D".to_string()),
+            ("https://e.example/".to_string(), "E".to_string()),
+        ]);
+
+        let anthropic = json!({
+            "content": [
+                { "type": "web_search_tool_result", "content": [{ "type": "web_search_result", "url": "https://f.example/", "title": "F" }] },
+                { "type": "text", "citations": [{ "type": "web_search_result_location", "url": "https://g.example/", "title": "G" }] }
+            ]
+        });
+        assert_eq!(anthropic_sources(&anthropic).len(), 2);
+
+        let gemini = json!({
+            "candidates": [{ "groundingMetadata": { "groundingChunks": [{ "web": { "uri": "https://h.example/", "title": "H" } }] } }]
+        });
+        assert_eq!(gemini_sources(&gemini), vec![("https://h.example/".to_string(), "H".to_string())]);
     }
 
     #[test]

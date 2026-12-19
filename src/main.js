@@ -84,6 +84,10 @@ pingEl.className = 'ping';
 
 const THOUGHTS_CHEVRON =
   '<svg class="thoughts-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+const SEARCH_ICON =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+const SOURCE_ICON =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></svg>';
 
 let messages = [];
 let busy = false;
@@ -100,6 +104,15 @@ let thoughtsBody = null;
 let thoughtsText = null;
 let thoughtsOpen = false;
 let thoughtsStick = true;
+let sources = [];
+let searchActive = false;
+let webSearchEl = null;
+let searchProgressEl = null;
+let searchProgressLabel = null;
+let webSearchResultsEl = null;
+let webSearchHeadTitle = null;
+let webSearchCountEl = null;
+let sourceChipsEl = null;
 let heightRaf = 0;
 let renderRaf = 0;
 let lastExpanded = null;
@@ -442,6 +455,101 @@ function clearAnswerState() {
   thoughtsText = null;
   thoughtsOpen = false;
   thoughtsStick = true;
+  sources = [];
+  searchActive = false;
+  webSearchEl = null;
+  searchProgressEl = null;
+  searchProgressLabel = null;
+  webSearchResultsEl = null;
+  webSearchHeadTitle = null;
+  webSearchCountEl = null;
+  sourceChipsEl = null;
+}
+
+function normalizeSources(payload) {
+  if (!Array.isArray(payload)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of payload) {
+    if (!item || typeof item.url !== 'string') continue;
+    const url = item.url.trim();
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ url, title: typeof item.title === 'string' ? item.title.trim() : '' });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+function sourceDomain(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host.includes('vertexaisearch.cloud.google.com') ? '' : host;
+  } catch {
+    return '';
+  }
+}
+
+function ensureWebSearch() {
+  if (webSearchEl) return;
+  const el = document.createElement('div');
+  el.className = 'web-search';
+  el.hidden = true;
+  el.innerHTML =
+    `<div class="web-search-progress" hidden><span class="web-search-spinner" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-label shimmer"></span></div>` +
+    `<div class="web-search-results" hidden><div class="web-search-head"><span class="web-search-head-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-head-title"></span><span class="web-search-count"></span></div><div class="web-search-chips"></div></div>`;
+  answerEl.insertBefore(el, answerEl.firstChild);
+  webSearchEl = el;
+  searchProgressEl = el.querySelector('.web-search-progress');
+  searchProgressLabel = el.querySelector('.web-search-label');
+  webSearchResultsEl = el.querySelector('.web-search-results');
+  webSearchHeadTitle = el.querySelector('.web-search-head-title');
+  webSearchCountEl = el.querySelector('.web-search-count');
+  sourceChipsEl = el.querySelector('.web-search-chips');
+}
+
+function renderWebSearch() {
+  if (!answerEl) return;
+  if (!searchActive && !sources.length) {
+    if (webSearchEl) webSearchEl.hidden = true;
+    return;
+  }
+  ensureWebSearch();
+  webSearchEl.hidden = false;
+  searchProgressEl.hidden = !searchActive;
+  if (searchActive) searchProgressLabel.textContent = t('main.web_search_searching');
+  const showSources = sources.length > 0;
+  webSearchResultsEl.hidden = !showSources;
+  if (!showSources) return;
+  webSearchHeadTitle.textContent = t('main.web_search_sources');
+  webSearchCountEl.textContent = String(sources.length);
+  sourceChipsEl.replaceChildren();
+  sources.forEach((source) => {
+    const domain = sourceDomain(source.url);
+    const chip = document.createElement('a');
+    chip.className = 'source-chip';
+    chip.href = source.url;
+    chip.rel = 'noreferrer';
+    chip.title = source.title ? `${source.title} — ${source.url}` : source.url;
+    const icon = document.createElement('span');
+    icon.className = 'source-chip-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = SOURCE_ICON;
+    const text = document.createElement('span');
+    text.className = 'source-chip-text';
+    const title = document.createElement('span');
+    title.className = 'source-chip-title';
+    title.textContent = source.title || domain || source.url;
+    text.append(title);
+    if (domain) {
+      const host = document.createElement('span');
+      host.className = 'source-chip-domain';
+      host.textContent = domain;
+      text.append(host);
+    }
+    chip.append(icon, text);
+    sourceChipsEl.append(chip);
+  });
 }
 
 function ensureThoughts() {
@@ -516,6 +624,7 @@ function renderAnswer() {
       }
     }
 
+    renderWebSearch();
     answerBody.innerHTML = answerText ? md(answerText) : '';
     answerBody.hidden = !answerText;
     if (answerText) enhanceCode(answerBody);
@@ -586,6 +695,7 @@ async function send() {
   try {
     await invoke('ask', { messages });
   } catch (err) {
+    searchActive = false;
     setBusy(false);
     showError(String(err));
   }
@@ -679,6 +789,7 @@ input.addEventListener('scroll', () => {
 sendBtn.addEventListener('click', () => {
   if (busy) {
     invoke('cancel').catch(() => {});
+    searchActive = false;
     if (!answerText && reasoningText) thoughtsOpen = true;
     setBusy(false);
     return;
@@ -729,6 +840,7 @@ listen('ping:confirm', requestClose);
 
 listen('ping:chunk', (event) => {
   answerText += event.payload;
+  searchActive = false;
   renderAnswer();
 });
 
@@ -742,13 +854,25 @@ listen('ping:status', (event) => {
   renderAnswer();
 });
 
+listen('ping:search', (event) => {
+  searchActive = Boolean(event.payload && event.payload.active);
+  renderAnswer();
+});
+
+listen('ping:sources', (event) => {
+  sources = normalizeSources(event.payload);
+  renderAnswer();
+});
+
 listen('ping:done', () => {
+  searchActive = false;
   if (!answerText && reasoningText) thoughtsOpen = true;
   setBusy(false);
   renderAnswer();
 });
 
 listen('ping:error', (event) => {
+  searchActive = false;
   setBusy(false);
   showError(event.payload);
 });
