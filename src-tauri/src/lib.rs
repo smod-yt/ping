@@ -14,7 +14,8 @@ use serde_json::Value;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Window,
+    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow,
+    Window,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
@@ -441,6 +442,10 @@ struct Protected(AtomicBool);
 // Native file pickers and the screenshot overlay take focus without closing the main window.
 #[derive(Default)]
 struct DialogOpen(AtomicBool);
+
+// Label of the currently open popup menu window ("attach_menu" or "quick_menu").
+#[derive(Default)]
+struct MenuState(Mutex<Option<String>>);
 
 // 0 = not closing; otherwise the token of the close animation in progress.
 #[derive(Default)]
@@ -3055,6 +3060,7 @@ fn finish_close(app: &AppHandle, token: u64) {
     {
         return;
     }
+    close_menu_windows(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
@@ -3066,6 +3072,7 @@ fn finish_close(app: &AppHandle, token: u64) {
 fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     app.state::<Closing>().0.store(0, Ordering::SeqCst);
     app.state::<Protected>().0.store(false, Ordering::SeqCst);
+    close_menu_windows(app);
     place_window(window);
     let _ = window.emit("ping:reset", ());
     let _ = window.show();
@@ -3090,6 +3097,173 @@ fn set_protected(app: AppHandle, on: bool) {
 #[tauri::command]
 fn set_dialog_open(app: AppHandle, on: bool) {
     app.state::<DialogOpen>().0.store(on, Ordering::SeqCst);
+}
+
+#[cfg(windows)]
+fn make_no_activate(window: &WebviewWindow) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
+    }
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            let hwnd = hwnd.0 as *mut c_void;
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn make_no_activate(_window: &WebviewWindow) {}
+
+#[cfg(windows)]
+fn show_no_activate(window: &WebviewWindow) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+    }
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            ShowWindow(hwnd.0 as *mut c_void, SW_SHOWNOACTIVATE);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn show_no_activate(window: &WebviewWindow) {
+    let _ = window.show();
+}
+
+fn position_menu_window(app: &AppHandle, label: &str) {
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    let Some(menu) = app.get_webview_window(label) else {
+        return;
+    };
+    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
+        (main.outer_position(), main.outer_size(), menu.outer_size())
+    else {
+        return;
+    };
+    let scale = main.scale_factor().unwrap_or(1.0);
+    let gap = (8.0 * scale).round() as i32;
+    let left = (14.0 * scale).round() as i32;
+    let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
+    let x = mpos.x + left;
+    let y = if top_anchor {
+        mpos.y + msize.height as i32 + gap
+    } else {
+        mpos.y - menu_size.height as i32 - gap
+    };
+    let _ = menu.set_position(PhysicalPosition::new(x, y));
+}
+
+fn close_menu_windows(app: &AppHandle) {
+    let had_current = app
+        .state::<MenuState>()
+        .0
+        .lock()
+        .map(|mut guard| guard.take().is_some())
+        .unwrap_or(false);
+    let mut closed = false;
+    for label in ["attach_menu", "quick_menu"] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.close();
+            closed = true;
+        }
+    }
+    if closed || had_current {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.emit("ping:menu_state", Value::Null);
+        }
+    }
+}
+
+fn reposition_menu_windows(app: &AppHandle) {
+    for label in ["attach_menu", "quick_menu"] {
+        if app.get_webview_window(label).is_some() {
+            position_menu_window(app, label);
+        }
+    }
+}
+
+#[tauri::command]
+async fn toggle_menu(app: AppHandle, menu: String) -> Result<(), String> {
+    let (kind, label) = match menu.as_str() {
+        "attach" => ("attach", "attach_menu"),
+        "quick" => ("quick", "quick_menu"),
+        _ => return Err("unknown menu".into()),
+    };
+    let already_open = app
+        .state::<MenuState>()
+        .0
+        .lock()
+        .map(|guard| guard.as_deref() == Some(label))
+        .unwrap_or(false);
+    if already_open {
+        close_menu_windows(&app);
+        return Ok(());
+    }
+    let Some(main) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    if !main.is_visible().unwrap_or(false) {
+        return Ok(());
+    }
+    close_menu_windows(&app);
+    let built = tauri::WebviewWindowBuilder::new(
+        &app,
+        label,
+        tauri::WebviewUrl::App("menu.html".into()),
+    )
+    .title("Ping Menu")
+    .inner_size(320.0, 120.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .visible(false)
+    .build();
+    match built {
+        Ok(window) => {
+            make_no_activate(&window);
+            if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
+                *guard = Some(label.to_string());
+            }
+            let _ = main.emit("ping:menu_state", kind);
+            Ok(())
+        }
+        Err(err) => Err(format!("menu: {err}")),
+    }
+}
+
+#[tauri::command]
+fn menu_ready(app: AppHandle, window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let w = if width.is_finite() { width.clamp(120.0, 600.0) } else { 320.0 };
+    let h = if height.is_finite() { height.clamp(40.0, 800.0) } else { 200.0 };
+    window
+        .set_size(tauri::Size::Logical(LogicalSize::new(w, h)))
+        .map_err(|e| e.to_string())?;
+    position_menu_window(&app, window.label());
+    show_no_activate(&window);
+    Ok(())
+}
+
+#[tauri::command]
+fn close_menu(app: AppHandle) {
+    close_menu_windows(&app);
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -3259,15 +3433,21 @@ fn close_screenshot_overlay(app: &AppHandle) {
 }
 
 #[tauri::command]
-fn take_screenshot(
+async fn take_screenshot(
     app: AppHandle,
     window: Window,
     region: Option<ScreenRect>,
 ) -> Result<(), String> {
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
+    close_menu_windows(&app);
+    if region.is_none() {
+        // Let the popup disappear before capturing the screen.
+        tokio::time::sleep(Duration::from_millis(120)).await;
+    }
+    let main_monitor = app
+        .get_webview_window("main")
+        .and_then(|main| main.current_monitor().ok().flatten());
+    let monitor = main_monitor
+        .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| window.primary_monitor().ok().flatten())
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let mpos = monitor.position();
@@ -3302,6 +3482,7 @@ fn take_screenshot(
 
 #[tauri::command]
 async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
+    close_menu_windows(&app);
     if let Some(existing) = app.get_webview_window("screenshot") {
         let _ = existing.set_focus();
         return Ok(());
@@ -3350,6 +3531,70 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn cancel_screenshot(app: AppHandle) {
     close_screenshot_overlay(&app);
+}
+
+static PREVIEW_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command]
+fn open_attachment_preview(
+    app: AppHandle,
+    data: String,
+    name: String,
+    mime: String,
+) -> Result<(), String> {
+    let mime = mime.trim().to_ascii_lowercase();
+    if !mime.starts_with("image/") && !mime.starts_with("video/") && !mime.starts_with("audio/") {
+        return Err(tr(&app, "error.preview", &[]));
+    }
+    let rest = data
+        .strip_prefix("data:")
+        .ok_or_else(|| tr(&app, "error.preview", &[]))?;
+    let (meta, b64) = rest.split_once(',').ok_or_else(|| tr(&app, "error.preview", &[]))?;
+    if !meta.contains(";base64") || b64.len() > 20 * 1024 * 1024 {
+        return Err(tr(&app, "error.preview", &[]));
+    }
+    if !b64
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_'))
+    {
+        return Err(tr(&app, "error.preview", &[]));
+    }
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|_| tr(&app, "error.preview", &[]))?;
+    let ext: String = match mime.as_str() {
+        "image/png" => "png".into(),
+        "image/jpeg" | "image/jpg" => "jpg".into(),
+        "image/gif" => "gif".into(),
+        "image/webp" => "webp".into(),
+        "image/bmp" => "bmp".into(),
+        "video/mp4" => "mp4".into(),
+        "video/webm" => "webm".into(),
+        "video/quicktime" => "mov".into(),
+        "audio/mpeg" | "audio/mp3" => "mp3".into(),
+        "audio/wav" | "audio/x-wav" => "wav".into(),
+        "audio/ogg" => "ogg".into(),
+        "audio/webm" => "webm".into(),
+        "audio/flac" => "flac".into(),
+        _ => name
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_string())
+            .filter(|e| {
+                !e.is_empty()
+                    && e.len() <= 5
+                    && e.chars().all(|c| c.is_ascii_alphanumeric())
+            })
+            .unwrap_or_else(|| "bin".into()),
+    };
+    let dir = std::env::temp_dir().join("ping-preview");
+    fs::create_dir_all(&dir).map_err(|_| tr(&app, "error.preview", &[]))?;
+    let seq = PREVIEW_COUNTER.fetch_add(1, Ordering::SeqCst) + 1;
+    let path = dir.join(format!("preview-{}-{seq}.{ext}", std::process::id()));
+    fs::write(&path, bytes).map_err(|_| tr(&app, "error.preview", &[]))?;
+    app.opener()
+        .open_path(path.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|_| tr(&app, "error.preview", &[]))
 }
 
 fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
@@ -3425,6 +3670,7 @@ fn set_height(window: Window, height: f64, expanded: bool) -> Result<(), String>
         .set_position(PhysicalPosition::new(x, y))
         .map_err(|e| e.to_string())?;
     place_toast(app);
+    reposition_menu_windows(app);
     Ok(())
 }
 
@@ -3612,6 +3858,7 @@ pub fn run() {
         .manage(Listening::default())
         .manage(Protected::default())
         .manage(DialogOpen::default())
+        .manage(MenuState::default())
         .manage(Closing::default())
         .manage(HotkeyState::default())
         .manage(TopAnchor::default())
@@ -3729,12 +3976,36 @@ pub fn run() {
             match (window.label(), event) {
                 ("main", tauri::WindowEvent::Focused(false)) => {
                     let app = window.app_handle();
-                    if app.state::<Listening>().0.load(Ordering::SeqCst)
-                        || app.state::<DialogOpen>().0.load(Ordering::SeqCst)
-                    {
+                    if app.state::<DialogOpen>().0.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    close_menu_windows(app);
+                    if app.state::<Listening>().0.load(Ordering::SeqCst) {
                         return;
                     }
                     request_close(app);
+                }
+                ("attach_menu" | "quick_menu", tauri::WindowEvent::Destroyed) => {
+                    let app = window.app_handle();
+                    let label = window.label();
+                    let was_current = app
+                        .state::<MenuState>()
+                        .0
+                        .lock()
+                        .map(|mut guard| {
+                            if guard.as_deref() == Some(label) {
+                                *guard = None;
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                    if was_current {
+                        if let Some(main) = app.get_webview_window("main") {
+                            let _ = main.emit("ping:menu_state", Value::Null);
+                        }
+                    }
                 }
                 ("screenshot", tauri::WindowEvent::Destroyed) => {
                     let app = window.app_handle();
@@ -3759,9 +4030,13 @@ pub fn run() {
             set_listening,
             set_protected,
             set_dialog_open,
+            toggle_menu,
+            menu_ready,
+            close_menu,
             take_screenshot,
             open_screenshot_overlay,
             cancel_screenshot,
+            open_attachment_preview,
             show_toast,
             hide_toast,
             set_height,

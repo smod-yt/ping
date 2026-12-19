@@ -12,38 +12,17 @@ const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
 const attachBtn = document.getElementById('attach');
 const quickBtn = document.getElementById('quick');
-const attachMenu = document.getElementById('attach-menu');
-const quickMenu = document.getElementById('quick-menu');
-const fileInput = document.getElementById('file-input');
 const attachmentsEl = document.getElementById('attachments');
 const attachErrorEl = document.getElementById('attach-error');
-const quickProvider = document.getElementById('quick-provider');
-const quickModel = document.getElementById('quick-model');
-const quickReasoning = document.getElementById('quick-reasoning');
-const quickWebSearch = document.getElementById('quick-web-search');
-const quickCalculator = document.getElementById('quick-calculator');
-const quickVoice = document.getElementById('quick-voice');
-const quickErrorEl = document.getElementById('quick-error');
 const MIC_ICON = micBtn.innerHTML;
+const X_ICON =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CLOSE_ANIM_MS = 150;
 const CONFIRM_MS = 2500;
 const ATTACH_MAX_FILES = 8;
 const ATTACH_MAX_SIZE = 10 * 1024 * 1024;
 const ATTACH_MAX_TOTAL = 20 * 1024 * 1024;
 const ATTACH_HISTORY_BUDGET = 24 * 1024 * 1024;
-const ATTACH_FILE_MIMES = {
-  pdf: 'application/pdf',
-  txt: 'text/plain',
-  md: 'text/markdown',
-  csv: 'text/csv',
-  json: 'application/json',
-  doc: 'application/msword',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  xls: 'application/vnd.ms-excel',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  ppt: 'application/vnd.ms-powerpoint',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-};
 
 const SEND_ICON =
   '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
@@ -61,18 +40,7 @@ let voiceLanguage = '';
 let closeProtection = 3;
 let pendingAttachments = [];
 let attachSeq = 0;
-let quickState = null;
-let quickOpen = false;
-let attachOpen = false;
-let dialogOpen = false;
-
-async function setDialogOpen(open) {
-  if (dialogOpen === open) return;
-  dialogOpen = open;
-  try {
-    await invoke('set_dialog_open', { on: open });
-  } catch {}
-}
+let menuOpen = null;
 
 function updatePlaceholder() {
   input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
@@ -92,10 +60,7 @@ function applyLanguage() {
   });
   attachBtn.title = t('main.attach');
   quickBtn.title = t('main.quick_settings');
-  I18n.apply(attachMenu);
-  I18n.apply(quickMenu);
   renderAttachments();
-  renderQuickSettings();
   if (answerEl) renderAnswer();
 }
 
@@ -128,26 +93,12 @@ function syncSettings() {
       return Promise.all([refreshLanguage(), refreshTheme()]);
     })
     .catch(() => {});
-  refreshQuickSettings();
 }
 
 function formatBytes(size) {
   if (size >= 1048576) return `${(size / 1048576).toFixed(1)} MB`;
   if (size >= 1024) return `${Math.round(size / 1024)} KB`;
   return `${size} B`;
-}
-
-function resolveAttachmentKind(file) {
-  const type = String(file.type || '').toLowerCase();
-  if (type.startsWith('image/')) return { kind: 'image', mime: type };
-  if (type.startsWith('video/')) return { kind: 'video', mime: type };
-  if (type.startsWith('audio/')) return { kind: 'audio', mime: type };
-  const ext = String(file.name || '').split('.').pop().toLowerCase();
-  const byExt = ATTACH_FILE_MIMES[ext];
-  const fileMimes = new Set(Object.values(ATTACH_FILE_MIMES));
-  if (type && fileMimes.has(type)) return { kind: 'file', mime: type };
-  if (byExt) return { kind: 'file', mime: byExt };
-  return null;
 }
 
 function showAttachError(message) {
@@ -187,6 +138,10 @@ function renderAttachments() {
     if (att.kind === 'image' || att.kind === 'video') {
       el = document.createElement('div');
       el.className = 'attachment-thumb';
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.title = t('main.attach_open');
+      el.setAttribute('aria-label', `${t('main.attach_open')}: ${att.name}`);
       const media = document.createElement(att.kind === 'image' ? 'img' : 'video');
       media.src = att.previewUrl;
       if (att.kind === 'image') {
@@ -196,6 +151,14 @@ function renderAttachments() {
         media.playsInline = true;
         media.preload = 'metadata';
       }
+      const openPreview = () => openAttachmentPreview(att);
+      el.addEventListener('click', openPreview);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openPreview();
+        }
+      });
       el.append(media);
     } else {
       el = document.createElement('div');
@@ -216,77 +179,15 @@ function renderAttachments() {
     removeBtn.className = 'attachment-remove';
     removeBtn.title = t('main.attach_remove');
     removeBtn.setAttribute('aria-label', `${t('main.attach_remove')}: ${att.name}`);
-    removeBtn.textContent = '×';
-    removeBtn.addEventListener('click', () => removeAttachment(att.id));
+    removeBtn.innerHTML = X_ICON;
+    removeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeAttachment(att.id);
+    });
     el.append(removeBtn);
     attachmentsEl.append(el);
   });
   scheduleHeight();
-}
-
-function readFileDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('read failed'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function addFiles(fileList) {
-  const files = [...fileList];
-  if (!files.length) return;
-  showAttachError('');
-  for (const file of files) {
-    if (pendingAttachments.length >= ATTACH_MAX_FILES) {
-      showAttachError(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
-      break;
-    }
-    const resolved = resolveAttachmentKind(file);
-    if (!resolved) {
-      showAttachError(t('main.attach_error_type', { name: file.name }));
-      continue;
-    }
-    if (file.size > ATTACH_MAX_SIZE) {
-      showAttachError(
-        t('main.attach_error_size', {
-          name: file.name,
-          max: Math.round(ATTACH_MAX_SIZE / 1048576),
-        }),
-      );
-      continue;
-    }
-    const total = pendingAttachments.reduce((sum, att) => sum + att.size, 0) + file.size;
-    if (total > ATTACH_MAX_TOTAL) {
-      showAttachError(
-        t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }),
-      );
-      break;
-    }
-    let data;
-    try {
-      data = await readFileDataUrl(file);
-    } catch {
-      showAttachError(t('main.attach_error_read', { name: file.name }));
-      continue;
-    }
-    const previewUrl =
-      resolved.kind === 'image' || resolved.kind === 'video'
-        ? URL.createObjectURL(file)
-        : '';
-    pendingAttachments.push({
-      id: ++attachSeq,
-      kind: resolved.kind,
-      mime: resolved.mime,
-      name: file.name,
-      size: file.size,
-      data,
-      previewUrl,
-    });
-  }
-  renderAttachments();
-  disarmClose();
-  syncProtected();
 }
 
 function screenshotName() {
@@ -295,16 +196,31 @@ function screenshotName() {
   return `screenshot-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
 }
 
-async function addScreenshot(dataUrl) {
-  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return;
+function dataUrlSize(data) {
+  const comma = data.indexOf(',');
+  const payload = comma >= 0 ? data.length - comma - 1 : data.length;
+  return Math.floor((payload * 3) / 4);
+}
+
+function addAttachmentData(payload) {
+  if (!payload || typeof payload.data !== 'string') return;
+  const kind = ['image', 'file', 'audio', 'video'].includes(payload.kind) ? payload.kind : null;
+  if (!kind) return;
   showAttachError('');
+  const name = String(payload.name || 'attachment');
+  const mime = String(payload.mime || 'application/octet-stream');
+  const size = Number(payload.size) > 0 ? Number(payload.size) : dataUrlSize(payload.data);
   if (pendingAttachments.length >= ATTACH_MAX_FILES) {
     showAttachError(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
     return;
   }
-  const size = Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
   if (size > ATTACH_MAX_SIZE) {
-    showAttachError(t('main.attach_error_size', { name: 'Screenshot', max: Math.round(ATTACH_MAX_SIZE / 1048576) }));
+    showAttachError(
+      t('main.attach_error_size', {
+        name,
+        max: Math.round(ATTACH_MAX_SIZE / 1048576),
+      }),
+    );
     return;
   }
   const total = pendingAttachments.reduce((sum, att) => sum + att.size, 0) + size;
@@ -312,18 +228,28 @@ async function addScreenshot(dataUrl) {
     showAttachError(t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }));
     return;
   }
+  const previewUrl = kind === 'image' || kind === 'video' ? payload.data : '';
   pendingAttachments.push({
     id: ++attachSeq,
-    kind: 'image',
-    mime: 'image/png',
-    name: screenshotName(),
+    kind,
+    mime,
+    name,
     size,
-    data: dataUrl,
-    previewUrl: dataUrl,
+    data: payload.data,
+    previewUrl,
   });
   renderAttachments();
   disarmClose();
   syncProtected();
+}
+
+function openAttachmentPreview(att) {
+  if (!att || typeof att.data !== 'string' || !att.data.startsWith('data:')) return;
+  invoke('open_attachment_preview', {
+    data: att.data,
+    name: att.name || '',
+    mime: att.mime || '',
+  }).catch((err) => showAttachError(String(err)));
 }
 
 // Keeps IPC payloads bounded: older heavy attachments in history become text notes.
@@ -350,149 +276,16 @@ function pruneHistoryAttachments(list) {
   }
 }
 
-function refreshQuickSettings() {
-  return invoke('get_quick_settings')
-    .then((qs) => {
-      if (!qs) return;
-      quickState = qs;
-      calculatorOn = qs.calculator !== false;
-      voiceInputOn = qs.voice_input !== false;
-      voiceLanguage = qs.voice_language || '';
-      renderQuickSettings();
-      updateCalc();
-      applyVoiceButton();
-    })
-    .catch(() => {});
+function setMenuState(menu) {
+  menuOpen = menu === 'attach' || menu === 'quick' ? menu : null;
+  attachBtn.classList.toggle('active', menuOpen === 'attach');
+  quickBtn.classList.toggle('active', menuOpen === 'quick');
+  attachBtn.setAttribute('aria-expanded', String(menuOpen === 'attach'));
+  quickBtn.setAttribute('aria-expanded', String(menuOpen === 'quick'));
 }
 
-function renderQuickSettings() {
-  if (!quickState || !quickMenu) return;
-  const providers = Array.isArray(quickState.providers) ? quickState.providers : [];
-  const activeProvider =
-    providers.find((p) => p.id === quickState.active_provider) || providers[0] || null;
-  quickProvider.replaceChildren();
-  ['main', 'gateway', 'direct', 'local', 'custom'].forEach((cat) => {
-    const items = providers.filter((p) => p.category === cat);
-    if (!items.length) return;
-    const group = document.createElement('optgroup');
-    group.label = t(`settings.providers.category.${cat}`);
-    items.forEach((p) => {
-      const option = document.createElement('option');
-      option.value = p.id;
-      option.textContent = p.name;
-      group.append(option);
-    });
-    quickProvider.append(group);
-  });
-  if (activeProvider) quickProvider.value = activeProvider.id;
-
-  const models = (activeProvider?.models || []).filter((m) => m.enabled && m.visible);
-  quickModel.replaceChildren();
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = models.length
-    ? t('main.quick_model_placeholder')
-    : t('main.quick_no_models');
-  quickModel.append(placeholder);
-  models.forEach((m) => {
-    const option = document.createElement('option');
-    option.value = m.id;
-    const name = m.alias || m.catalog_name || m.id;
-    option.textContent = name === m.id ? m.id : `${name} — ${m.id}`;
-    quickModel.append(option);
-  });
-  const activeModel = models.find((m) => m.id === quickState.active_model) || null;
-  quickModel.value = activeModel ? activeModel.id : '';
-  quickModel.disabled = models.length === 0;
-
-  const levels = ['off', 'low', 'medium', 'high'];
-  quickReasoning.replaceChildren();
-  levels.forEach((level) => {
-    const option = document.createElement('option');
-    option.value = level;
-    option.textContent = t(`settings.providers.reasoning.${level}`);
-    quickReasoning.append(option);
-  });
-  const reasoningOn = Boolean(
-    activeModel && activeModel.capabilities && activeModel.capabilities.supports_reasoning,
-  );
-  quickReasoning.value =
-    reasoningOn && levels.includes(activeModel.reasoning_level)
-      ? activeModel.reasoning_level
-      : 'off';
-  quickReasoning.disabled = !reasoningOn;
-
-  quickWebSearch.checked = quickState.global_web_search === true;
-  quickCalculator.checked = quickState.calculator !== false;
-  quickVoice.checked = quickState.voice_input !== false;
-  quickVoice.disabled = !(window.SpeechRecognition || window.webkitSpeechRecognition);
-}
-
-function setQuickOpen(open) {
-  quickOpen = open;
-  if (open) setAttachOpen(false);
-  quickMenu.hidden = !open;
-  quickBtn.classList.toggle('active', open);
-  quickBtn.setAttribute('aria-expanded', String(open));
-  if (open) refreshQuickSettings();
-  scheduleHeight();
-}
-
-function setAttachOpen(open) {
-  attachOpen = open;
-  if (open) setQuickOpen(false);
-  attachMenu.hidden = !open;
-  attachBtn.classList.toggle('active', open);
-  attachBtn.setAttribute('aria-expanded', String(open));
-  scheduleHeight();
-}
-
-function closeMenus() {
-  if (attachOpen) setAttachOpen(false);
-  if (quickOpen) setQuickOpen(false);
-}
-
-async function openFilePicker(accept) {
-  setAttachOpen(false);
-  await setDialogOpen(true);
-  fileInput.accept = accept;
-  fileInput.value = '';
-  fileInput.click();
-  // Fallback when the native picker never opens or its focus events are missed.
-  setTimeout(() => {
-    if (dialogOpen && document.hasFocus()) setDialogOpen(false);
-  }, 800);
-}
-
-async function takeScreenshot() {
-  closeMenus();
-  try {
-    await invoke('take_screenshot', { region: null });
-  } catch (err) {
-    showAttachError(String(err));
-  }
-}
-
-async function openScreenshotOverlay() {
-  closeMenus();
-  try {
-    await invoke('open_screenshot_overlay');
-  } catch (err) {
-    showAttachError(String(err));
-  }
-}
-
-async function quickInvoke(command, args) {
-  quickErrorEl.textContent = '';
-  quickErrorEl.hidden = true;
-  try {
-    await invoke(command, args);
-  } catch (err) {
-    quickErrorEl.textContent = String(err);
-    quickErrorEl.hidden = false;
-  }
-  await refreshQuickSettings();
-  scheduleHeight();
+function toggleMenu(kind) {
+  invoke('toggle_menu', { menu: kind }).catch((err) => showAttachError(String(err)));
 }
 
 const pingEl = document.createElement('span');
@@ -1211,8 +1004,7 @@ function reset() {
   messages = [];
   busy = false;
   clearAttachments();
-  closeMenus();
-  dialogOpen = false;
+  setMenuState(null);
   invoke('set_dialog_open', { on: false }).catch(() => {});
   clearAnswerState();
   content.innerHTML = '';
@@ -1294,68 +1086,13 @@ input.addEventListener('scroll', () => {
   mirror.scrollTop = input.scrollTop;
 });
 
-attachBtn.addEventListener('click', () => setAttachOpen(!attachOpen));
-quickBtn.addEventListener('click', () => setQuickOpen(!quickOpen));
-document.getElementById('attach-file').addEventListener('click', () =>
-  openFilePicker('.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx'),
-);
-document.getElementById('attach-photo').addEventListener('click', () => openFilePicker('image/*'));
-document.getElementById('attach-video').addEventListener('click', () => openFilePicker('video/*'));
-document.getElementById('attach-audio').addEventListener('click', () => openFilePicker('audio/*'));
-document.getElementById('attach-screen').addEventListener('click', takeScreenshot);
-document.getElementById('attach-region').addEventListener('click', openScreenshotOverlay);
-fileInput.addEventListener('change', () => {
-  const files = fileInput.files ? [...fileInput.files] : [];
-  fileInput.value = '';
-  setDialogOpen(false);
-  addFiles(files);
-});
-fileInput.addEventListener('cancel', () => setDialogOpen(false));
+attachBtn.addEventListener('click', () => toggleMenu('attach'));
+quickBtn.addEventListener('click', () => toggleMenu('quick'));
 document.addEventListener('pointerdown', (e) => {
-  if (!attachOpen && !quickOpen) return;
-  if (e.target.closest('#attach-menu, #quick-menu, #attach, #quick')) return;
-  closeMenus();
-});
-quickProvider.addEventListener('change', () => {
-  if (!quickState) return;
-  const provider = (quickState.providers || []).find((p) => p.id === quickProvider.value);
-  const nextModel = (provider?.models || []).find((m) => m.enabled && m.visible);
-  quickInvoke('set_active_model', {
-    providerId: quickProvider.value,
-    modelId: nextModel ? nextModel.id : '',
-  });
-});
-quickModel.addEventListener('change', () => {
-  if (!quickState) return;
-  quickInvoke('set_active_model', {
-    providerId: quickState.active_provider,
-    modelId: quickModel.value,
-  });
-});
-quickReasoning.addEventListener('change', () => {
-  if (!quickState || !quickState.active_model) return;
-  quickInvoke('update_model', {
-    providerId: quickState.active_provider,
-    modelId: quickState.active_model,
-    update: { reasoning_level: quickReasoning.value },
-  });
-});
-quickWebSearch.addEventListener('change', () => {
-  if (!quickState) return;
-  quickInvoke('set_provider_options', {
-    autoDetect: quickState.auto_detect === true,
-    globalWebSearch: quickWebSearch.checked,
-  });
-});
-[quickCalculator, quickVoice].forEach((toggle) => {
-  toggle.addEventListener('change', () => {
-    if (!quickState) return;
-    quickInvoke('set_input', {
-      calculator: quickCalculator.checked,
-      voiceInput: quickVoice.checked,
-      voiceLanguage: quickState.voice_language || voiceLanguage || '',
-    });
-  });
+  if (!menuOpen) return;
+  if (e.target.closest('#attach, #quick')) return;
+  setMenuState(null);
+  invoke('close_menu').catch(() => {});
 });
 
 sendBtn.addEventListener('click', () => {
@@ -1393,8 +1130,9 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (quickOpen || attachOpen) {
-      closeMenus();
+    if (menuOpen) {
+      setMenuState(null);
+      invoke('close_menu').catch(() => {});
       return;
     }
     requestClose();
@@ -1446,7 +1184,27 @@ listen('ping:sources', (event) => {
 });
 
 listen('ping:screenshot', (event) => {
-  addScreenshot(event.payload);
+  const data = event.payload;
+  if (typeof data !== 'string' || !data.startsWith('data:image/png;base64,')) return;
+  addAttachmentData({
+    kind: 'image',
+    mime: 'image/png',
+    name: screenshotName(),
+    size: dataUrlSize(data),
+    data,
+  });
+});
+
+listen('ping:menu_state', (event) => {
+  setMenuState(event.payload);
+});
+
+listen('ping:menu-attachment', (event) => {
+  addAttachmentData(event.payload);
+});
+
+listen('ping:attach-error', (event) => {
+  showAttachError(String(event.payload || ''));
 });
 
 listen('ping:done', () => {
@@ -1547,7 +1305,7 @@ if (SpeechRecognition) {
 }
 
 window.addEventListener('focus', () => {
-  if (dialogOpen) setDialogOpen(false);
+  invoke('set_dialog_open', { on: false }).catch(() => {});
   input.focus();
 });
 

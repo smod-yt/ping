@@ -116,6 +116,7 @@
       "search_failed": "Search error ({engine}): {err}",
       "search_key_missing": "Enter an API key for {engine} in settings.",
       "screenshot": "Could not take a screenshot.",
+      "preview": "Could not open the file.",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
     },
     // Main window
@@ -135,6 +136,8 @@
       "attach_audio": "Audio",
       "attach_screenshot_screen": "Screenshot screen",
       "attach_screenshot_region": "Screenshot selected area",
+      "attach_open": "Open in system viewer",
+      "quick_unavailable": "Not available for the selected model",
       "screenshot_hint": "Select an area · Esc to cancel",
       "code_copy": "Copy",
       "code_copy_title": "Copy code",

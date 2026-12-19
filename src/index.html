@@ -10,68 +10,9 @@
     <main class="panel">
       <section class="content" id="content" aria-live="polite" hidden></section>
       <div class="bar">
-        <div class="bar-menu attach-menu" id="attach-menu" hidden>
-          <button class="menu-item" id="attach-file" type="button">
-            <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-            <span data-i18n="main.attach_file">Файл</span>
-          </button>
-          <button class="menu-item" id="attach-photo" type="button">
-            <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
-            <span data-i18n="main.attach_photo">Фото</span>
-          </button>
-          <button class="menu-item" id="attach-video" type="button">
-            <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
-            <span data-i18n="main.attach_video">Видео</span>
-          </button>
-          <button class="menu-item" id="attach-audio" type="button">
-            <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-            <span data-i18n="main.attach_audio">Аудио</span>
-          </button>
-          <div class="menu-row">
-            <button class="menu-item menu-item-compact" id="attach-screen" type="button" title="Скриншот экрана" data-i18n-title="main.attach_screenshot_screen">
-              <span class="menu-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-              <span data-i18n="main.attach_screenshot_screen">Скриншот экрана</span>
-            </button>
-            <button class="menu-item menu-item-compact" id="attach-region" type="button" title="Скриншот выбранной области" data-i18n-title="main.attach_screenshot_region">
-              <span class="menu-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/></svg></span>
-              <span data-i18n="main.attach_screenshot_region">Скриншот области</span>
-            </button>
-          </div>
-        </div>
-        <div class="bar-menu quick-menu" id="quick-menu" hidden>
-          <label class="quick-field">
-            <span data-i18n="main.quick_provider">Провайдер</span>
-            <select id="quick-provider"></select>
-          </label>
-          <label class="quick-field">
-            <span data-i18n="main.quick_model">Модель</span>
-            <select id="quick-model"></select>
-          </label>
-          <label class="quick-field">
-            <span data-i18n="main.quick_reasoning">Размышления</span>
-            <select id="quick-reasoning"></select>
-          </label>
-          <label class="switch quick-switch">
-            <input type="checkbox" id="quick-web-search" />
-            <span class="switch-track" aria-hidden="true"></span>
-            <span class="switch-text" data-i18n="main.quick_web_search">Поиск в интернете</span>
-          </label>
-          <label class="switch quick-switch">
-            <input type="checkbox" id="quick-calculator" />
-            <span class="switch-track" aria-hidden="true"></span>
-            <span class="switch-text" data-i18n="main.quick_calculator">Калькулятор</span>
-          </label>
-          <label class="switch quick-switch">
-            <input type="checkbox" id="quick-voice" />
-            <span class="switch-track" aria-hidden="true"></span>
-            <span class="switch-text" data-i18n="main.quick_voice">Голосовой ввод</span>
-          </label>
-          <p id="quick-error" class="quick-error" role="alert" hidden></p>
-        </div>
         <div class="attachments" id="attachments" hidden></div>
         <p id="attach-error" class="attach-error" role="alert" hidden></p>
         <div class="bar-row">
-          <input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx" hidden />
           <button id="attach" class="icon-btn secondary-btn" type="button" title="Прикрепить файлы" aria-expanded="false">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 5v14M5 12h14" />
