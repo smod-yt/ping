@@ -3393,9 +3393,86 @@ struct ScreenRect {
     height: f64,
 }
 
+fn encode_png_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    if width == 0 || height == 0 {
+        return Err("empty screenshot region".into());
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(rgba).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+fn crop_rgba(
+    rgba: &[u8],
+    src_w: u32,
+    src_h: u32,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+) -> Result<Vec<u8>, String> {
+    let x = x.min(src_w);
+    let y = y.min(src_h);
+    let w = w.min(src_w - x);
+    let h = h.min(src_h - y);
+    if w == 0
+        || h == 0
+        || rgba.len() < (src_w as usize) * (src_h as usize) * 4
+    {
+        return Err("empty screenshot region".into());
+    }
+    let mut out = vec![0u8; (w as usize) * (h as usize) * 4];
+    let row_bytes = (w as usize) * 4;
+    for row in 0..h as usize {
+        let src_start = ((y as usize + row) * src_w as usize + x as usize) * 4;
+        let dst_start = row * row_bytes;
+        out[dst_start..dst_start + row_bytes]
+            .copy_from_slice(&rgba[src_start..src_start + row_bytes]);
+    }
+    Ok(out)
+}
+
 #[cfg(windows)]
-fn capture_rect_png(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u8>, String> {
+mod wcap {
     use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    impl Rect {
+        fn width(self) -> i32 {
+            (self.right - self.left).max(0)
+        }
+
+        fn height(self) -> i32 {
+            (self.bottom - self.top).max(0)
+        }
+
+        fn intersect(self, other: Rect) -> Option<Rect> {
+            let left = self.left.max(other.left);
+            let top = self.top.max(other.top);
+            let right = self.right.min(other.right);
+            let bottom = self.bottom.min(other.bottom);
+            (right > left && bottom > top).then_some(Rect {
+                left,
+                top,
+                right,
+                bottom,
+            })
+        }
+    }
 
     #[repr(C)]
     struct BitmapInfoHeader {
@@ -3422,6 +3499,17 @@ fn capture_rect_png(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u8>, 
     extern "system" {
         fn GetDC(hwnd: *mut c_void) -> *mut c_void;
         fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+        fn EnumWindows(
+            cb: Option<unsafe extern "system" fn(*mut c_void, *mut c_void) -> i32>,
+            lparam: *mut c_void,
+        ) -> i32;
+        fn IsWindowVisible(hwnd: *mut c_void) -> i32;
+        fn IsIconic(hwnd: *mut c_void) -> i32;
+        fn GetWindowRect(hwnd: *mut c_void, rect: *mut Rect) -> i32;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
+        fn PrintWindow(hwnd: *mut c_void, hdc: *mut c_void, flags: u32) -> i32;
+        fn GetClassNameW(hwnd: *mut c_void, buf: *mut u16, max: i32) -> i32;
+        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
     }
     #[link(name = "gdi32")]
     extern "system" {
@@ -3451,99 +3539,396 @@ fn capture_rect_png(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u8>, 
         fn DeleteObject(obj: *mut c_void) -> i32;
         fn DeleteDC(hdc: *mut c_void) -> i32;
     }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmGetWindowAttribute(
+            hwnd: *mut c_void,
+            attr: u32,
+            pv: *mut c_void,
+            cb: u32,
+        ) -> i32;
+    }
 
     const SRCCOPY: u32 = 0x00CC_0020;
+    const PW_RENDERFULLCONTENT: u32 = 0x0000_0002;
+    const DWMWA_CLOAKED: u32 = 14;
     const DIB_RGB_COLORS: u32 = 0;
-    if width == 0 || height == 0 {
-        return Err("empty screenshot region".into());
-    }
-    let (w, h) = (width as i32, height as i32);
-    let screen = unsafe { GetDC(std::ptr::null_mut()) };
-    if screen.is_null() {
-        return Err("GetDC failed".into());
-    }
-    let mem = unsafe { CreateCompatibleDC(screen) };
-    if mem.is_null() {
-        unsafe { ReleaseDC(std::ptr::null_mut(), screen) };
-        return Err("CreateCompatibleDC failed".into());
-    }
-    let bmp = unsafe { CreateCompatibleBitmap(screen, w, h) };
-    if bmp.is_null() {
+
+    fn grab_bgra(
+        width: i32,
+        height: i32,
+        mut draw: impl FnMut(*mut c_void, *mut c_void) -> bool,
+    ) -> Option<Vec<u8>> {
+        if width <= 0 || height <= 0 {
+            return None;
+        }
         unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            if screen.is_null() {
+                return None;
+            }
+            let mem = CreateCompatibleDC(screen);
+            if mem.is_null() {
+                ReleaseDC(std::ptr::null_mut(), screen);
+                return None;
+            }
+            let bmp = CreateCompatibleBitmap(screen, width, height);
+            if bmp.is_null() {
+                DeleteDC(mem);
+                ReleaseDC(std::ptr::null_mut(), screen);
+                return None;
+            }
+            let old = SelectObject(mem, bmp);
+            let drawn = draw(mem, screen);
+            let mut info = BitmapInfo {
+                bmi_header: BitmapInfoHeader {
+                    bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
+                    bi_width: width,
+                    bi_height: -height,
+                    bi_planes: 1,
+                    bi_bit_count: 32,
+                    bi_compression: 0,
+                    bi_size_image: 0,
+                    bi_x_pels_per_meter: 0,
+                    bi_y_pels_per_meter: 0,
+                    bi_clr_used: 0,
+                    bi_clr_important: 0,
+                },
+                bmi_colors: [0],
+            };
+            let mut bgra = vec![0u8; (width as usize) * (height as usize) * 4];
+            let lines = if drawn {
+                GetDIBits(
+                    mem,
+                    bmp,
+                    0,
+                    height as u32,
+                    bgra.as_mut_ptr() as *mut c_void,
+                    &mut info,
+                    DIB_RGB_COLORS,
+                )
+            } else {
+                0
+            };
+            SelectObject(mem, old);
+            DeleteObject(bmp);
             DeleteDC(mem);
             ReleaseDC(std::ptr::null_mut(), screen);
+            if !drawn || lines == 0 {
+                None
+            } else {
+                Some(bgra)
+            }
         }
-        return Err("CreateCompatibleBitmap failed".into());
     }
-    let old = unsafe { SelectObject(mem, bmp) };
-    let copied = unsafe { BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY) };
-    let mut info = BitmapInfo {
-        bmi_header: BitmapInfoHeader {
-            bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
-            bi_width: w,
-            bi_height: -h,
-            bi_planes: 1,
-            bi_bit_count: 32,
-            bi_compression: 0,
-            bi_size_image: 0,
-            bi_x_pels_per_meter: 0,
-            bi_y_pels_per_meter: 0,
-            bi_clr_used: 0,
-            bi_clr_important: 0,
-        },
-        bmi_colors: [0],
-    };
-    let mut bgra = vec![0u8; (w as usize) * (h as usize) * 4];
-    let lines = if copied != 0 {
+
+    fn screen_bgra(x: i32, y: i32, width: i32, height: i32) -> Option<Vec<u8>> {
+        grab_bgra(width, height, |mem, screen| unsafe {
+            BitBlt(mem, 0, 0, width, height, screen, x, y, SRCCOPY) != 0
+        })
+    }
+
+    fn window_bgra(hwnd: *mut c_void, width: i32, height: i32) -> Option<Vec<u8>> {
+        if width <= 0 || height <= 0 || width as i64 * height as i64 > 64_000_000 {
+            return None;
+        }
+        grab_bgra(width, height, |mem, _| unsafe {
+            PrintWindow(hwnd, mem, PW_RENDERFULLCONTENT) != 0
+        })
+        .or_else(|| {
+            grab_bgra(width, height, |mem, _| unsafe {
+                PrintWindow(hwnd, mem, 0) != 0
+            })
+        })
+    }
+
+    fn window_rect(hwnd: *mut c_void) -> Option<Rect> {
+        let mut rect = Rect {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let ok = unsafe { GetWindowRect(hwnd, &mut rect) };
+        (ok != 0 && rect.width() > 0 && rect.height() > 0).then_some(rect)
+    }
+
+    fn window_pid(hwnd: *mut c_void) -> u32 {
+        let mut pid = 0u32;
         unsafe {
-            GetDIBits(
-                mem,
-                bmp,
-                0,
-                height,
-                bgra.as_mut_ptr() as *mut c_void,
-                &mut info,
-                DIB_RGB_COLORS,
-            )
+            GetWindowThreadProcessId(hwnd, &mut pid);
         }
-    } else {
-        0
-    };
-    unsafe {
-        SelectObject(mem, old);
-        DeleteObject(bmp);
-        DeleteDC(mem);
-        ReleaseDC(std::ptr::null_mut(), screen);
+        pid
     }
-    if copied == 0 || lines == 0 {
-        return Err("screen capture failed".into());
+
+    fn is_cloaked(hwnd: *mut c_void) -> bool {
+        let mut cloaked = 0u32;
+        let res = unsafe {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut c_void,
+                4,
+            )
+        };
+        res == 0 && cloaked != 0
     }
-    let mut rgba = vec![0u8; bgra.len()];
-    for (src, dst) in bgra.chunks_exact(4).zip(rgba.chunks_exact_mut(4)) {
-        dst[0] = src[2];
-        dst[1] = src[1];
-        dst[2] = src[0];
-        dst[3] = 255;
+
+    fn class_name(hwnd: *mut c_void) -> String {
+        let mut buf = [0u16; 64];
+        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buf[..len as usize])
     }
-    let mut out = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut out, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
+
+    unsafe extern "system" fn collect_window(hwnd: *mut c_void, lparam: *mut c_void) -> i32 {
+        let list = &mut *(lparam as *mut Vec<*mut c_void>);
+        list.push(hwnd);
+        1
     }
-    Ok(out)
+
+    fn enum_windows() -> Vec<*mut c_void> {
+        let mut list: Vec<*mut c_void> = Vec::new();
+        unsafe {
+            EnumWindows(Some(collect_window), &mut list as *mut _ as *mut c_void);
+        }
+        list
+    }
+
+    fn mark_rect(need: &mut [bool], image_w: i32, origin: Rect, rect: Rect) {
+        let Some(inter) = rect.intersect(origin) else {
+            return;
+        };
+        for sy in inter.top..inter.bottom {
+            let start = (sy - origin.top) as usize * image_w as usize
+                + (inter.left - origin.left) as usize;
+            let len = (inter.right - inter.left) as usize;
+            for value in &mut need[start..start + len] {
+                *value = true;
+            }
+        }
+    }
+
+    fn has_need(need: &[bool], image_w: i32, origin: Rect, rect: Rect) -> bool {
+        let Some(inter) = rect.intersect(origin) else {
+            return false;
+        };
+        for sy in inter.top..inter.bottom {
+            let start = (sy - origin.top) as usize * image_w as usize
+                + (inter.left - origin.left) as usize;
+            let len = (inter.right - inter.left) as usize;
+            if need[start..start + len].iter().any(|value| *value) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn copy_from_window(
+        image: &mut [u8],
+        need: &mut [bool],
+        image_w: i32,
+        origin: Rect,
+        rect: Rect,
+        printed: &[u8],
+    ) {
+        let Some(inter) = rect.intersect(origin) else {
+            return;
+        };
+        let win_w = rect.width() as usize;
+        for sy in inter.top..inter.bottom {
+            for sx in inter.left..inter.right {
+                let px = (sy - origin.top) as usize * image_w as usize
+                    + (sx - origin.left) as usize;
+                if !need[px] {
+                    continue;
+                }
+                let wpx = (sy - rect.top) as usize * win_w
+                    + (sx - rect.left) as usize;
+                image[px * 4..px * 4 + 4]
+                    .copy_from_slice(&printed[wpx * 4..wpx * 4 + 4]);
+                need[px] = false;
+            }
+        }
+    }
+
+    pub fn capture_screen_without_ping(
+        mx: i32,
+        my: i32,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, String> {
+        let w = width as i32;
+        let h = height as i32;
+        let mut bgra =
+            screen_bgra(mx, my, w, h).ok_or_else(|| "screen capture failed".to_string())?;
+        let origin = Rect {
+            left: mx,
+            top: my,
+            right: mx + w,
+            bottom: my + h,
+        };
+        let pid = unsafe { GetCurrentProcessId() };
+        let windows = enum_windows();
+        let mut need = vec![false; (w as usize) * (h as usize)];
+        let mut any_own = false;
+        for &hwnd in &windows {
+            let visible = unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 };
+            if !visible || window_pid(hwnd) != pid {
+                continue;
+            }
+            if let Some(rect) = window_rect(hwnd) {
+                if rect.intersect(origin).is_some() {
+                    mark_rect(&mut need, w, origin, rect);
+                    any_own = true;
+                }
+            }
+        }
+        if any_own {
+            // Rebuild the area covered by Ping's own windows from the visible windows below them.
+            for &hwnd in &windows {
+                let visible = unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 };
+                if !visible || is_cloaked(hwnd) || window_pid(hwnd) == pid {
+                    continue;
+                }
+                let class = class_name(hwnd);
+                if class == "Progman" || class == "WorkerW" {
+                    continue;
+                }
+                let Some(rect) = window_rect(hwnd) else {
+                    continue;
+                };
+                if !has_need(&need, w, origin, rect) {
+                    continue;
+                }
+                let Some(printed) = window_bgra(hwnd, rect.width(), rect.height()) else {
+                    continue;
+                };
+                copy_from_window(&mut bgra, &mut need, w, origin, rect, &printed);
+            }
+            if need.iter().any(|value| *value) {
+                let class: Vec<u16> = "Progman\0".encode_utf16().collect();
+                let progman = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
+                if !progman.is_null() {
+                    if let Some(rect) = window_rect(progman) {
+                        if let Some(printed) = window_bgra(progman, rect.width(), rect.height()) {
+                            copy_from_window(&mut bgra, &mut need, w, origin, rect, &printed);
+                        }
+                    }
+                }
+            }
+            // Never leave pixels of Ping's own window in the capture if the background failed.
+            for (px, &pending) in need.iter().enumerate() {
+                if pending {
+                    bgra[px * 4..px * 4 + 4].copy_from_slice(&[0, 0, 0, 255]);
+                }
+            }
+        }
+        let mut rgba = vec![0u8; bgra.len()];
+        for (src, dst) in bgra.chunks_exact(4).zip(rgba.chunks_exact_mut(4)) {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+            dst[3] = 255;
+        }
+        Ok(rgba)
+    }
 }
 
 #[cfg(not(windows))]
-fn capture_rect_png(_x: i32, _y: i32, _width: u32, _height: u32) -> Result<Vec<u8>, String> {
+fn capture_screen_without_ping(
+    _x: i32,
+    _y: i32,
+    _width: u32,
+    _height: u32,
+) -> Result<Vec<u8>, String> {
     Err("screen capture is supported on Windows only".into())
 }
 
-fn focus_main_after_overlay(app: &AppHandle) {
+#[cfg(windows)]
+fn set_window_visible_native(window: &WebviewWindow, visible: bool) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        fn SetForegroundWindow(hwnd: *mut c_void) -> i32;
+    }
+    const SW_HIDE: i32 = 0;
+    const SW_SHOW: i32 = 5;
+    match window.hwnd() {
+        Ok(hwnd) => {
+            let hwnd = hwnd.0 as *mut c_void;
+            unsafe {
+                if visible {
+                    ShowWindow(hwnd, SW_SHOW);
+                    SetForegroundWindow(hwnd);
+                } else {
+                    ShowWindow(hwnd, SW_HIDE);
+                }
+            }
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn set_window_visible_native(window: &WebviewWindow, visible: bool) -> bool {
+    let ok = if visible {
+        window.show().is_ok()
+    } else {
+        window.hide().is_ok()
+    };
+    ok
+}
+
+#[cfg(windows)]
+fn capture_screen_without_ping(
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    wcap::capture_screen_without_ping(x, y, width, height)
+}
+
+struct CapturedScreen {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    data_url: String,
+}
+
+#[derive(Default)]
+struct ScreenshotOverlay {
+    capture: Option<CapturedScreen>,
+    main_hidden: bool,
+}
+
+#[derive(Default)]
+struct ScreenshotState(Mutex<ScreenshotOverlay>);
+
+fn restore_main_after_overlay(app: &AppHandle) {
+    let hidden = match app.state::<ScreenshotState>().0.lock() {
+        Ok(mut guard) => {
+            guard.capture = None;
+            std::mem::take(&mut guard.main_hidden)
+        }
+        Err(_) => false,
+    };
     if let Some(main) = app.get_webview_window("main") {
-        if main.is_visible().unwrap_or(false) {
+        if hidden {
+            if !set_window_visible_native(&main, true) {
+                let _ = main.show();
+            }
+            let _ = main.set_focus();
+        } else if main.is_visible().unwrap_or(false) {
             let _ = main.set_focus();
         }
     }
@@ -3564,7 +3949,7 @@ fn close_screenshot_overlay(app: &AppHandle) {
     if let Some(overlay) = app.get_webview_window("screenshot") {
         let _ = overlay.close();
     } else {
-        focus_main_after_overlay(app);
+        restore_main_after_overlay(app);
     }
     release_dialog_guard_later(app, epoch);
 }
@@ -3576,10 +3961,42 @@ async fn take_screenshot(
     region: Option<ScreenRect>,
 ) -> Result<(), String> {
     close_menu_windows(&app);
-    if region.is_none() {
-        // Let the popup disappear before capturing the screen.
-        tokio::time::sleep(Duration::from_millis(120)).await;
+    if let Some(rect) = region {
+        let capture = match app.state::<ScreenshotState>().0.lock() {
+            Ok(mut guard) => guard.capture.take(),
+            Err(_) => None,
+        }
+        .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+        let rx = rect.x.clamp(0.0, 1.0);
+        let ry = rect.y.clamp(0.0, 1.0);
+        let rw = rect.width.clamp(0.0, 1.0 - rx);
+        let rh = rect.height.clamp(0.0, 1.0 - ry);
+        if rw * (capture.width as f64) < 4.0 || rh * (capture.height as f64) < 4.0 {
+            return Err(tr(&app, "error.screenshot", &[]));
+        }
+        let px = (rx * capture.width as f64).round() as u32;
+        let py = (ry * capture.height as f64).round() as u32;
+        let pw = ((rw * capture.width as f64).round() as u32)
+            .clamp(1, capture.width.saturating_sub(px).max(1));
+        let ph = ((rh * capture.height as f64).round() as u32)
+            .clamp(1, capture.height.saturating_sub(py).max(1));
+        let cropped = crop_rgba(&capture.rgba, capture.width, capture.height, px, py, pw, ph)
+            .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+        let png = encode_png_rgba(pw, ph, &cropped)
+            .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+        use base64::Engine as _;
+        let data_url = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        );
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.emit("ping:screenshot", data_url);
+        }
+        close_screenshot_overlay(&app);
+        return Ok(());
     }
+    // Let the popup disappear before capturing the screen.
+    tokio::time::sleep(Duration::from_millis(120)).await;
     let main_monitor = app
         .get_webview_window("main")
         .and_then(|main| main.current_monitor().ok().flatten());
@@ -3589,27 +4006,15 @@ async fn take_screenshot(
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let mpos = monitor.position();
     let msize = monitor.size();
-    let (x, y, width, height) = if let Some(rect) = region {
-        let rx = rect.x.clamp(0.0, 1.0);
-        let ry = rect.y.clamp(0.0, 1.0);
-        let rw = rect.width.clamp(0.0, 1.0 - rx);
-        let rh = rect.height.clamp(0.0, 1.0 - ry);
-        if rw * (msize.width as f64) < 4.0 || rh * (msize.height as f64) < 4.0 {
-            return Err(tr(&app, "error.screenshot", &[]));
-        }
-        let px = mpos.x + (rx * msize.width as f64).round() as i32;
-        let py = mpos.y + (ry * msize.height as f64).round() as i32;
-        let pw = ((rw * msize.width as f64).round() as u32)
-            .clamp(1, msize.width.saturating_sub((px - mpos.x) as u32).max(1));
-        let ph = ((rh * msize.height as f64).round() as u32)
-            .clamp(1, msize.height.saturating_sub((py - mpos.y) as u32).max(1));
-        (px, py, pw, ph)
-    } else {
-        (mpos.x, mpos.y, msize.width, msize.height)
-    };
-    let png = capture_rect_png(x, y, width, height).map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    let rgba = capture_screen_without_ping(mpos.x, mpos.y, msize.width, msize.height)
+        .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    let png = encode_png_rgba(msize.width, msize.height, &rgba)
+        .map_err(|_| tr(&app, "error.screenshot", &[]))?;
     use base64::Engine as _;
-    let data_url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
+    let data_url = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    );
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.emit("ping:screenshot", data_url);
     }
@@ -3624,6 +4029,8 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
         let _ = existing.set_focus();
         return Ok(());
     }
+    // Let the popup disappear before freezing the background.
+    tokio::time::sleep(Duration::from_millis(120)).await;
     let main = app
         .get_webview_window("main")
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
@@ -3635,6 +4042,31 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let pos = *monitor.position();
     let size = *monitor.size();
+    let rgba = capture_screen_without_ping(pos.x, pos.y, size.width, size.height)
+        .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    let png = encode_png_rgba(size.width, size.height, &rgba)
+        .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    use base64::Engine as _;
+    let data_url = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    );
+    {
+        let state = app.state::<ScreenshotState>();
+        let mut guard = state
+            .0
+            .lock()
+            .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+        *guard = ScreenshotOverlay {
+            capture: Some(CapturedScreen {
+                width: size.width,
+                height: size.height,
+                rgba,
+                data_url,
+            }),
+            main_hidden: false,
+        };
+    }
     app.state::<DialogOpen>().arm();
     let built = tauri::WebviewWindowBuilder::new(
         &app,
@@ -3645,24 +4077,63 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
     .inner_size(640.0, 480.0)
     .resizable(false)
     .decorations(false)
-    .transparent(true)
+    .transparent(false)
     .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .focused(true)
+    .visible(false)
+    .focused(false)
     .build();
     match built {
         Ok(overlay) => {
             let _ = overlay.set_position(PhysicalPosition::new(pos.x, pos.y));
             let _ = overlay.set_size(PhysicalSize::new(size.width, size.height));
-            let _ = overlay.set_focus();
             Ok(())
         }
         Err(err) => {
+            let state = app.state::<ScreenshotState>();
+            if let Ok(mut guard) = state.0.lock() {
+                *guard = ScreenshotOverlay::default();
+            }
             app.state::<DialogOpen>().set(false);
             Err(format!("{}: {err}", tr(&app, "error.screenshot", &[])))
         }
     }
+}
+
+#[tauri::command]
+fn get_screenshot_background(app: AppHandle) -> Result<String, String> {
+    let state = app.state::<ScreenshotState>();
+    let guard = state
+        .0
+        .lock()
+        .map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    guard
+        .capture
+        .as_ref()
+        .map(|capture| capture.data_url.clone())
+        .ok_or_else(|| tr(&app, "error.screenshot", &[]))
+}
+
+#[tauri::command]
+fn screenshot_ready(app: AppHandle, window: Window) -> Result<(), String> {
+    if window.label() != "screenshot" {
+        return Ok(());
+    }
+    let Some(overlay) = app.get_webview_window("screenshot") else {
+        return Ok(());
+    };
+    let _ = overlay.show();
+    let _ = overlay.set_focus();
+    if let Some(main) = app.get_webview_window("main") {
+        if !set_window_visible_native(&main, false) {
+            let _ = main.hide();
+        }
+        if let Ok(mut guard) = app.state::<ScreenshotState>().0.lock() {
+            guard.main_hidden = true;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -3995,6 +4466,7 @@ pub fn run() {
         .manage(Listening::default())
         .manage(Protected::default())
         .manage(DialogOpen::default())
+        .manage(ScreenshotState::default())
         .manage(MenuState::default())
         .manage(Closing::default())
         .manage(HotkeyState::default())
@@ -4161,7 +4633,7 @@ pub fn run() {
                 ("screenshot", tauri::WindowEvent::Destroyed) => {
                     let app = window.app_handle();
                     let epoch = app.state::<DialogOpen>().arm();
-                    focus_main_after_overlay(app);
+                    restore_main_after_overlay(app);
                     release_dialog_guard_later(app, epoch);
                 }
                 ("settings", tauri::WindowEvent::Destroyed) => {
@@ -4183,6 +4655,8 @@ pub fn run() {
             close_menu,
             take_screenshot,
             open_screenshot_overlay,
+            get_screenshot_background,
+            screenshot_ready,
             cancel_screenshot,
             open_attachment_preview,
             show_toast,
@@ -4247,5 +4721,17 @@ mod tests {
         assert!(guard.is_open());
         guard.clear_if_current(second);
         assert!(!guard.is_open());
+    }
+
+    #[test]
+    fn crop_rgba_copies_requested_rectangle() {
+        let pixels: Vec<u8> = (0u8..16).flat_map(|i| [i, i, i, 255]).collect();
+        let cropped = crop_rgba(&pixels, 4, 4, 1, 1, 2, 2).unwrap();
+        assert_eq!(cropped.len(), 16);
+        assert_eq!(&cropped[0..4], &[5, 5, 5, 255]);
+        assert_eq!(&cropped[4..8], &[6, 6, 6, 255]);
+        assert_eq!(&cropped[8..12], &[9, 9, 9, 255]);
+        assert_eq!(&cropped[12..16], &[10, 10, 10, 255]);
+        assert!(crop_rgba(&pixels, 4, 4, 4, 4, 2, 2).is_err());
     }
 }

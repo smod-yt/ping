@@ -1,5 +1,6 @@
 const { invoke } = window.__TAURI__.core;
 
+const bg = document.getElementById('bg');
 const mask = document.getElementById('mask');
 const selection = document.getElementById('selection');
 const hint = document.getElementById('hint');
@@ -68,12 +69,32 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-I18n.load()
-  .then(() => {
+async function init() {
+  try {
+    await I18n.load();
     I18n.apply(document);
     hint.textContent =
       I18n.t('main.screenshot_hint') !== 'main.screenshot_hint'
         ? I18n.t('main.screenshot_hint')
         : 'Выберите область · Esc — отмена';
-  })
-  .catch(() => {});
+  } catch {}
+  try {
+    const url = await invoke('get_screenshot_background');
+    if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,')) {
+      throw new Error('missing background');
+    }
+    await new Promise((resolve, reject) => {
+      bg.onload = resolve;
+      bg.onerror = reject;
+      bg.src = url;
+    });
+    await bg.decode().catch(() => {});
+    await invoke('screenshot_ready');
+  } catch {
+    invoke('cancel_screenshot').catch(() => {});
+  }
+}
+
+init().catch(() => {
+  invoke('cancel_screenshot').catch(() => {});
+});
