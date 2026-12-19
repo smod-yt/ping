@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="onboarding.window_title">Ping — Setup</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="onboarding.css" />
+  </head>
+  <body>
+    <div class="ob">
+      <header class="ob-head" data-tauri-drag-region>
+        <button id="ob-skip" class="ob-skip" type="button" data-i18n="onboarding.skip">Skip setup</button>
+        <button id="ob-close" class="ob-close" type="button" title="Close" aria-label="Close" data-i18n-title="common.close" data-i18n-aria-label="common.close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </header>
+
+      <div class="ob-viewport">
+        <div class="ob-track" id="ob-track">
+          <section class="ob-slide" data-step="welcome">
+            <div class="ob-inner ob-center">
+              <img class="ob-logo" src="logo.png" width="80" height="80" alt="" />
+              <div class="ob-brand">Ping</div>
+              <div class="ob-slogan" data-i18n="onboarding.welcome.slogan">Asked. Received. Closed.</div>
+              <div class="ob-subtitle" data-i18n="onboarding.welcome.subtitle">Lightweight assistant for Windows</div>
+              <p class="ob-lead" data-i18n="onboarding.welcome.desc"></p>
+              <div class="ob-points">
+                <div class="ob-point">
+                  <span class="ob-point-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="6" width="20" height="12" rx="2.5" />
+                      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14h9" />
+                    </svg>
+                  </span>
+                  <div class="ob-point-title" data-i18n="onboarding.welcome.point_hotkey_title"></div>
+                  <div class="ob-point-desc" data-i18n="onboarding.welcome.point_hotkey_desc"></div>
+                </div>
+                <div class="ob-point">
+                  <span class="ob-point-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />
+                      <path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7Z" />
+                    </svg>
+                  </span>
+                  <div class="ob-point-title" data-i18n="onboarding.welcome.point_models_title"></div>
+                  <div class="ob-point-desc" data-i18n="onboarding.welcome.point_models_desc"></div>
+                </div>
+                <div class="ob-point">
+                  <span class="ob-point-icon" aria-hidden="true">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3l7 3v5c0 4.5-2.9 7.8-7 10-4.1-2.2-7-5.5-7-10V6z" />
+                      <path d="M9 12l2 2 4-4" />
+                    </svg>
+                  </span>
+                  <div class="ob-point-title" data-i18n="onboarding.welcome.point_privacy_title"></div>
+                  <div class="ob-point-desc" data-i18n="onboarding.welcome.point_privacy_desc"></div>
+                </div>
+              </div>
+              <p class="ob-footnote" data-i18n="onboarding.welcome.start_hint"></p>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="language">
+            <div class="ob-inner">
+              <h1 class="ob-title" data-i18n="onboarding.language.title"></h1>
+              <p class="ob-lead" data-i18n="onboarding.language.hint"></p>
+              <div class="ob-lang-list" id="ob-languages" role="radiogroup" aria-label="Interface languages" data-i18n-aria-label="onboarding.language.list_aria"></div>
+              <p id="ob-lang-error" class="ob-error" role="alert" hidden></p>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="provider">
+            <div class="ob-inner">
+              <h1 class="ob-title" data-i18n="onboarding.provider.title"></h1>
+              <p class="ob-lead" data-i18n="onboarding.provider.hint"></p>
+              <div class="ob-card ob-form">
+                <label class="ob-field">
+                  <span data-i18n="settings.providers.provider_label"></span>
+                  <select id="ob-provider"></select>
+                </label>
+
+                <div class="ob-row" id="ob-custom" hidden>
+                  <label class="ob-field">
+                    <span data-i18n="settings.providers.protocol_label"></span>
+                    <select id="ob-protocol"></select>
+                  </label>
+                  <label class="ob-field">
+                    <span data-i18n="settings.providers.base_url_label"></span>
+                    <input id="ob-base-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1" />
+                  </label>
+                </div>
+
+                <label class="ob-field">
+                  <span id="ob-key-label"></span>
+                  <input id="ob-key" type="password" autocomplete="off" spellcheck="false" />
+                </label>
+                <p id="ob-key-hint" class="ob-hint"></p>
+
+                <div class="ob-load-row">
+                  <button id="ob-load" class="ob-btn secondary" type="button"></button>
+                  <span id="ob-load-status" class="ob-status" role="status" hidden></span>
+                </div>
+
+                <label class="ob-field" id="ob-model-field">
+                  <span data-i18n="settings.providers.model_label"></span>
+                  <select id="ob-model"></select>
+                </label>
+                <label class="ob-field" id="ob-model-manual-field" hidden>
+                  <span data-i18n="settings.providers.model_label"></span>
+                  <input id="ob-model-manual" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <div class="ob-model-meta">
+                  <button id="ob-model-toggle" class="ob-link" type="button"></button>
+                  <p id="ob-model-hint" class="ob-hint" data-i18n="onboarding.provider.model_hint"></p>
+                </div>
+
+                <div class="ob-model-options" id="ob-model-options" hidden>
+                  <label class="ob-field" id="ob-reasoning-field">
+                    <span data-i18n="settings.providers.model_level"></span>
+                    <select id="ob-reasoning"></select>
+                  </label>
+                  <div class="ob-field">
+                    <label class="ob-switch">
+                      <input type="checkbox" id="ob-web" />
+                      <span class="ob-switch-track" aria-hidden="true"></span>
+                      <span class="ob-switch-text" id="ob-web-label"></span>
+                    </label>
+                    <p id="ob-web-hint" class="ob-hint"></p>
+                  </div>
+                </div>
+
+                <p id="ob-error" class="ob-error" role="alert" hidden></p>
+              </div>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="appearance">
+            <div class="ob-inner">
+              <h1 class="ob-title" data-i18n="onboarding.appearance.title"></h1>
+              <p class="ob-lead" data-i18n="onboarding.appearance.hint"></p>
+              <div class="ob-section-label" data-i18n="onboarding.appearance.theme_title"></div>
+              <div class="ob-theme-grid" id="ob-themes" role="radiogroup" aria-label="Interface themes" data-i18n-aria-label="settings.theme.list_aria"></div>
+              <p id="ob-theme-error" class="ob-error" role="alert" hidden></p>
+              <div class="ob-card ob-basics">
+                <div class="ob-field">
+                  <span data-i18n="onboarding.appearance.hotkey_title"></span>
+                  <button id="ob-hotkey" class="ob-hotkey" type="button">
+                    <span id="ob-hotkey-value"></span>
+                  </button>
+                  <p class="ob-hint" data-i18n="settings.hotkey.hint"></p>
+                  <p id="ob-hotkey-error" class="ob-error" role="alert" hidden></p>
+                </div>
+                <div class="ob-field">
+                  <span data-i18n="settings.startup.title"></span>
+                  <label class="ob-switch">
+                    <input type="checkbox" id="ob-autostart" />
+                    <span class="ob-switch-track" aria-hidden="true"></span>
+                    <span class="ob-switch-text" id="ob-autostart-state"></span>
+                  </label>
+                  <p class="ob-hint" data-i18n="settings.startup.hint"></p>
+                  <p id="ob-autostart-error" class="ob-error" role="alert" hidden></p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="ob-slide" data-step="done">
+            <div class="ob-inner ob-center">
+              <div class="ob-done-mark" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12.5l4.2 4.2L19 7" />
+                </svg>
+              </div>
+              <h1 class="ob-title" data-i18n="onboarding.done.title"></h1>
+              <p class="ob-lead" id="ob-done-hint"></p>
+              <div class="ob-summary">
+                <div class="ob-summary-row">
+                  <span data-i18n="onboarding.done.provider"></span>
+                  <strong id="ob-sum-provider"></strong>
+                </div>
+                <div class="ob-summary-row">
+                  <span data-i18n="onboarding.done.model"></span>
+                  <strong id="ob-sum-model"></strong>
+                </div>
+                <div class="ob-summary-row">
+                  <span data-i18n="onboarding.done.hotkey"></span>
+                  <strong id="ob-sum-hotkey"></strong>
+                </div>
+                <div class="ob-summary-row">
+                  <span data-i18n="onboarding.done.theme"></span>
+                  <strong id="ob-sum-theme"></strong>
+                </div>
+              </div>
+              <p class="ob-footnote" data-i18n="onboarding.done.settings_hint"></p>
+              <p id="ob-done-error" class="ob-error" role="alert" hidden></p>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <p id="ob-global-error" class="ob-error ob-global-error" role="alert" hidden></p>
+
+      <footer class="ob-foot">
+        <button id="ob-back" class="ob-btn secondary" type="button" data-i18n="onboarding.back">Back</button>
+        <div
+          class="ob-dots"
+          id="ob-dots"
+          role="progressbar"
+          aria-valuemin="1"
+          aria-valuemax="5"
+          aria-valuenow="1"
+          aria-label="Setup steps"
+          data-i18n-aria-label="onboarding.steps_aria"
+        ></div>
+        <button id="ob-next" class="ob-btn primary" type="button"></button>
+      </footer>
+    </div>
+    <script src="i18n.js"></script>
+    <script src="theme.js"></script>
+    <script src="onboarding.js"></script>
+  </body>
+</html>

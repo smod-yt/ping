@@ -125,6 +125,63 @@
       "preview": "Could not open the file.",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
     },
+    // First-run onboarding
+    "onboarding": {
+      "appearance": {
+        "hint": "Pick a look and choose how Ping is invoked. You can change everything later in settings.",
+        "hotkey_title": "Invocation hotkey",
+        "theme_title": "Interface theme",
+        "title": "Theme and basics"
+      },
+      "back": "Back",
+      "done": {
+        "hint": "Ping is running in the tray. Press {hotkey} anywhere to open the input window.",
+        "hotkey": "Hotkey",
+        "model": "Model",
+        "not_configured": "Not selected",
+        "provider": "Provider",
+        "settings_hint": "You can change these and more in Settings from the tray menu.",
+        "theme": "Theme",
+        "title": "You're all set"
+      },
+      "finish": "Get started",
+      "language": {
+        "hint": "Ping opens in your system language when it is supported, otherwise in English. You can add other languages later in settings.",
+        "list_aria": "Interface languages",
+        "title": "Interface language"
+      },
+      "next": "Next",
+      "provider": {
+        "hint": "Ping sends requests directly to the provider you choose. The key is kept only on your computer.",
+        "key_hint": "The key is stored in secure storage and sent only to {provider}.",
+        "key_required": "Enter an API key for {provider}.",
+        "load_models": "Load models",
+        "loaded": "Loaded {count} models. Pick one below.",
+        "manual_placeholder": "e.g. gpt-4o-mini",
+        "manual_toggle": "Enter model ID manually",
+        "manual_toggle_back": "Choose from the loaded list",
+        "model_hint": "Load the provider's model list or enter the model ID manually.",
+        "model_required": "Choose a model or enter its ID.",
+        "title": "Provider and model",
+        "web_search_unsupported": "This model does not support built-in web search. External search engines can be set up later in settings."
+      },
+      "skip": "Skip setup",
+      "step_of": "Step {current} of {total}",
+      "steps_aria": "Setup steps",
+      "welcome": {
+        "desc": "Press the hotkey, ask a question by text or voice, and get an answer from your chosen model right over whatever you are doing. History is not saved between sessions.",
+        "point_hotkey_desc": "Opens Ping from anywhere — Ctrl+Space by default.",
+        "point_hotkey_title": "Global hotkey",
+        "point_models_desc": "OpenRouter, OpenAI, Anthropic, Google, DeepSeek, local runtimes and more.",
+        "point_models_title": "Your provider and model",
+        "point_privacy_desc": "Keys are kept only on this computer; history lives only in memory.",
+        "point_privacy_title": "Keys stay with you",
+        "slogan": "Asked. Received. Closed.",
+        "start_hint": "Takes about a minute.",
+        "subtitle": "Lightweight assistant for Windows"
+      },
+      "window_title": "Ping — Initial setup"
+    },
     // Main window
     "main": {
       "answer_copy_title": "Copy answer",

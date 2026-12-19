@@ -1,0 +1,1065 @@
+const { invoke } = window.__TAURI__.core;
+const { getCurrentWindow } = window.__TAURI__.window;
+const { listen } = window.__TAURI__.event;
+
+const t = I18n.t;
+
+const STEPS = ['welcome', 'language', 'provider', 'appearance', 'done'];
+const REASONING_LEVELS = ['off', 'disabled', 'low', 'medium', 'high'];
+const PROVIDER_CATEGORY_ORDER = ['main', 'gateway', 'direct', 'local', 'custom'];
+const PROVIDER_PROTOCOLS = [
+  'openai_compat',
+  'openai_responses',
+  'anthropic_native',
+  'gemini_native',
+  'cohere_native',
+];
+const BUILTIN_THEME_NAME_KEYS = {
+  'builtin:dark': 'settings.theme.builtin_dark',
+  'builtin:light': 'settings.theme.builtin_light',
+  'builtin:custom': 'settings.theme.builtin_custom',
+  'builtin:ocean-dark': 'settings.theme.builtin_ocean_dark',
+  'builtin:ocean-light': 'settings.theme.builtin_ocean_light',
+  'builtin:violet-dark': 'settings.theme.builtin_violet_dark',
+  'builtin:violet-light': 'settings.theme.builtin_violet_light',
+  'builtin:amber-dark': 'settings.theme.builtin_amber_dark',
+  'builtin:amber-light': 'settings.theme.builtin_amber_light',
+  'builtin:mono-dark': 'settings.theme.builtin_mono_dark',
+  'builtin:mono-light': 'settings.theme.builtin_mono_light',
+};
+
+const track = document.getElementById('ob-track');
+const slides = [...document.querySelectorAll('.ob-slide')];
+const dots = document.getElementById('ob-dots');
+const backBtn = document.getElementById('ob-back');
+const nextBtn = document.getElementById('ob-next');
+const skipBtn = document.getElementById('ob-skip');
+const closeBtn = document.getElementById('ob-close');
+const globalError = document.getElementById('ob-global-error');
+
+const languagesEl = document.getElementById('ob-languages');
+const langError = document.getElementById('ob-lang-error');
+
+const providerSelect = document.getElementById('ob-provider');
+const customFields = document.getElementById('ob-custom');
+const protocolSelect = document.getElementById('ob-protocol');
+const baseUrlInput = document.getElementById('ob-base-url');
+const keyLabel = document.getElementById('ob-key-label');
+const keyInput = document.getElementById('ob-key');
+const keyHint = document.getElementById('ob-key-hint');
+const loadBtn = document.getElementById('ob-load');
+const loadStatus = document.getElementById('ob-load-status');
+const modelField = document.getElementById('ob-model-field');
+const modelSelect = document.getElementById('ob-model');
+const manualField = document.getElementById('ob-model-manual-field');
+const manualInput = document.getElementById('ob-model-manual');
+const modelToggle = document.getElementById('ob-model-toggle');
+const modelOptions = document.getElementById('ob-model-options');
+const reasoningField = document.getElementById('ob-reasoning-field');
+const reasoningSelect = document.getElementById('ob-reasoning');
+const webSearchToggle = document.getElementById('ob-web');
+const webSearchLabel = document.getElementById('ob-web-label');
+const webSearchHint = document.getElementById('ob-web-hint');
+const providerError = document.getElementById('ob-error');
+
+const themesEl = document.getElementById('ob-themes');
+const themeError = document.getElementById('ob-theme-error');
+const hotkeyBtn = document.getElementById('ob-hotkey');
+const hotkeyValue = document.getElementById('ob-hotkey-value');
+const hotkeyError = document.getElementById('ob-hotkey-error');
+const autostartToggle = document.getElementById('ob-autostart');
+const autostartState = document.getElementById('ob-autostart-state');
+const autostartError = document.getElementById('ob-autostart-error');
+
+const doneHint = document.getElementById('ob-done-hint');
+const sumProvider = document.getElementById('ob-sum-provider');
+const sumModel = document.getElementById('ob-sum-model');
+const sumHotkey = document.getElementById('ob-sum-hotkey');
+const sumTheme = document.getElementById('ob-sum-theme');
+const doneError = document.getElementById('ob-done-error');
+
+const onboardingWindow = getCurrentWindow();
+
+let step = 0;
+let busy = false;
+let settings = {};
+let providersState = null;
+let languages = [];
+let themes = [];
+let currentLangId = '';
+let themeId = 'builtin:dark';
+let recording = false;
+let suspendReady = Promise.resolve();
+let autostartSaving = false;
+let keySavePromise = null;
+let connectionSavePromise = null;
+let manualActivation = null;
+const providerUi = {
+  busy: false,
+  loading: false,
+  manualModel: false,
+  manualDraft: null,
+  status: '',
+  error: '',
+};
+
+function sameId(a, b) {
+  return String(a || '').toLowerCase() === String(b || '').toLowerCase();
+}
+
+function formatHotkey(value) {
+  return String(value || '')
+    .split('+')
+    .map((part) => (part === 'Super' ? 'Win' : part))
+    .join(' + ');
+}
+
+function modelDisplayName(model) {
+  return model.alias || model.catalog_name || model.id;
+}
+
+function modelOptionLabel(model) {
+  const name = modelDisplayName(model);
+  return name === model.id ? model.id : `${name} — ${model.id}`;
+}
+
+function reasoningLabel(level) {
+  return t(`settings.providers.reasoning.${REASONING_LEVELS.includes(level) ? level : 'off'}`);
+}
+
+function themeDisplayName(entry) {
+  const key = BUILTIN_THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
+  return key ? t(key) : entry?.name || '';
+}
+
+function providerById(id) {
+  return providersState?.providers?.find((p) => p.id === id) || null;
+}
+
+function selectedProvider() {
+  if (!providersState) return null;
+  return providerById(providersState.active_provider) || providersState.providers?.[0] || null;
+}
+
+function enabledModels(provider) {
+  return (provider?.models || []).filter((m) => m.enabled !== false);
+}
+
+function activeModel(provider) {
+  if (!provider || !providersState) return null;
+  return provider.models.find((m) => m.id === providersState.active_model) || null;
+}
+
+function providerErrorsVisible() {
+  providerError.textContent = providerUi.error || '';
+  providerError.hidden = !providerUi.error;
+  loadStatus.textContent = providerUi.status || '';
+  loadStatus.hidden = !providerUi.status || Boolean(providerUi.error);
+}
+
+function setProviderError(message) {
+  providerUi.error = message || '';
+  if (message) providerUi.status = '';
+  providerErrorsVisible();
+}
+
+function setProviderStatus(message) {
+  providerUi.status = message || '';
+  if (message) providerUi.error = '';
+  providerErrorsVisible();
+}
+
+function clearProviderMessages() {
+  providerUi.error = '';
+  providerUi.status = '';
+  providerErrorsVisible();
+}
+
+function showGlobalError(message) {
+  globalError.textContent = message || '';
+  globalError.hidden = !message;
+}
+
+function renderFooter() {
+  backBtn.disabled = busy || step === 0;
+  nextBtn.textContent =
+    step === STEPS.length - 1 ? t('onboarding.finish') : t('onboarding.next');
+  nextBtn.disabled = busy || providerUi.busy;
+  skipBtn.hidden = step === STEPS.length - 1;
+}
+
+function renderDots() {
+  dots.replaceChildren();
+  STEPS.forEach((_, index) => {
+    const dot = document.createElement('span');
+    dot.className = `ob-dot${index < step ? ' done' : ''}${index === step ? ' current' : ''}`;
+    dot.setAttribute('aria-hidden', 'true');
+    dots.append(dot);
+  });
+  dots.setAttribute('aria-valuenow', String(step + 1));
+  dots.setAttribute('aria-valuetext', t('onboarding.step_of', {
+    current: step + 1,
+    total: STEPS.length,
+  }));
+}
+
+function renderStep() {
+  showGlobalError('');
+  slides.forEach((slide, index) => {
+    const active = index === step;
+    slide.inert = !active;
+    slide.setAttribute('aria-hidden', String(!active));
+  });
+  track.style.transform = `translateX(-${step * 100}%)`;
+  renderDots();
+  renderFooter();
+  const current = STEPS[step];
+  if (current === 'language') renderLanguages();
+  if (current === 'provider') renderProviderStep();
+  if (current === 'appearance') {
+    renderThemes();
+    renderHotkey();
+    renderAutostart();
+  }
+  if (current === 'done') renderDone();
+}
+
+function renderLanguages() {
+  langError.hidden = true;
+  langError.textContent = '';
+  languagesEl.replaceChildren();
+  languages.forEach((lang) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `ob-lang-choice${sameId(lang.id, currentLangId) ? ' selected' : ''}`;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(sameId(lang.id, currentLangId)));
+    const radio = document.createElement('span');
+    radio.className = 'ob-radio';
+    radio.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'ob-lang-name';
+    name.textContent = lang.name;
+    const code = document.createElement('span');
+    code.className = 'ob-lang-code';
+    code.textContent = lang.code;
+    button.append(radio, name, code);
+    if (lang.builtin) {
+      const badge = document.createElement('span');
+      badge.className = 'ob-badge';
+      badge.textContent = t('settings.ui_language.builtin');
+      button.append(badge);
+    }
+    button.addEventListener('click', () => selectLanguage(lang.id));
+    languagesEl.append(button);
+  });
+}
+
+async function selectLanguage(id) {
+  if (sameId(id, currentLangId)) return;
+  langError.hidden = true;
+  try {
+    await invoke('set_ui_language', { id });
+    await I18n.load();
+    I18n.apply();
+    const ui = await invoke('get_ui_language');
+    currentLangId = ui?.id || id;
+    renderStep();
+  } catch (err) {
+    langError.textContent = String(err);
+    langError.hidden = false;
+    renderLanguages();
+  }
+}
+
+function renderProviderKey() {
+  const provider = selectedProvider();
+  if (!provider) return;
+  keyLabel.textContent = provider.requires_key
+    ? t('settings.providers.api_key_label')
+    : t('settings.providers.api_key_optional');
+  keyInput.placeholder = provider.has_key
+    ? t('settings.providers.api_key_saved_placeholder', { mask: provider.key_mask })
+    : t('settings.providers.api_key_placeholder');
+  keyHint.textContent = t('onboarding.provider.key_hint', { provider: provider.name });
+}
+
+function renderProviderStep() {
+  if (!providersState) return;
+  const provider = selectedProvider();
+  if (!provider) return;
+
+  providerSelect.replaceChildren();
+  PROVIDER_CATEGORY_ORDER.forEach((cat) => {
+    const items = providersState.providers.filter((p) => p.category === cat);
+    if (!items.length) return;
+    const group = document.createElement('optgroup');
+    group.label = t(`settings.providers.category.${cat}`);
+    items.forEach((p) => {
+      const option = document.createElement('option');
+      option.value = p.id;
+      option.textContent = p.name;
+      group.append(option);
+    });
+    providerSelect.append(group);
+  });
+  providerSelect.value = provider.id;
+  providerSelect.disabled = providerUi.busy;
+
+  customFields.hidden = provider.id !== 'custom';
+  if (provider.id === 'custom') {
+    protocolSelect.replaceChildren();
+    PROVIDER_PROTOCOLS.forEach((proto) => {
+      const option = document.createElement('option');
+      option.value = proto;
+      option.textContent = t(`settings.providers.protocol.${proto}`);
+      protocolSelect.append(option);
+    });
+    protocolSelect.value = PROVIDER_PROTOCOLS.includes(provider.protocol)
+      ? provider.protocol
+      : 'openai_compat';
+    protocolSelect.disabled = providerUi.busy;
+    baseUrlInput.value = provider.base_url || '';
+    baseUrlInput.placeholder = t('settings.providers.base_url_required');
+    baseUrlInput.disabled = providerUi.busy;
+  }
+
+  renderProviderKey();
+  keyInput.disabled = providerUi.busy;
+  loadBtn.textContent = providerUi.loading
+    ? t('settings.providers.loading')
+    : t('onboarding.provider.load_models');
+  loadBtn.disabled = providerUi.busy;
+  providerErrorsVisible();
+
+  const models = enabledModels(provider);
+  const manual = providerUi.manualModel || models.length === 0;
+  modelField.hidden = manual;
+  manualField.hidden = !manual;
+  modelSelect.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = t('settings.providers.model_placeholder');
+  modelSelect.append(placeholder);
+  models.forEach((model) => {
+    const option = document.createElement('option');
+    option.value = model.id;
+    option.textContent = modelOptionLabel(model);
+    modelSelect.append(option);
+  });
+  const active = activeModel(provider);
+  modelSelect.value = active ? active.id : '';
+  modelSelect.disabled = providerUi.busy;
+
+  manualInput.placeholder = t('onboarding.provider.manual_placeholder');
+  manualInput.disabled = providerUi.busy;
+  const draft = providerUi.manualDraft;
+  manualInput.value = draft !== null ? draft : active ? active.id : '';
+
+  modelToggle.hidden = models.length === 0;
+  modelToggle.textContent = manual
+    ? t('onboarding.provider.manual_toggle_back')
+    : t('onboarding.provider.manual_toggle');
+  modelToggle.disabled = providerUi.busy;
+
+  const optionsVisible = Boolean(active);
+  modelOptions.hidden = !optionsVisible;
+  if (active) {
+    const caps = active.capabilities || {};
+    reasoningField.hidden = !caps.supports_reasoning;
+    reasoningSelect.replaceChildren();
+    REASONING_LEVELS.forEach((level) => {
+      const option = document.createElement('option');
+      option.value = level;
+      option.textContent = reasoningLabel(level);
+      reasoningSelect.append(option);
+    });
+    reasoningSelect.value = REASONING_LEVELS.includes(active.reasoning_level)
+      ? active.reasoning_level
+      : 'off';
+    reasoningSelect.disabled = providerUi.busy;
+
+    webSearchToggle.checked = providersState.global_web_search === true;
+    webSearchToggle.disabled = providerUi.busy || !caps.supports_web_search;
+    webSearchLabel.textContent = t('settings.providers.web_search_toggle');
+    webSearchHint.textContent = caps.supports_web_search
+      ? t('settings.providers.web_search_cost_warning')
+      : t('onboarding.provider.web_search_unsupported');
+  }
+}
+
+async function saveKeyDraft() {
+  if (keySavePromise) return keySavePromise;
+  const provider = selectedProvider();
+  if (!provider) return true;
+  const value = keyInput.value.trim();
+  if (!value) return true;
+  keySavePromise = (async () => {
+    try {
+      const next = await invoke('set_secret', { key: `provider:${provider.id}`, value });
+      providersState = next;
+      keyInput.value = '';
+      renderProviderKey();
+      return true;
+    } catch (err) {
+      setProviderError(String(err));
+      return false;
+    } finally {
+      keySavePromise = null;
+    }
+  })();
+  return keySavePromise;
+}
+
+function saveCustomConnection() {
+  const provider = selectedProvider();
+  if (!provider || provider.id !== 'custom') return Promise.resolve(true);
+  if (connectionSavePromise) return connectionSavePromise;
+  const rawUrl = baseUrlInput.value.trim();
+  if (!rawUrl) {
+    setProviderError(t('error.provider_base_url', { provider: provider.name }));
+    return Promise.resolve(false);
+  }
+  connectionSavePromise = (async () => {
+    try {
+      const next = await invoke('save_provider', {
+        providerId: 'custom',
+        apiKey: null,
+        baseUrl: rawUrl,
+        protocol: protocolSelect.value,
+        auth: null,
+        authHeader: null,
+        headers: null,
+      });
+      providersState = next;
+      return true;
+    } catch (err) {
+      setProviderError(String(err));
+      return false;
+    } finally {
+      connectionSavePromise = null;
+    }
+  })();
+  return connectionSavePromise;
+}
+
+async function activateModel(providerId, modelId) {
+  const id = modelId.trim();
+  let next = await invoke('add_custom_model', { providerId, modelId: id, alias: null });
+  next = await invoke('set_active_model', { providerId, modelId: id });
+  return next;
+}
+
+async function onProviderChange() {
+  if (providerUi.busy) return;
+  const nextProviderId = providerSelect.value;
+  const previous = selectedProvider();
+  if (previous && previous.id === nextProviderId) return;
+  clearProviderMessages();
+  providerUi.busy = true;
+  renderProviderStep();
+  renderFooter();
+  try {
+    if (previous && keyInput.value.trim()) {
+      const saved = await saveKeyDraft();
+      if (!saved) return;
+    }
+    const next = await invoke('set_active_model', {
+      providerId: nextProviderId,
+      modelId: '',
+    });
+    providersState = next;
+    providerUi.manualModel = false;
+    providerUi.manualDraft = null;
+    keyInput.value = '';
+  } catch (err) {
+    setProviderError(String(err));
+  } finally {
+    providerUi.busy = false;
+    renderProviderStep();
+    renderFooter();
+  }
+}
+
+async function onKeyCommit() {
+  if (providerUi.busy) return;
+  clearProviderMessages();
+  const ok = await saveKeyDraft();
+  if (ok) setProviderStatus(t('settings.providers.saved'));
+}
+
+async function onCustomChange() {
+  if (providerUi.busy) return;
+  clearProviderMessages();
+  if (!baseUrlInput.value.trim()) {
+    providerErrorsVisible();
+    return;
+  }
+  const ok = await saveCustomConnection();
+  if (ok) {
+    providerUi.status = t('settings.providers.saved');
+    renderProviderStep();
+  } else {
+    providerErrorsVisible();
+  }
+}
+
+async function refreshModels() {
+  if (providerUi.busy) return;
+  const provider = selectedProvider();
+  if (!provider) return;
+  clearProviderMessages();
+  providerUi.busy = true;
+  providerUi.loading = true;
+  renderProviderStep();
+  renderFooter();
+  let loaded = false;
+  try {
+    if (provider.id === 'custom') {
+      if (!(await saveCustomConnection())) return;
+    }
+    if (!(await saveKeyDraft())) return;
+    const next = await invoke('refresh_provider_models', { providerId: provider.id });
+    providersState = next;
+    const current = selectedProvider();
+    const inCatalog = current ? current.models.filter((m) => m.in_catalog).length : 0;
+    const count = inCatalog || (current ? current.models.length : 0);
+    providerUi.status = t('onboarding.provider.loaded', { count });
+    providerUi.manualModel = false;
+    providerUi.manualDraft = null;
+    loaded = true;
+  } catch (err) {
+    providerUi.error = String(err);
+    providerUi.status = '';
+    const current = selectedProvider();
+    if (!current || enabledModels(current).length === 0) {
+      providerUi.manualModel = true;
+    }
+  } finally {
+    providerUi.busy = false;
+    providerUi.loading = false;
+    if (loaded) providerUi.error = '';
+    renderProviderStep();
+    renderFooter();
+  }
+}
+
+async function onModelSelectChange() {
+  if (providerUi.busy) return;
+  const provider = selectedProvider();
+  if (!provider) return;
+  clearProviderMessages();
+  const modelId = modelSelect.value.trim();
+  if (!modelId) {
+    providerUi.busy = true;
+    try {
+      providersState = await invoke('set_active_model', {
+        providerId: provider.id,
+        modelId: '',
+      });
+      providerUi.manualDraft = null;
+    } catch (err) {
+      providerUi.error = String(err);
+    } finally {
+      providerUi.busy = false;
+      renderProviderStep();
+      renderFooter();
+    }
+    return;
+  }
+  providerUi.busy = true;
+  try {
+    providersState = await activateModel(provider.id, modelId);
+    providerUi.manualModel = false;
+    providerUi.manualDraft = null;
+  } catch (err) {
+    providerUi.error = String(err);
+  } finally {
+    providerUi.busy = false;
+    renderProviderStep();
+    renderFooter();
+  }
+}
+
+function onManualModelCommit() {
+  if (manualActivation) return manualActivation;
+  const provider = selectedProvider();
+  if (!provider) return Promise.resolve();
+  const modelId = manualInput.value.trim();
+  if (!modelId) {
+    manualInput.focus();
+    return Promise.resolve();
+  }
+  const active = activeModel(provider);
+  if (active && active.id === modelId) {
+    providerUi.error = '';
+    providerErrorsVisible();
+    return Promise.resolve();
+  }
+  clearProviderMessages();
+  manualActivation = (async () => {
+    try {
+      providersState = await activateModel(provider.id, modelId);
+      providerUi.manualDraft = null;
+    } catch (err) {
+      providerUi.error = String(err);
+    } finally {
+      manualActivation = null;
+      renderProviderStep();
+      renderFooter();
+    }
+  })();
+  return manualActivation;
+}
+
+function onModelToggle() {
+  if (providerUi.busy) return;
+  const provider = selectedProvider();
+  if (!provider) return;
+  const models = enabledModels(provider);
+  if (!models.length) return;
+  providerUi.manualModel = !providerUi.manualModel;
+  if (!providerUi.manualModel) providerUi.manualDraft = null;
+  renderProviderStep();
+}
+
+async function onReasoningChange() {
+  if (providerUi.busy) return;
+  const provider = selectedProvider();
+  const active = activeModel(provider);
+  if (!provider || !active) return;
+  clearProviderMessages();
+  try {
+    providersState = await invoke('update_model', {
+      providerId: provider.id,
+      modelId: active.id,
+      update: { reasoning_level: reasoningSelect.value },
+    });
+  } catch (err) {
+    providerUi.error = String(err);
+  }
+  renderProviderStep();
+}
+
+async function onWebSearchChange() {
+  if (providerUi.busy || !providersState) return;
+  clearProviderMessages();
+  try {
+    providersState = await invoke('set_provider_options', {
+      autoDetect: providersState.auto_detect !== false,
+      globalWebSearch: webSearchToggle.checked,
+    });
+  } catch (err) {
+    providerUi.error = String(err);
+  }
+  renderProviderStep();
+}
+
+async function commitProviderStep() {
+  if (providerUi.busy) return false;
+  if (manualActivation) await manualActivation;
+  clearProviderMessages();
+  const provider = selectedProvider();
+  if (!provider) return false;
+  if (provider.id === 'custom') {
+    if (!(await saveCustomConnection())) {
+      providerErrorsVisible();
+      return false;
+    }
+  }
+  if (!(await saveKeyDraft())) return false;
+  const current = selectedProvider();
+  if (!current) return false;
+  if (current.requires_key && !current.has_key) {
+    providerUi.error = t('onboarding.provider.key_required', { provider: current.name });
+    providerErrorsVisible();
+    keyInput.focus();
+    return false;
+  }
+  const models = enabledModels(current);
+  const manual = providerUi.manualModel || models.length === 0;
+  const modelId = (manual ? manualInput.value : modelSelect.value).trim();
+  if (!modelId) {
+    providerUi.error = t('onboarding.provider.model_required');
+    providerErrorsVisible();
+    (manual ? manualInput : modelSelect).focus();
+    return false;
+  }
+  const active = activeModel(current);
+  if (!active || active.id !== modelId) {
+    try {
+      providersState = await activateModel(current.id, modelId);
+      providerUi.manualDraft = null;
+    } catch (err) {
+      providerUi.error = String(err);
+      providerErrorsVisible();
+      return false;
+    }
+  }
+  return true;
+}
+
+function renderThemes() {
+  themeError.hidden = true;
+  themeError.textContent = '';
+  themesEl.replaceChildren();
+  themes.forEach((entry) => {
+    const selected = sameId(themeId, entry.id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `ob-theme-card${selected ? ' selected' : ''}`;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(selected));
+    button.title = themeDisplayName(entry);
+
+    const preview = document.createElement('span');
+    preview.className = 'ob-theme-preview';
+    preview.setAttribute('aria-hidden', 'true');
+    const colors = entry.colors || {};
+    preview.style.setProperty('--pv-bg', colors.bg_canvas || '#0d0c0b');
+    preview.style.setProperty('--pv-surface', colors.bg_surface || '#161412');
+    preview.style.setProperty('--pv-accent', colors.accent_solid || '#ff6214');
+    preview.style.setProperty('--pv-text', colors.text_primary || '#f5f3f0');
+    const surface = document.createElement('span');
+    surface.className = 'ob-theme-preview-surface';
+    const row = document.createElement('span');
+    row.className = 'ob-theme-preview-row';
+    const dot = document.createElement('span');
+    dot.className = 'ob-theme-preview-dot';
+    const line = document.createElement('span');
+    line.className = 'ob-theme-preview-line';
+    row.append(dot, line);
+    preview.append(surface, row);
+
+    const label = document.createElement('span');
+    label.className = 'ob-theme-label';
+    const name = document.createElement('span');
+    name.className = 'ob-theme-name';
+    name.textContent = themeDisplayName(entry);
+    label.append(name);
+    button.append(preview, label);
+    button.addEventListener('click', () => selectTheme(entry.id));
+    themesEl.append(button);
+  });
+}
+
+async function selectTheme(id) {
+  if (sameId(id, themeId)) return;
+  themeError.hidden = true;
+  themeError.textContent = '';
+  try {
+    await invoke('set_theme', { id });
+    const entry = themes.find((item) => sameId(item.id, id));
+    themeId = entry ? entry.id : id;
+    await Theme.load();
+    renderThemes();
+  } catch (err) {
+    themeError.textContent = String(err);
+    themeError.hidden = false;
+  }
+}
+
+function renderHotkey() {
+  if (recording) return;
+  hotkeyBtn.classList.remove('recording');
+  hotkeyBtn.setAttribute('aria-pressed', 'false');
+  hotkeyValue.textContent = formatHotkey(settings.hotkey || 'Ctrl+Space');
+}
+
+function showHotkeyError(message) {
+  hotkeyError.textContent = message || '';
+  hotkeyError.hidden = !message;
+}
+
+async function startRecording() {
+  if (recording) return;
+  recording = true;
+  showHotkeyError('');
+  hotkeyBtn.classList.add('recording');
+  hotkeyBtn.setAttribute('aria-pressed', 'true');
+  hotkeyValue.textContent = t('settings.hotkey.recording');
+  suspendReady = invoke('suspend_hotkey').catch(() => {});
+}
+
+function cancelRecording() {
+  if (!recording) return;
+  recording = false;
+  renderHotkey();
+  invoke('restore_hotkey').catch(() => {});
+}
+
+function codeToKey(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  return code;
+}
+
+async function recordKey(e) {
+  if (!recording) return;
+  if (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta') return;
+  if (e.key === 'Escape' || e.code === 'Escape') {
+    cancelRecording();
+    return;
+  }
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  const key = codeToKey(e.code);
+  if (!key) return;
+  if (!mods.length && !/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(key)) {
+    showHotkeyError(t('settings.hotkey.error'));
+    return;
+  }
+  const combo = [...mods, key].join('+');
+  recording = false;
+  hotkeyValue.textContent = t('settings.hotkey.saving');
+  await suspendReady;
+  try {
+    settings.hotkey = await invoke('set_hotkey', { hotkey: combo });
+  } catch (err) {
+    showHotkeyError(String(err));
+  }
+  renderHotkey();
+}
+
+function renderAutostart() {
+  const on = settings.autostart === true;
+  autostartToggle.checked = on;
+  autostartToggle.disabled = autostartSaving;
+  autostartState.textContent = on ? t('settings.on') : t('settings.off');
+  if (!autostartSaving) {
+    autostartError.hidden = true;
+    autostartError.textContent = '';
+  }
+}
+
+async function onAutostartChange() {
+  if (autostartSaving) return;
+  autostartSaving = true;
+  autostartError.hidden = true;
+  autostartError.textContent = '';
+  const wanted = autostartToggle.checked;
+  renderAutostart();
+  let message = '';
+  try {
+    settings.autostart = (await invoke('set_autostart', { enabled: wanted })) === true;
+  } catch (err) {
+    message = String(err);
+  }
+  autostartSaving = false;
+  renderAutostart();
+  if (message) {
+    autostartError.textContent = message;
+    autostartError.hidden = false;
+  }
+}
+
+function renderDone() {
+  doneError.hidden = true;
+  doneError.textContent = '';
+  const provider = selectedProvider();
+  const model = activeModel(provider);
+  sumProvider.textContent = provider ? provider.name : t('onboarding.done.not_configured');
+  sumModel.textContent = model
+    ? modelOptionLabel(model)
+    : t('onboarding.done.not_configured');
+  const hotkey = formatHotkey(settings.hotkey || 'Ctrl+Space');
+  sumHotkey.textContent = hotkey;
+  const themeEntry =
+    themes.find((entry) => sameId(entry.id, themeId)) ||
+    themes.find((entry) => sameId(entry.id, 'builtin:dark'));
+  sumTheme.textContent = themeEntry
+    ? themeDisplayName(themeEntry)
+    : t('onboarding.done.not_configured');
+  doneHint.textContent = t('onboarding.done.hint', { hotkey });
+}
+
+async function goNext() {
+  showGlobalError('');
+  if (busy || providerUi.busy) return;
+  if (STEPS[step] === 'done') {
+    await completeOnboarding();
+    return;
+  }
+  if (STEPS[step] === 'provider') {
+    busy = true;
+    renderFooter();
+    let ok = false;
+    try {
+      ok = await commitProviderStep();
+    } catch (err) {
+      providerUi.error = String(err);
+      providerErrorsVisible();
+    }
+    busy = false;
+    renderFooter();
+    if (!ok) return;
+  }
+  if (recording) cancelRecording();
+  step += 1;
+  renderStep();
+}
+
+function goBack() {
+  if (busy || providerUi.busy) return;
+  showGlobalError('');
+  if (recording) cancelRecording();
+  if (step === 0) return;
+  step -= 1;
+  renderStep();
+}
+
+async function completeOnboarding() {
+  if (busy) return;
+  busy = true;
+  renderFooter();
+  showGlobalError('');
+  try {
+    await invoke('complete_onboarding');
+  } catch (err) {
+    busy = false;
+    renderFooter();
+    const message = String(err);
+    if (STEPS[step] === 'done') {
+      doneError.textContent = message;
+      doneError.hidden = false;
+    } else {
+      showGlobalError(message);
+    }
+  }
+}
+
+async function skipOnboarding() {
+  if (busy) return;
+  busy = true;
+  skipBtn.disabled = true;
+  showGlobalError('');
+  try {
+    await invoke('complete_onboarding');
+  } catch (err) {
+    busy = false;
+    skipBtn.disabled = false;
+    showGlobalError(String(err));
+  }
+}
+
+async function loadData() {
+  try {
+    const [settingsData, languageList, themeList, providerData] = await Promise.all([
+      invoke('get_settings'),
+      invoke('list_languages'),
+      invoke('list_themes'),
+      invoke('get_providers'),
+    ]);
+    settings = settingsData || {};
+    languages = Array.isArray(languageList) ? languageList : [];
+    themes = Array.isArray(themeList) ? themeList : [];
+    if (providerData && Array.isArray(providerData.providers)) {
+      providersState = providerData;
+    }
+    themeId = settings.theme || 'builtin:dark';
+  } catch (err) {
+    console.error('Failed to load onboarding data:', err);
+  }
+}
+
+async function loadLanguage() {
+  try {
+    await I18n.load();
+    I18n.apply();
+    const ui = await invoke('get_ui_language');
+    currentLangId = ui?.id || '';
+  } catch (err) {
+    console.error('Failed to load interface language:', err);
+  }
+}
+
+async function loadTheme() {
+  try {
+    await Theme.load();
+  } catch (err) {
+    console.error('Failed to load interface theme:', err);
+  }
+}
+
+function bindEvents() {
+  backBtn.addEventListener('click', goBack);
+  nextBtn.addEventListener('click', goNext);
+  skipBtn.addEventListener('click', skipOnboarding);
+  closeBtn.addEventListener('click', () => onboardingWindow.close());
+
+  providerSelect.addEventListener('change', onProviderChange);
+  keyInput.addEventListener('change', onKeyCommit);
+  keyInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      keyInput.blur();
+    }
+  });
+  protocolSelect.addEventListener('change', onCustomChange);
+  baseUrlInput.addEventListener('change', onCustomChange);
+  loadBtn.addEventListener('click', refreshModels);
+  modelSelect.addEventListener('change', onModelSelectChange);
+  manualInput.addEventListener('input', () => {
+    providerUi.manualDraft = manualInput.value;
+  });
+  manualInput.addEventListener('change', onManualModelCommit);
+  manualInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      manualInput.blur();
+    }
+  });
+  modelToggle.addEventListener('click', onModelToggle);
+  reasoningSelect.addEventListener('change', onReasoningChange);
+  webSearchToggle.addEventListener('change', onWebSearchChange);
+
+  hotkeyBtn.addEventListener('click', () => {
+    if (recording) cancelRecording();
+    else startRecording();
+  });
+  autostartToggle.addEventListener('change', onAutostartChange);
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!recording) return;
+      e.preventDefault();
+      e.stopPropagation();
+      recordKey(e);
+    },
+    true,
+  );
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (!recording) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+  window.addEventListener('blur', () => {
+    if (recording) cancelRecording();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onboardingWindow.close();
+    }
+  });
+  listen('ping:autostart', (event) => {
+    settings.autostart = event.payload === true;
+    renderAutostart();
+  }).catch(() => {});
+}
+
+bindEvents();
+
+(async () => {
+  await Promise.all([loadData(), loadLanguage(), loadTheme()]);
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  renderStep();
+})();

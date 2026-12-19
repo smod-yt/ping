@@ -145,6 +145,9 @@ struct Config {
     ui_language: String,
     #[serde(default)]
     theme: String,
+    // Existing configs without this field skip onboarding; fresh installs start with false.
+    #[serde(default = "default_true")]
+    onboarding_done: bool,
     #[serde(default)]
     active_provider: String,
     #[serde(default)]
@@ -178,6 +181,7 @@ impl Default for Config {
             close_protection: default_close_protection(),
             ui_language: String::new(),
             theme: String::new(),
+            onboarding_done: false,
             active_provider: String::new(),
             active_model: String::new(),
             providers: BTreeMap::new(),
@@ -2912,6 +2916,18 @@ fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor
 }
 
 #[tauri::command]
+fn complete_onboarding(app: AppHandle) -> Result<(), String> {
+    let mut cfg = read_config_file(&app)?;
+    cfg.onboarding_done = true;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    if let Some(window) = app.get_webview_window("onboarding") {
+        let _ = window.close();
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap();
@@ -4672,6 +4688,36 @@ fn open_settings(app: &AppHandle) {
     }
 }
 
+fn open_onboarding(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("onboarding") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let builder = tauri::WebviewWindowBuilder::new(
+        app,
+        "onboarding",
+        tauri::WebviewUrl::App("onboarding.html".into()),
+    )
+    .title(tr(app, "onboarding.window_title", &[]))
+    .inner_size(760.0, 660.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .center();
+    let result = builder
+        .icon(tauri::image::Image::new(
+            SETTINGS_ICON,
+            SETTINGS_ICON_SIZE,
+            SETTINGS_ICON_SIZE,
+        ))
+        .and_then(|builder| builder.build());
+    if let Err(err) = result {
+        eprintln!("Не удалось открыть первичную настройку: {err}");
+    }
+}
+
 // Double-click always opens for input, but keeps an already open session.
 fn open_for_input(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
@@ -4738,7 +4784,9 @@ pub fn run() {
             let handle = app.handle();
             let _ = ensure_custom_theme_file(&handle);
             refresh_theme_cache(&handle);
-            let cfg = load_config(&handle).unwrap_or_default();
+            let loaded = load_config(&handle);
+            let show_onboarding = loaded.as_ref().map(|c| !c.onboarding_done).unwrap_or(false);
+            let cfg = loaded.unwrap_or_default();
             let hotkey = if cfg.hotkey.trim().parse::<Shortcut>().is_ok() {
                 cfg.hotkey.trim().to_string()
             } else {
@@ -4839,6 +4887,9 @@ pub fn run() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            if show_onboarding {
+                open_onboarding(&handle);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -4922,6 +4973,7 @@ pub fn run() {
             show_toast,
             hide_toast,
             set_height,
+            complete_onboarding,
             get_settings,
             set_autostart,
             set_input,
@@ -4987,6 +5039,20 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.voice_hotkey, "Ctrl+Shift+Space");
         assert!(cfg.system_prompt.is_empty());
+    }
+
+    #[test]
+    fn onboarding_runs_only_for_fresh_configs() {
+        assert!(!Config::default().onboarding_done);
+        let legacy: Config =
+            serde_json::from_str(r#"{"api_key":"","model":"","hotkey":"Ctrl+Space","system_prompt":""}"#)
+                .unwrap();
+        assert!(legacy.onboarding_done);
+        let explicit: Config = serde_json::from_str(
+            r#"{"model":"","hotkey":"Ctrl+Space","system_prompt":"","onboarding_done":false}"#,
+        )
+        .unwrap();
+        assert!(!explicit.onboarding_done);
     }
 
     #[test]

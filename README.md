@@ -12,6 +12,8 @@ Ping is a lightweight assistant for Windows: press the global hotkey (Ctrl+Space
 
 Release builds are distributed as Windows installers (`Ping_<version>_x64-setup.exe` for NSIS or `Ping_<version>_x64_en-US.msi` for MSI). Run the installer and follow the wizard. Ping is installed for the current user; Windows 10/11 and the WebView2 runtime are required (WebView2 is included in Windows 11).
 
+On first launch Ping opens a short setup wizard with step dots and Back / Next buttons: welcome, interface language (system language when supported, otherwise English), provider with API key and model (plus reasoning level and web search for the selected model), theme with invocation hotkey and autostart, and a final summary. You can skip the wizard; everything can be changed later in settings.
+
 ### Build from source
 
 Requirements: Windows, Rust (MSVC toolchain) with Visual Studio C++ Build Tools, Node.js 18+, WebView2.
@@ -79,6 +81,7 @@ The easiest way to configure a provider is **Settings → Providers & models** (
 - `close_protection` — accidental-close protection level from `1` to `4` (default `3`): `1` off, `2` while typing or dictating, `3` also during generation, `4` also while a finished answer is shown. Each level includes the previous ones. Can be changed with the slider in **Settings → Window & screen**.
 - `ui_language` — interface language ID: `builtin:ru-RU` or `builtin:en-US` for the built-in languages, or the file name without `.json` for a user language file (for example `de-DE` or `ru-RU-fork`); empty (default) uses the system language, falling back to English if there is no translation for it. Old values with a language code such as `ru-RU` are still recognized. Chosen in **Settings → Localization**.
 - `theme` — interface theme ID: `builtin:dark`, `builtin:light`, `builtin:ocean-dark`, `builtin:ocean-light`, `builtin:violet-dark`, `builtin:violet-light`, `builtin:amber-dark`, `builtin:amber-light`, `builtin:mono-dark`, `builtin:mono-light` or `builtin:custom` for the built-in themes, or the file name without `.json` for a user theme file (for example `my-theme`); empty (default) uses the built-in dark theme. Old short values like `dark`, `light`, `custom` and built-in slugs like `ocean-dark` are still recognized. Chosen in **Settings → Appearance**.
+- `onboarding_done` — whether the first-launch setup wizard has been completed or skipped; existing configs without this field are treated as already configured and do not show the wizard.
 - `OPENROUTER_API_KEY` and `PING_MODEL` environment variables override the corresponding config fields (`OPENROUTER_API_KEY` is the OpenRouter key; `PING_MODEL` overrides the active model).
 - `PING_MOCK=1` streams a canned response instead of calling the selected provider, for UI work without a key.
 
