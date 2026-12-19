@@ -438,6 +438,10 @@ struct Listening(AtomicBool);
 #[derive(Default)]
 struct Protected(AtomicBool);
 
+// Native file pickers and the screenshot overlay take focus without closing the main window.
+#[derive(Default)]
+struct DialogOpen(AtomicBool);
+
 // 0 = not closing; otherwise the token of the close animation in progress.
 #[derive(Default)]
 struct Closing(AtomicU64);
@@ -3083,6 +3087,271 @@ fn set_protected(app: AppHandle, on: bool) {
     app.state::<Protected>().0.store(on, Ordering::SeqCst);
 }
 
+#[tauri::command]
+fn set_dialog_open(app: AppHandle, on: bool) {
+    app.state::<DialogOpen>().0.store(on, Ordering::SeqCst);
+}
+
+#[derive(Deserialize, Clone, Copy)]
+struct ScreenRect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[cfg(windows)]
+fn capture_rect_png(x: i32, y: i32, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct BitmapInfoHeader {
+        bi_size: u32,
+        bi_width: i32,
+        bi_height: i32,
+        bi_planes: u16,
+        bi_bit_count: u16,
+        bi_compression: u32,
+        bi_size_image: u32,
+        bi_x_pels_per_meter: i32,
+        bi_y_pels_per_meter: i32,
+        bi_clr_used: u32,
+        bi_clr_important: u32,
+    }
+
+    #[repr(C)]
+    struct BitmapInfo {
+        bmi_header: BitmapInfoHeader,
+        bmi_colors: [u32; 1],
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetDC(hwnd: *mut c_void) -> *mut c_void;
+        fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateCompatibleDC(hdc: *mut c_void) -> *mut c_void;
+        fn CreateCompatibleBitmap(hdc: *mut c_void, width: i32, height: i32) -> *mut c_void;
+        fn SelectObject(hdc: *mut c_void, obj: *mut c_void) -> *mut c_void;
+        fn BitBlt(
+            dest: *mut c_void,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            src: *mut c_void,
+            sx: i32,
+            sy: i32,
+            rop: u32,
+        ) -> i32;
+        fn GetDIBits(
+            hdc: *mut c_void,
+            bmp: *mut c_void,
+            start: u32,
+            lines: u32,
+            bits: *mut c_void,
+            info: *mut BitmapInfo,
+            usage: u32,
+        ) -> i32;
+        fn DeleteObject(obj: *mut c_void) -> i32;
+        fn DeleteDC(hdc: *mut c_void) -> i32;
+    }
+
+    const SRCCOPY: u32 = 0x00CC_0020;
+    const DIB_RGB_COLORS: u32 = 0;
+    if width == 0 || height == 0 {
+        return Err("empty screenshot region".into());
+    }
+    let (w, h) = (width as i32, height as i32);
+    let screen = unsafe { GetDC(std::ptr::null_mut()) };
+    if screen.is_null() {
+        return Err("GetDC failed".into());
+    }
+    let mem = unsafe { CreateCompatibleDC(screen) };
+    if mem.is_null() {
+        unsafe { ReleaseDC(std::ptr::null_mut(), screen) };
+        return Err("CreateCompatibleDC failed".into());
+    }
+    let bmp = unsafe { CreateCompatibleBitmap(screen, w, h) };
+    if bmp.is_null() {
+        unsafe {
+            DeleteDC(mem);
+            ReleaseDC(std::ptr::null_mut(), screen);
+        }
+        return Err("CreateCompatibleBitmap failed".into());
+    }
+    let old = unsafe { SelectObject(mem, bmp) };
+    let copied = unsafe { BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY) };
+    let mut info = BitmapInfo {
+        bmi_header: BitmapInfoHeader {
+            bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
+            bi_width: w,
+            bi_height: -h,
+            bi_planes: 1,
+            bi_bit_count: 32,
+            bi_compression: 0,
+            bi_size_image: 0,
+            bi_x_pels_per_meter: 0,
+            bi_y_pels_per_meter: 0,
+            bi_clr_used: 0,
+            bi_clr_important: 0,
+        },
+        bmi_colors: [0],
+    };
+    let mut bgra = vec![0u8; (w as usize) * (h as usize) * 4];
+    let lines = if copied != 0 {
+        unsafe {
+            GetDIBits(
+                mem,
+                bmp,
+                0,
+                height,
+                bgra.as_mut_ptr() as *mut c_void,
+                &mut info,
+                DIB_RGB_COLORS,
+            )
+        }
+    } else {
+        0
+    };
+    unsafe {
+        SelectObject(mem, old);
+        DeleteObject(bmp);
+        DeleteDC(mem);
+        ReleaseDC(std::ptr::null_mut(), screen);
+    }
+    if copied == 0 || lines == 0 {
+        return Err("screen capture failed".into());
+    }
+    let mut rgba = vec![0u8; bgra.len()];
+    for (src, dst) in bgra.chunks_exact(4).zip(rgba.chunks_exact_mut(4)) {
+        dst[0] = src[2];
+        dst[1] = src[1];
+        dst[2] = src[0];
+        dst[3] = 255;
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+fn capture_rect_png(_x: i32, _y: i32, _width: u32, _height: u32) -> Result<Vec<u8>, String> {
+    Err("screen capture is supported on Windows only".into())
+}
+
+fn close_screenshot_overlay(app: &AppHandle) {
+    app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+    if let Some(overlay) = app.get_webview_window("screenshot") {
+        let _ = overlay.close();
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_focus();
+    }
+}
+
+#[tauri::command]
+fn take_screenshot(
+    app: AppHandle,
+    window: Window,
+    region: Option<ScreenRect>,
+) -> Result<(), String> {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+    let mpos = monitor.position();
+    let msize = monitor.size();
+    let (x, y, width, height) = if let Some(rect) = region {
+        let rx = rect.x.clamp(0.0, 1.0);
+        let ry = rect.y.clamp(0.0, 1.0);
+        let rw = rect.width.clamp(0.0, 1.0 - rx);
+        let rh = rect.height.clamp(0.0, 1.0 - ry);
+        if rw * (msize.width as f64) < 4.0 || rh * (msize.height as f64) < 4.0 {
+            return Err(tr(&app, "error.screenshot", &[]));
+        }
+        let px = mpos.x + (rx * msize.width as f64).round() as i32;
+        let py = mpos.y + (ry * msize.height as f64).round() as i32;
+        let pw = ((rw * msize.width as f64).round() as u32)
+            .clamp(1, msize.width.saturating_sub((px - mpos.x) as u32).max(1));
+        let ph = ((rh * msize.height as f64).round() as u32)
+            .clamp(1, msize.height.saturating_sub((py - mpos.y) as u32).max(1));
+        (px, py, pw, ph)
+    } else {
+        (mpos.x, mpos.y, msize.width, msize.height)
+    };
+    let png = capture_rect_png(x, y, width, height).map_err(|_| tr(&app, "error.screenshot", &[]))?;
+    use base64::Engine as _;
+    let data_url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png));
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.emit("ping:screenshot", data_url);
+    }
+    close_screenshot_overlay(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("screenshot") {
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let main = app
+        .get_webview_window("main")
+        .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+    let monitor = main
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main.primary_monitor().ok().flatten())
+        .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+    let pos = *monitor.position();
+    let size = *monitor.size();
+    app.state::<DialogOpen>().0.store(true, Ordering::SeqCst);
+    let built = tauri::WebviewWindowBuilder::new(
+        &app,
+        "screenshot",
+        tauri::WebviewUrl::App("screenshot.html".into()),
+    )
+    .title("Ping Screenshot")
+    .inner_size(640.0, 480.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(true)
+    .build();
+    match built {
+        Ok(overlay) => {
+            let _ = overlay.set_position(PhysicalPosition::new(pos.x, pos.y));
+            let _ = overlay.set_size(PhysicalSize::new(size.width, size.height));
+            let _ = overlay.set_focus();
+            Ok(())
+        }
+        Err(err) => {
+            app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+            Err(format!("{}: {err}", tr(&app, "error.screenshot", &[])))
+        }
+    }
+}
+
+#[tauri::command]
+fn cancel_screenshot(app: AppHandle) {
+    close_screenshot_overlay(&app);
+}
+
 fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
     let (preferred, min, max) = if expanded {
         (geo.expanded_width, geo.expanded_min_width, geo.expanded_max_width)
@@ -3342,6 +3611,7 @@ pub fn run() {
         .manage(Gen::default())
         .manage(Listening::default())
         .manage(Protected::default())
+        .manage(DialogOpen::default())
         .manage(Closing::default())
         .manage(HotkeyState::default())
         .manage(TopAnchor::default())
@@ -3459,10 +3729,21 @@ pub fn run() {
             match (window.label(), event) {
                 ("main", tauri::WindowEvent::Focused(false)) => {
                     let app = window.app_handle();
-                    if app.state::<Listening>().0.load(Ordering::SeqCst) {
+                    if app.state::<Listening>().0.load(Ordering::SeqCst)
+                        || app.state::<DialogOpen>().0.load(Ordering::SeqCst)
+                    {
                         return;
                     }
                     request_close(app);
+                }
+                ("screenshot", tauri::WindowEvent::Destroyed) => {
+                    let app = window.app_handle();
+                    app.state::<DialogOpen>().0.store(false, Ordering::SeqCst);
+                    if let Some(main) = app.get_webview_window("main") {
+                        if main.is_visible().unwrap_or(false) {
+                            let _ = main.set_focus();
+                        }
+                    }
                 }
                 ("settings", tauri::WindowEvent::Destroyed) => {
                     restore_current_hotkey(window.app_handle());
@@ -3477,6 +3758,10 @@ pub fn run() {
             finish_hide,
             set_listening,
             set_protected,
+            set_dialog_open,
+            take_screenshot,
+            open_screenshot_overlay,
+            cancel_screenshot,
             show_toast,
             hide_toast,
             set_height,

@@ -677,37 +677,98 @@ body {
   width: 100%;
 }
 
-.quick-popover {
+.bar-menu {
   order: -1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: 4px;
+  align-self: flex-start;
+  width: min(320px, 100%);
+  padding: 6px;
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   background: var(--bg-surface);
   box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
 }
 
-.quick-popover[hidden] {
+.bar-menu[hidden] {
   display: none;
 }
 
-.panel.top-anchor .quick-popover {
+.panel.top-anchor .bar-menu {
   order: 2;
 }
 
-.quick-row {
-  display: flex;
-  flex-wrap: wrap;
+.quick-menu {
   gap: 8px;
+  width: min(290px, 100%);
+  padding: 10px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.menu-item:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.menu-item:focus-visible {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: -1px;
+}
+
+.menu-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.menu-item:hover .menu-icon {
+  color: var(--accent-solid);
+}
+
+.menu-row {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.menu-row .menu-item {
+  flex: 1 1 0;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 8px 6px;
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  line-height: 1.3;
+}
+
+.menu-row .menu-item span:last-child {
+  min-width: 0;
+  white-space: normal;
 }
 
 .quick-field {
   display: flex;
-  flex: 1 1 140px;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
@@ -738,30 +799,94 @@ body {
   cursor: not-allowed;
 }
 
-.quick-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-}
-
-.quick-toggle {
+.switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: calc(13px * var(--ui-scale, 1));
-  line-height: 1.4;
+  align-self: flex-start;
+  gap: 10px;
   cursor: pointer;
+  user-select: none;
 }
 
-.quick-toggle:has(input:disabled) {
-  opacity: 0.5;
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: var(--bg-surface-elevated);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+}
+
+.switch input:checked + .switch-track {
+  border-color: var(--accent-solid);
+  background: var(--accent-gradient);
+  box-shadow:
+    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0.5px 0 rgba(255, 200, 160, 0.18),
+    0 0 12px var(--accent-glow);
+}
+
+.switch input:checked + .switch-track::after {
+  background: var(--accent-contrast, #fff);
+  transform: translateX(16px);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+.switch-text {
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+
+.switch input:checked ~ .switch-text {
+  color: var(--text-primary);
+}
+
+.switch:has(input:disabled) {
   cursor: not-allowed;
 }
 
-.quick-toggle input {
-  margin: 0;
-  accent-color: var(--accent-solid);
+.switch input:disabled + .switch-track {
+  opacity: 0.45;
+}
+
+.switch input:disabled ~ .switch-text {
+  color: var(--text-muted);
+}
+
+.quick-switch {
+  align-self: stretch;
 }
 
 .quick-error,
@@ -1121,11 +1246,15 @@ body {
   background-clip: text;
   color: transparent;
   font-weight: 500;
-  animation: shimmer 2.2s linear infinite;
+  animation: shimmer 3.6s linear infinite;
 }
 
-.web-search-log {
-  margin-top: 0;
+.web-search-results {
+  margin-top: 8px;
+}
+
+.web-search-results[hidden] {
+  display: none;
 }
 
 @keyframes web-search-spin {

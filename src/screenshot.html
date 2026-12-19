@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ping Screenshot</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        cursor: crosshair;
+        user-select: none;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+      #mask {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+      }
+      #mask[hidden] {
+        display: none;
+      }
+      #selection {
+        position: fixed;
+        border: 1px solid #ff6214;
+        background: transparent;
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+      }
+      #selection[hidden] {
+        display: none;
+      }
+      #hint {
+        position: fixed;
+        top: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 10px;
+        background: rgba(22, 20, 18, 0.92);
+        color: #f5f3f0;
+        font-size: 13px;
+        line-height: 1.4;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="mask"></div>
+    <div id="selection" hidden></div>
+    <div id="hint"></div>
+    <script src="i18n.js"></script>
+    <script src="screenshot.js"></script>
+  </body>
+</html>

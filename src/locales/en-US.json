@@ -115,6 +115,7 @@
       "search_engine": "Unknown search engine.",
       "search_failed": "Search error ({engine}): {err}",
       "search_key_missing": "Enter an API key for {engine} in settings.",
+      "screenshot": "Could not take a screenshot.",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
     },
     // Main window
@@ -128,6 +129,13 @@
       "attach_error_type": "Unsupported file type: {name}.",
       "attach_omitted": "[Attachment omitted from history: {name}]",
       "attach_remove": "Remove attachment",
+      "attach_file": "File",
+      "attach_photo": "Photo",
+      "attach_video": "Video",
+      "attach_audio": "Audio",
+      "attach_screenshot_screen": "Screenshot screen",
+      "attach_screenshot_region": "Screenshot selected area",
+      "screenshot_hint": "Select an area · Esc to cancel",
       "code_copy": "Copy",
       "code_copy_title": "Copy code",
       "copied": "Copied",
@@ -149,7 +157,7 @@
       "thoughts_thinking": "Thinking…",
       "voice": "Voice input",
       "voice_stop": "Stop voice input",
-      "web_search_log_label": "Search log",
+      "web_search_log_label": "Web search",
       "web_search_searching": "Searching the web…",
       "web_search_sources": "Sources"
     },

@@ -12,10 +12,11 @@ const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
 const attachBtn = document.getElementById('attach');
 const quickBtn = document.getElementById('quick');
+const attachMenu = document.getElementById('attach-menu');
+const quickMenu = document.getElementById('quick-menu');
 const fileInput = document.getElementById('file-input');
 const attachmentsEl = document.getElementById('attachments');
 const attachErrorEl = document.getElementById('attach-error');
-const quickPopover = document.getElementById('quick-popover');
 const quickProvider = document.getElementById('quick-provider');
 const quickModel = document.getElementById('quick-model');
 const quickReasoning = document.getElementById('quick-reasoning');
@@ -62,6 +63,16 @@ let pendingAttachments = [];
 let attachSeq = 0;
 let quickState = null;
 let quickOpen = false;
+let attachOpen = false;
+let dialogOpen = false;
+
+async function setDialogOpen(open) {
+  if (dialogOpen === open) return;
+  dialogOpen = open;
+  try {
+    await invoke('set_dialog_open', { on: open });
+  } catch {}
+}
 
 function updatePlaceholder() {
   input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
@@ -81,7 +92,8 @@ function applyLanguage() {
   });
   attachBtn.title = t('main.attach');
   quickBtn.title = t('main.quick_settings');
-  I18n.apply(quickPopover);
+  I18n.apply(attachMenu);
+  I18n.apply(quickMenu);
   renderAttachments();
   renderQuickSettings();
   if (answerEl) renderAnswer();
@@ -148,14 +160,18 @@ function removeAttachment(id) {
   const index = pendingAttachments.findIndex((att) => att.id === id);
   if (index < 0) return;
   const [removed] = pendingAttachments.splice(index, 1);
-  if (removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  if (removed.previewUrl && removed.previewUrl.startsWith('blob:')) {
+    URL.revokeObjectURL(removed.previewUrl);
+  }
   renderAttachments();
   syncProtected();
 }
 
 function clearAttachments() {
   pendingAttachments.forEach((att) => {
-    if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+    if (att.previewUrl && att.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(att.previewUrl);
+    }
   });
   pendingAttachments = [];
   showAttachError('');
@@ -273,6 +289,43 @@ async function addFiles(fileList) {
   syncProtected();
 }
 
+function screenshotName() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  return `screenshot-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
+}
+
+async function addScreenshot(dataUrl) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return;
+  showAttachError('');
+  if (pendingAttachments.length >= ATTACH_MAX_FILES) {
+    showAttachError(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
+    return;
+  }
+  const size = Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
+  if (size > ATTACH_MAX_SIZE) {
+    showAttachError(t('main.attach_error_size', { name: 'Screenshot', max: Math.round(ATTACH_MAX_SIZE / 1048576) }));
+    return;
+  }
+  const total = pendingAttachments.reduce((sum, att) => sum + att.size, 0) + size;
+  if (total > ATTACH_MAX_TOTAL) {
+    showAttachError(t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }));
+    return;
+  }
+  pendingAttachments.push({
+    id: ++attachSeq,
+    kind: 'image',
+    mime: 'image/png',
+    name: screenshotName(),
+    size,
+    data: dataUrl,
+    previewUrl: dataUrl,
+  });
+  renderAttachments();
+  disarmClose();
+  syncProtected();
+}
+
 // Keeps IPC payloads bounded: older heavy attachments in history become text notes.
 function pruneHistoryAttachments(list) {
   let total = 0;
@@ -313,7 +366,7 @@ function refreshQuickSettings() {
 }
 
 function renderQuickSettings() {
-  if (!quickState || !quickPopover) return;
+  if (!quickState || !quickMenu) return;
   const providers = Array.isArray(quickState.providers) ? quickState.providers : [];
   const activeProvider =
     providers.find((p) => p.id === quickState.active_provider) || providers[0] || null;
@@ -377,11 +430,56 @@ function renderQuickSettings() {
 
 function setQuickOpen(open) {
   quickOpen = open;
-  quickPopover.hidden = !open;
+  if (open) setAttachOpen(false);
+  quickMenu.hidden = !open;
   quickBtn.classList.toggle('active', open);
   quickBtn.setAttribute('aria-expanded', String(open));
   if (open) refreshQuickSettings();
   scheduleHeight();
+}
+
+function setAttachOpen(open) {
+  attachOpen = open;
+  if (open) setQuickOpen(false);
+  attachMenu.hidden = !open;
+  attachBtn.classList.toggle('active', open);
+  attachBtn.setAttribute('aria-expanded', String(open));
+  scheduleHeight();
+}
+
+function closeMenus() {
+  if (attachOpen) setAttachOpen(false);
+  if (quickOpen) setQuickOpen(false);
+}
+
+async function openFilePicker(accept) {
+  setAttachOpen(false);
+  await setDialogOpen(true);
+  fileInput.accept = accept;
+  fileInput.value = '';
+  fileInput.click();
+  // Fallback when the native picker never opens or its focus events are missed.
+  setTimeout(() => {
+    if (dialogOpen && document.hasFocus()) setDialogOpen(false);
+  }, 800);
+}
+
+async function takeScreenshot() {
+  closeMenus();
+  try {
+    await invoke('take_screenshot', { region: null });
+  } catch (err) {
+    showAttachError(String(err));
+  }
+}
+
+async function openScreenshotOverlay() {
+  closeMenus();
+  try {
+    await invoke('open_screenshot_overlay');
+  } catch (err) {
+    showAttachError(String(err));
+  }
 }
 
 async function quickInvoke(command, args) {
@@ -826,8 +924,7 @@ function ensureWebSearch() {
   el.hidden = true;
   el.innerHTML =
     `<button class="thoughts-toggle web-search-toggle" type="button" aria-expanded="false"><span class="web-search-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="thoughts-label web-search-label"></span>${THOUGHTS_CHEVRON}</button>` +
-    `<div class="thoughts-body web-search-log" hidden><div class="thoughts-text web-search-log-text"></div></div>` +
-    `<div class="web-search-results" hidden><div class="web-search-head"><span class="web-search-head-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-head-title"></span><span class="web-search-count"></span></div><div class="web-search-chips"></div></div>`;
+    `<div class="thoughts-body web-search-log" hidden><div class="thoughts-text web-search-log-text"></div><div class="web-search-results" hidden><div class="web-search-head"><span class="web-search-head-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-head-title"></span><span class="web-search-count"></span></div><div class="web-search-chips"></div></div></div>`;
   const toggle = el.querySelector('.web-search-toggle');
   const body = el.querySelector('.web-search-log');
   toggle.addEventListener('click', () => {
@@ -1114,7 +1211,9 @@ function reset() {
   messages = [];
   busy = false;
   clearAttachments();
-  setQuickOpen(false);
+  closeMenus();
+  dialogOpen = false;
+  invoke('set_dialog_open', { on: false }).catch(() => {});
   clearAnswerState();
   content.innerHTML = '';
   content.hidden = true;
@@ -1195,13 +1294,28 @@ input.addEventListener('scroll', () => {
   mirror.scrollTop = input.scrollTop;
 });
 
-attachBtn.addEventListener('click', () => fileInput.click());
+attachBtn.addEventListener('click', () => setAttachOpen(!attachOpen));
+quickBtn.addEventListener('click', () => setQuickOpen(!quickOpen));
+document.getElementById('attach-file').addEventListener('click', () =>
+  openFilePicker('.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx'),
+);
+document.getElementById('attach-photo').addEventListener('click', () => openFilePicker('image/*'));
+document.getElementById('attach-video').addEventListener('click', () => openFilePicker('video/*'));
+document.getElementById('attach-audio').addEventListener('click', () => openFilePicker('audio/*'));
+document.getElementById('attach-screen').addEventListener('click', takeScreenshot);
+document.getElementById('attach-region').addEventListener('click', openScreenshotOverlay);
 fileInput.addEventListener('change', () => {
   const files = fileInput.files ? [...fileInput.files] : [];
   fileInput.value = '';
+  setDialogOpen(false);
   addFiles(files);
 });
-quickBtn.addEventListener('click', () => setQuickOpen(!quickOpen));
+fileInput.addEventListener('cancel', () => setDialogOpen(false));
+document.addEventListener('pointerdown', (e) => {
+  if (!attachOpen && !quickOpen) return;
+  if (e.target.closest('#attach-menu, #quick-menu, #attach, #quick')) return;
+  closeMenus();
+});
 quickProvider.addEventListener('change', () => {
   if (!quickState) return;
   const provider = (quickState.providers || []).find((p) => p.id === quickProvider.value);
@@ -1279,8 +1393,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (quickOpen) {
-      setQuickOpen(false);
+    if (quickOpen || attachOpen) {
+      closeMenus();
       return;
     }
     requestClose();
@@ -1329,6 +1443,10 @@ listen('ping:search_log', (event) => {
 listen('ping:sources', (event) => {
   sources = normalizeSources(event.payload);
   renderAnswer();
+});
+
+listen('ping:screenshot', (event) => {
+  addScreenshot(event.payload);
 });
 
 listen('ping:done', () => {
@@ -1428,7 +1546,10 @@ if (SpeechRecognition) {
   });
 }
 
-window.addEventListener('focus', () => input.focus());
+window.addEventListener('focus', () => {
+  if (dialogOpen) setDialogOpen(false);
+  input.focus();
+});
 
 input.focus();
 syncHeight();

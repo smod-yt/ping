@@ -115,6 +115,7 @@
       "search_engine": "Неизвестный движок поиска.",
       "search_failed": "Ошибка поиска ({engine}): {err}",
       "search_key_missing": "Укажите API-ключ для {engine} в настройках.",
+      "screenshot": "Не удалось сделать скриншот.",
       "timeout": "Модель не ответила за 90 секунд. Попробуйте другую модель или повторите позже."
     },
     // Главное окно
@@ -128,6 +129,13 @@
       "attach_error_type": "Неподдерживаемый тип файла: {name}.",
       "attach_omitted": "[Вложение пропущено в истории: {name}]",
       "attach_remove": "Удалить вложение",
+      "attach_file": "Файл",
+      "attach_photo": "Фото",
+      "attach_video": "Видео",
+      "attach_audio": "Аудио",
+      "attach_screenshot_screen": "Скриншот экрана",
+      "attach_screenshot_region": "Скриншот выбранной области",
+      "screenshot_hint": "Выберите область · Esc — отмена",
       "code_copy": "Копировать",
       "code_copy_title": "Копировать код",
       "copied": "Скопировано",
@@ -149,7 +157,7 @@
       "thoughts_thinking": "Думает…",
       "voice": "Голосовой ввод",
       "voice_stop": "Остановить голосовой ввод",
-      "web_search_log_label": "Ход поиска",
+      "web_search_log_label": "Поиск в интернете",
       "web_search_searching": "Ищу в интернете…",
       "web_search_sources": "Источники"
     },
