@@ -399,23 +399,36 @@
               <section class="setting-group" data-cat="input" data-setting="voice_hotkey">
                 <h2 class="setting-title" data-i18n="settings.voice_hotkey.title">Горячая клавиша голосового ввода</h2>
                 <p class="setting-hint" data-i18n="settings.voice_hotkey.hint">Открывает окно и сразу включает диктовку. Если голосовой ввод выключен или недоступен, окно откроется с уведомлением. Esc — отмена.</p>
+                <label class="switch">
+                  <input type="checkbox" id="voice-hotkey-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" data-i18n="settings.voice_hotkey.enabled">Использовать горячую клавишу</span>
+                </label>
                 <button id="voice-hotkey-btn" class="hotkey" type="button"><span id="voice-hotkey-value">Ctrl+Shift+Space</span></button>
                 <p id="voice-hotkey-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group" data-cat="input" data-setting="screenshot_hotkeys">
                 <h2 class="setting-title" data-i18n="settings.screenshot_hotkeys.title">Горячие клавиши скриншотов</h2>
-                <p class="setting-hint" data-i18n="settings.screenshot_hotkeys.hint">Работают, когда окно Ping в фокусе, чтобы другие приложения не перехватывали сочетания.</p>
-                <div class="setting-switches">
-                  <label class="switch">
-                    <input type="checkbox" id="screenshot-hotkey-toggle" />
-                    <span class="switch-track" aria-hidden="true"></span>
-                    <span class="switch-text" data-i18n="settings.screenshot_hotkeys.screen">Ctrl + S — скриншот всего экрана</span>
-                  </label>
-                  <label class="switch">
-                    <input type="checkbox" id="screenshot-region-hotkey-toggle" />
-                    <span class="switch-track" aria-hidden="true"></span>
-                    <span class="switch-text" data-i18n="settings.screenshot_hotkeys.region">Ctrl + Shift + S — скриншот выбранной области</span>
-                  </label>
+                <p class="setting-hint" data-i18n="settings.screenshot_hotkeys.hint">Работают, когда окно Ping в фокусе, чтобы другие приложения не перехватывали сочетания. Нажмите на поле и введите комбинацию; Esc — отмена.</p>
+                <div class="hotkey-blocks">
+                  <div class="hotkey-block">
+                    <label class="switch">
+                      <input type="checkbox" id="screenshot-hotkey-toggle" />
+                      <span class="switch-track" aria-hidden="true"></span>
+                      <span class="switch-text" data-i18n="settings.screenshot_hotkeys.screen">Скриншот всего экрана</span>
+                    </label>
+                    <button id="screenshot-hotkey-btn" class="hotkey" type="button"><span id="screenshot-hotkey-value">Ctrl+S</span></button>
+                    <p id="screenshot-hotkey-error" class="setting-error" role="alert" hidden></p>
+                  </div>
+                  <div class="hotkey-block">
+                    <label class="switch">
+                      <input type="checkbox" id="screenshot-region-hotkey-toggle" />
+                      <span class="switch-track" aria-hidden="true"></span>
+                      <span class="switch-text" data-i18n="settings.screenshot_hotkeys.region">Скриншот выбранной области</span>
+                    </label>
+                    <button id="screenshot-region-hotkey-btn" class="hotkey" type="button"><span id="screenshot-region-hotkey-value">Ctrl+Shift+S</span></button>
+                    <p id="screenshot-region-hotkey-error" class="setting-error" role="alert" hidden></p>
+                  </div>
                 </div>
               </section>
               <section class="setting-group" data-cat="input" data-setting="screenshot_action">
@@ -587,6 +600,258 @@
                     </div>
                   </div>
                 </div>
+              </section>
+              <section class="setting-group" data-cat="context" data-setting="auto_context_types">
+                <h2 class="setting-title" data-i18n="settings.auto_context.types_title">Что добавлять в контекст</h2>
+                <p class="setting-hint" data-i18n="settings.auto_context.types_hint">Выберите, какие части автоматического контекста прикреплять к запросу при вызове окна.</p>
+                <div class="setting-switches">
+                  <label class="switch">
+                    <input type="checkbox" id="ctx-type-screenshot" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.auto_context.type_screenshot">Скриншот экрана</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="ctx-type-selection" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.auto_context.type_selection">Выделенный текст</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="ctx-type-window" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.auto_context.type_window">Активное окно</span>
+                  </label>
+                </div>
+              </section>
+              <section class="setting-group" data-cat="context" data-setting="auto_context_screen">
+                <h2 class="setting-title" data-i18n="settings.auto_context.screen_title">Экран для автоматического скриншота</h2>
+                <p class="setting-hint" data-i18n="settings.auto_context.screen_hint">С какого монитора делать автоматический скриншот.</p>
+                <div class="options options-grid screen-grid" role="radiogroup" aria-label="Экран вызова" data-i18n-aria-label="settings.screen.title">
+                  <label class="option screen-option">
+                    <input type="radio" name="ctx-screen" value="primary" />
+                    <span class="screen-card">
+                      <span class="screen-art shot-art art-primary">
+                        <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
+                          </g>
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(40 30)">
+                            <g class="cursor-shift">
+                              <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                            </g>
+                          </g>
+                        </svg>
+                        <span class="shot-frame shot-frame-left" aria-hidden="true"></span>
+                        <span class="shot-frame shot-frame-right" aria-hidden="true"></span>
+                      </span>
+                      <span class="screen-label" data-i18n="screen.primary">Основной</span>
+                    </span>
+                  </label>
+                  <label class="option screen-option">
+                    <input type="radio" name="ctx-screen" value="active" />
+                    <span class="screen-card">
+                      <span class="screen-art shot-art art-active">
+                        <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
+                          </g>
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="appwin">
+                            <rect class="win-bg" x="32" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-bar-base" x="32" y="23" width="26" height="4" rx="2" />
+                            <rect class="win-bar-base" x="32" y="25" width="26" height="2" />
+                            <rect class="win-frame" x="32" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-avatar" x="35" y="29" width="3" height="3" rx="0.7" />
+                            <rect class="win-line" x="40" y="29.4" width="12" height="1.4" rx="0.7" />
+                            <rect class="win-line dim" x="40" y="32.6" width="8" height="1.2" rx="0.6" />
+                            <g class="win-hl hl-left">
+                              <rect class="win-bar-on" x="32" y="23" width="26" height="4" rx="2" />
+                              <rect class="win-bar-on" x="32" y="25" width="26" height="2" />
+                              <rect class="win-frame-on" x="32" y="23" width="26" height="14" rx="2" />
+                            </g>
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="appwin">
+                            <rect class="win-bg" x="102" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-bar-base" x="102" y="23" width="26" height="4" rx="2" />
+                            <rect class="win-bar-base" x="102" y="25" width="26" height="2" />
+                            <rect class="win-frame" x="102" y="23" width="26" height="14" rx="2" />
+                            <rect class="win-avatar" x="105" y="29" width="3" height="3" rx="0.7" />
+                            <rect class="win-line" x="110" y="29.4" width="12" height="1.4" rx="0.7" />
+                            <rect class="win-line dim" x="110" y="32.6" width="8" height="1.2" rx="0.6" />
+                            <g class="win-hl hl-right">
+                              <rect class="win-bar-on" x="102" y="23" width="26" height="4" rx="2" />
+                              <rect class="win-bar-on" x="102" y="25" width="26" height="2" />
+                              <rect class="win-frame-on" x="102" y="23" width="26" height="14" rx="2" />
+                            </g>
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(42 32)">
+                            <g class="cursor-shift">
+                              <circle class="cursor-wave" cx="0" cy="0" r="4" />
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                            </g>
+                          </g>
+                        </svg>
+                        <span class="shot-frame shot-frame-left" aria-hidden="true"></span>
+                        <span class="shot-frame shot-frame-right" aria-hidden="true"></span>
+                      </span>
+                      <span class="screen-label" data-i18n="screen.active">Активный</span>
+                    </span>
+                  </label>
+                  <label class="option screen-option">
+                    <input type="radio" name="ctx-screen" value="cursor" />
+                    <span class="screen-card">
+                      <span class="screen-art shot-art art-cursor">
+                        <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
+                          </g>
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g transform="translate(40 31)">
+                            <g class="cursor-shift">
+                              <path class="cursor-ptr" d="M0 0 L0 13 L3.4 9.8 L6 15 L8.4 13.9 L5.8 8.8 L9.8 8 Z" />
+                            </g>
+                          </g>
+                        </svg>
+                        <span class="shot-frame shot-frame-left" aria-hidden="true"></span>
+                        <span class="shot-frame shot-frame-right" aria-hidden="true"></span>
+                      </span>
+                      <span class="screen-label" data-i18n="screen.cursor">Под курсором</span>
+                    </span>
+                  </label>
+                  <label class="option screen-option">
+                    <input type="radio" name="ctx-screen" value="custom" />
+                    <span class="screen-card">
+                      <span class="screen-art shot-art art-custom">
+                        <svg viewBox="0 0 160 80" fill="none" aria-hidden="true" focusable="false">
+                          <g class="mon">
+                            <rect class="frame" x="14" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="18" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base" d="M27 63 H63" />
+                          </g>
+                          <g class="mon-hl hl-left">
+                            <rect class="glow" x="13" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="14" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M38 52 L34 60 H56 L52 52" />
+                            <path class="base-on" d="M27 63 H63" />
+                          </g>
+                          <g class="mon">
+                            <rect class="frame" x="84" y="14" width="62" height="38" rx="6" />
+                            <rect class="inner" x="88" y="18" width="54" height="30" rx="2" />
+                            <path class="neck" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base" d="M97 63 H133" />
+                          </g>
+                          <g class="mon-hl hl-right">
+                            <rect class="glow" x="83" y="13" width="64" height="40" rx="7" />
+                            <rect class="frame-on" x="84" y="14" width="62" height="38" rx="6" />
+                            <path class="neck-on" d="M108 52 L104 60 H126 L122 52" />
+                            <path class="base-on" d="M97 63 H133" />
+                          </g>
+                          <g class="check-badge check-left">
+                            <circle class="check-halo" cx="45" cy="30" r="10.5" />
+                            <circle class="check-circle" cx="45" cy="30" r="7.5" />
+                            <path class="check-mark" d="M41.8 30.3 L44.2 32.7 L48.6 27.7" />
+                          </g>
+                          <g class="check-badge check-right">
+                            <circle class="check-halo" cx="115" cy="30" r="10.5" />
+                            <circle class="check-circle" cx="115" cy="30" r="7.5" />
+                            <path class="check-mark" d="M111.8 30.3 L114.2 32.7 L118.6 27.7" />
+                          </g>
+                          <g class="ping ping-left">
+                            <rect class="ping-halo" x="33" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="36" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                          <g class="ping ping-right">
+                            <rect class="ping-halo" x="103" y="39" width="24" height="9" rx="4.5" />
+                            <rect class="ping-bar" x="106" y="41" width="18" height="5" rx="2.5" />
+                          </g>
+                        </svg>
+                        <span class="shot-frame shot-frame-left" aria-hidden="true"></span>
+                        <span class="shot-frame shot-frame-right" aria-hidden="true"></span>
+                      </span>
+                      <span class="screen-label" data-i18n="screen.custom">Выбранный</span>
+                    </span>
+                  </label>
+                </div>
+                <label class="field" id="ctx-monitor-field" hidden>
+                  <span data-i18n="settings.monitor.label">Монитор</span>
+                  <select id="ctx-monitor-select"></select>
+                </label>
               </section>
               <section class="setting-group" data-cat="context" data-setting="auto_context_lists">
                 <h2 class="setting-title" data-i18n="settings.auto_context.lists_title">Белый и чёрный списки приложений</h2>
@@ -788,13 +1053,17 @@
           <div id="ctx-windows-list" class="ctx-candidate-list"></div>
         </div>
         <div class="ctx-panel" data-ctx-panel="apps" hidden>
+          <input id="ctx-apps-search" class="provider-input ctx-search" type="search" placeholder="Поиск приложений..." data-i18n-placeholder="settings.auto_context.search_placeholder" autocomplete="off" spellcheck="false" />
           <p id="ctx-apps-status" class="setting-hint" hidden></p>
           <div id="ctx-apps-list" class="ctx-candidate-list"></div>
         </div>
         <div class="ctx-panel" data-ctx-panel="manual" hidden>
           <label class="field">
             <span data-i18n="settings.auto_context.manual_label">Путь к исполняемому файлу</span>
-            <input id="ctx-manual-path" class="provider-input" type="text" placeholder="C:\Program Files\App\app.exe" data-i18n-placeholder="settings.auto_context.manual_placeholder" autocomplete="off" spellcheck="false" />
+            <span class="ctx-path-row">
+              <input id="ctx-manual-path" class="provider-input" type="text" placeholder="C:\Program Files\App\app.exe" data-i18n-placeholder="settings.auto_context.manual_placeholder" autocomplete="off" spellcheck="false" />
+              <button id="ctx-manual-browse" class="ghost-btn" type="button" data-i18n="settings.auto_context.browse">Обзор…</button>
+            </span>
           </label>
           <p class="setting-hint" data-i18n="settings.auto_context.manual_hint">Резервный вариант, если приложение не нашлось в активных окнах или списке приложений.</p>
           <div class="provider-toolbar">

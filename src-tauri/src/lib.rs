@@ -107,8 +107,25 @@ fn default_screenshot_action() -> String {
     "add".into()
 }
 
+fn default_screenshot_hotkey() -> String {
+    "Ctrl+S".into()
+}
+
+fn default_screenshot_region_hotkey() -> String {
+    "Ctrl+Shift+S".into()
+}
+
 fn normalize_context_level(level: u8) -> u8 {
     level.min(2)
+}
+
+fn normalized_shortcut_text(value: &str, fallback: &str) -> String {
+    let text = value.trim();
+    if text.parse::<Shortcut>().is_ok() {
+        text.to_string()
+    } else {
+        fallback.to_string()
+    }
 }
 
 fn normalize_screenshot_action(value: &str) -> String {
@@ -194,11 +211,27 @@ struct Config {
     #[serde(default)]
     auto_context_blacklist: Vec<context::ContextApp>,
     #[serde(default = "default_true")]
+    auto_context_screenshot_enabled: bool,
+    #[serde(default = "default_true")]
+    auto_context_selection_enabled: bool,
+    #[serde(default = "default_true")]
+    auto_context_window_enabled: bool,
+    #[serde(default = "default_screen")]
+    auto_context_screen: String,
+    #[serde(default)]
+    auto_context_monitor: String,
+    #[serde(default = "default_true")]
     screenshot_hotkey_enabled: bool,
     #[serde(default = "default_true")]
     screenshot_region_hotkey_enabled: bool,
     #[serde(default = "default_screenshot_action")]
     screenshot_hotkey_action: String,
+    #[serde(default = "default_screenshot_hotkey")]
+    screenshot_hotkey: String,
+    #[serde(default = "default_screenshot_region_hotkey")]
+    screenshot_region_hotkey: String,
+    #[serde(default = "default_true")]
+    voice_hotkey_enabled: bool,
 }
 
 impl Default for Config {
@@ -229,9 +262,17 @@ impl Default for Config {
             auto_context_level: 0,
             auto_context_whitelist: Vec::new(),
             auto_context_blacklist: Vec::new(),
+            auto_context_screenshot_enabled: true,
+            auto_context_selection_enabled: true,
+            auto_context_window_enabled: true,
+            auto_context_screen: default_screen(),
+            auto_context_monitor: String::new(),
             screenshot_hotkey_enabled: true,
             screenshot_region_hotkey_enabled: true,
             screenshot_hotkey_action: default_screenshot_action(),
+            screenshot_hotkey: default_screenshot_hotkey(),
+            screenshot_region_hotkey: default_screenshot_region_hotkey(),
+            voice_hotkey_enabled: true,
         }
     }
 }
@@ -255,9 +296,17 @@ struct Settings {
     auto_context_level: u8,
     auto_context_whitelist: Vec<context::ContextApp>,
     auto_context_blacklist: Vec<context::ContextApp>,
+    auto_context_screenshot_enabled: bool,
+    auto_context_selection_enabled: bool,
+    auto_context_window_enabled: bool,
+    auto_context_screen: String,
+    auto_context_monitor: String,
     screenshot_hotkey_enabled: bool,
     screenshot_region_hotkey_enabled: bool,
     screenshot_hotkey_action: String,
+    screenshot_hotkey: String,
+    screenshot_region_hotkey: String,
+    voice_hotkey_enabled: bool,
 }
 
 #[derive(Default)]
@@ -472,6 +521,7 @@ struct MonitorInfo {
 struct HotkeyState {
     current: Mutex<String>,
     current_voice: Mutex<String>,
+    voice_enabled: AtomicBool,
     suspended: AtomicBool,
     startup_warning: Mutex<Option<String>>,
 }
@@ -3057,10 +3107,14 @@ fn active_monitor(available: &[Monitor]) -> Option<Monitor> {
     None
 }
 
-fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor> {
+fn select_monitor_by(
+    window: &tauri::WebviewWindow,
+    screen: &str,
+    monitor: &str,
+) -> Option<Monitor> {
     let primary = window.primary_monitor().ok().flatten();
     let available = window.available_monitors().unwrap_or_default();
-    match cfg.screen.as_str() {
+    match normalize_screen(screen).as_str() {
         "cursor" => {
             if let Ok(pos) = window.cursor_position() {
                 if let Ok(Some(monitor)) = window.monitor_from_point(pos.x, pos.y) {
@@ -3071,12 +3125,16 @@ fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor
         }
         "custom" => available
             .iter()
-            .find(|m| monitor_id(m) == cfg.monitor)
+            .find(|m| monitor_id(m) == monitor)
             .cloned()
             .or(primary),
         "active" => active_monitor(&available).or(primary),
         _ => primary.or_else(|| available.into_iter().next()),
     }
+}
+
+fn select_monitor(window: &tauri::WebviewWindow, cfg: &Config) -> Option<Monitor> {
+    select_monitor_by(window, &cfg.screen, &cfg.monitor)
 }
 
 #[tauri::command]
@@ -3118,11 +3176,25 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
         auto_context_level: normalize_context_level(cfg.auto_context_level),
-        auto_context_whitelist: cfg.auto_context_whitelist,
-        auto_context_blacklist: cfg.auto_context_blacklist,
+        auto_context_whitelist: context::resolve_entries(cfg.auto_context_whitelist),
+        auto_context_blacklist: context::resolve_entries(cfg.auto_context_blacklist),
+        auto_context_screenshot_enabled: cfg.auto_context_screenshot_enabled,
+        auto_context_selection_enabled: cfg.auto_context_selection_enabled,
+        auto_context_window_enabled: cfg.auto_context_window_enabled,
+        auto_context_screen: normalize_screen(&cfg.auto_context_screen),
+        auto_context_monitor: cfg.auto_context_monitor,
         screenshot_hotkey_enabled: cfg.screenshot_hotkey_enabled,
         screenshot_region_hotkey_enabled: cfg.screenshot_region_hotkey_enabled,
         screenshot_hotkey_action: normalize_screenshot_action(&cfg.screenshot_hotkey_action),
+        screenshot_hotkey: normalized_shortcut_text(
+            &cfg.screenshot_hotkey,
+            &default_screenshot_hotkey(),
+        ),
+        screenshot_region_hotkey: normalized_shortcut_text(
+            &cfg.screenshot_region_hotkey,
+            &default_screenshot_region_hotkey(),
+        ),
+        voice_hotkey_enabled: cfg.voice_hotkey_enabled,
     })
 }
 
@@ -3220,8 +3292,8 @@ fn set_close_protection(app: AppHandle, level: u8) -> Result<(), String> {
 
 fn context_lists(cfg: &Config) -> ContextLists {
     ContextLists {
-        whitelist: cfg.auto_context_whitelist.clone(),
-        blacklist: cfg.auto_context_blacklist.clone(),
+        whitelist: context::resolve_entries(cfg.auto_context_whitelist.clone()),
+        blacklist: context::resolve_entries(cfg.auto_context_blacklist.clone()),
     }
 }
 
@@ -3303,6 +3375,66 @@ fn set_screenshot_hotkeys(
 }
 
 #[tauri::command]
+fn set_screenshot_hotkey(app: AppHandle, kind: String, hotkey: String) -> Result<String, String> {
+    let text = hotkey.trim().to_string();
+    text.parse::<Shortcut>()
+        .map_err(|_| tr(&app, "error.hotkey_parse", &[]))?;
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    match kind.as_str() {
+        "screen" => cfg.screenshot_hotkey = text.clone(),
+        "region" => cfg.screenshot_region_hotkey = text.clone(),
+        _ => return Err(tr(&app, "error.hotkey_parse", &[])),
+    }
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(text)
+}
+
+#[tauri::command]
+fn set_auto_context_types(
+    app: AppHandle,
+    screenshot_enabled: bool,
+    selection_enabled: bool,
+    window_enabled: bool,
+) -> Result<(), String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.auto_context_screenshot_enabled = screenshot_enabled;
+    cfg.auto_context_selection_enabled = selection_enabled;
+    cfg.auto_context_window_enabled = window_enabled;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn set_auto_context_screen(
+    app: AppHandle,
+    screen: String,
+    monitor: String,
+) -> Result<(), String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.auto_context_screen = normalize_screen(&screen);
+    cfg.auto_context_monitor = monitor;
+    save_config_file(&app, &cfg)?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn pick_context_executable(app: AppHandle) -> Result<Option<String>, String> {
+    let title = tr(&app, "settings.auto_context.browse_title", &[]);
+    let filter_exe = tr(&app, "settings.auto_context.file_filter_exe", &[]);
+    let filter_all = tr(&app, "settings.auto_context.file_filter_all", &[]);
+    tauri::async_runtime::spawn_blocking(move || {
+        context::pick_executable(&title, &filter_exe, &filter_all)
+    })
+    .await
+    .map_err(|err| tr(&app, "error.context_pick", &[("err", &err.to_string())]))
+}
+
+#[tauri::command]
 fn list_context_windows() -> Vec<context::AppCandidate> {
     context::list_windows()
 }
@@ -3373,7 +3505,8 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
     let old_text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
     let old: Option<Shortcut> = old_text.parse().ok();
     let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
-    if hotkey_conflicts(&text, &voice_text) {
+    let voice_enabled = state.voice_enabled.load(Ordering::SeqCst);
+    if voice_enabled && hotkey_conflicts(&text, &voice_text) {
         return Err(tr(&app, "error.hotkey_conflict", &[]));
     }
     let suspended = state.suspended.load(Ordering::SeqCst);
@@ -3386,7 +3519,7 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
         if let Some(old) = old {
             let _ = app.global_shortcut().register(old);
         }
-        if suspended {
+        if suspended && voice_enabled {
             if let Ok(voice) = voice_text.parse::<Shortcut>() {
                 let _ = app.global_shortcut().register(voice);
             }
@@ -3398,7 +3531,7 @@ async fn set_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
             &[("err", &err.to_string())],
         ));
     }
-    if suspended {
+    if suspended && voice_enabled {
         if let Ok(voice) = voice_text.parse::<Shortcut>() {
             if let Err(err) = app.global_shortcut().register(voice) {
                 eprintln!("Не удалось восстановить {voice_text}: {err}");
@@ -3427,41 +3560,81 @@ async fn set_voice_hotkey(app: AppHandle, hotkey: String) -> Result<String, Stri
     if hotkey_conflicts(&text, &main_text) {
         return Err(tr(&app, "error.hotkey_conflict", &[]));
     }
+    let enabled = state.voice_enabled.load(Ordering::SeqCst);
     let suspended = state.suspended.load(Ordering::SeqCst);
-    if !suspended {
+    if enabled && !suspended {
         if let Some(old) = old {
             let _ = app.global_shortcut().unregister(old);
         }
     }
-    if let Err(err) = app.global_shortcut().register(shortcut) {
-        if suspended {
-            if let Ok(main) = main_text.parse::<Shortcut>() {
-                let _ = app.global_shortcut().register(main);
+    if enabled {
+        if let Err(err) = app.global_shortcut().register(shortcut) {
+            if suspended {
+                if let Ok(main) = main_text.parse::<Shortcut>() {
+                    let _ = app.global_shortcut().register(main);
+                }
             }
+            if let Some(old) = old {
+                let _ = app.global_shortcut().register(old);
+            }
+            state.suspended.store(false, Ordering::SeqCst);
+            return Err(tr(
+                &app,
+                "error.hotkey_assign",
+                &[("err", &err.to_string())],
+            ));
         }
-        if let Some(old) = old {
-            let _ = app.global_shortcut().register(old);
-        }
-        state.suspended.store(false, Ordering::SeqCst);
-        return Err(tr(
-            &app,
-            "error.hotkey_assign",
-            &[("err", &err.to_string())],
-        ));
     }
-    if suspended {
+    if enabled && suspended {
         if let Ok(main) = main_text.parse::<Shortcut>() {
             if let Err(err) = app.global_shortcut().register(main) {
                 eprintln!("Не удалось восстановить {main_text}: {err}");
             }
         }
     }
-    state.suspended.store(false, Ordering::SeqCst);
+    if enabled {
+        state.suspended.store(false, Ordering::SeqCst);
+    }
     *state.current_voice.lock().unwrap_or_else(|err| err.into_inner()) = text.clone();
     let mut cfg = read_config_file(&app)?;
     cfg.voice_hotkey = text.clone();
     save_config_file(&app, &cfg)?;
     Ok(text)
+}
+
+#[tauri::command]
+fn set_voice_hotkey_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let _lock = lock_config();
+    let state = app.state::<HotkeyState>();
+    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
+    let main_text = state.current.lock().unwrap_or_else(|err| err.into_inner()).clone();
+    let was_enabled = state.voice_enabled.swap(enabled, Ordering::SeqCst);
+    let suspended = state.suspended.load(Ordering::SeqCst);
+    if enabled && !was_enabled && !suspended {
+        if hotkey_conflicts(&voice_text, &main_text) {
+            state.voice_enabled.store(was_enabled, Ordering::SeqCst);
+            return Err(tr(&app, "error.hotkey_conflict", &[]));
+        }
+        if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
+            if let Err(err) = app.global_shortcut().register(shortcut) {
+                state.voice_enabled.store(was_enabled, Ordering::SeqCst);
+                return Err(tr(
+                    &app,
+                    "error.hotkey_assign",
+                    &[("err", &err.to_string())],
+                ));
+            }
+        }
+    } else if !enabled && was_enabled && !suspended {
+        if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
+            let _ = app.global_shortcut().unregister(shortcut);
+        }
+    }
+    let mut cfg = read_config_file(&app)?;
+    cfg.voice_hotkey_enabled = enabled;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(enabled)
 }
 
 #[tauri::command]
@@ -3471,9 +3644,11 @@ async fn suspend_hotkey(app: AppHandle) -> Result<(), String> {
     if let Ok(shortcut) = text.parse::<Shortcut>() {
         let _ = app.global_shortcut().unregister(shortcut);
     }
-    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
-    if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
-        let _ = app.global_shortcut().unregister(shortcut);
+    if state.voice_enabled.load(Ordering::SeqCst) {
+        let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
+        if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
+            let _ = app.global_shortcut().unregister(shortcut);
+        }
     }
     state.suspended.store(true, Ordering::SeqCst);
     Ok(())
@@ -3495,10 +3670,12 @@ fn restore_current_hotkey(app: &AppHandle) {
             eprintln!("Не удалось восстановить {text}: {err}");
         }
     }
-    let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
-    if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
-        if let Err(err) = app.global_shortcut().register(shortcut) {
-            eprintln!("Не удалось восстановить {voice_text}: {err}");
+    if state.voice_enabled.load(Ordering::SeqCst) {
+        let voice_text = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
+        if let Ok(shortcut) = voice_text.parse::<Shortcut>() {
+            if let Err(err) = app.global_shortcut().register(shortcut) {
+                eprintln!("Не удалось восстановить {voice_text}: {err}");
+            }
         }
     }
 }
@@ -3618,17 +3795,13 @@ fn finish_close(app: &AppHandle, token: u64) {
     }
 }
 
-fn auto_context_screenshot(app: &AppHandle, blacklist: &[String]) -> Option<String> {
-    let main = app.get_webview_window("main")?;
-    let monitor = main
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| main.primary_monitor().ok().flatten())?;
-    let pos = *monitor.position();
-    let size = *monitor.size();
-    let rgba = capture_screen_without_ping(pos.x, pos.y, size.width, size.height, blacklist).ok()?;
-    let png = encode_png_rgba(size.width, size.height, &rgba).ok()?;
+fn auto_context_screenshot(
+    rect: Option<(i32, i32, u32, u32)>,
+    blacklist: &[String],
+) -> Option<String> {
+    let (x, y, width, height) = rect?;
+    let rgba = capture_screen_without_ping(x, y, width, height, blacklist).ok()?;
+    let png = encode_png_rgba(width, height, &rgba).ok()?;
     use base64::Engine as _;
     Some(format!(
         "data:image/png;base64,{}",
@@ -3648,11 +3821,31 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
         .0
         .fetch_add(1, Ordering::SeqCst)
         + 1;
-    let capture = if level > 0 {
+    let screenshot_enabled = cfg.auto_context_screenshot_enabled;
+    let selection_enabled = cfg.auto_context_selection_enabled;
+    let window_enabled = cfg.auto_context_window_enabled;
+    let any_type = screenshot_enabled || selection_enabled || window_enabled;
+    let monitor_rect = if screenshot_enabled {
+        select_monitor_by(
+            window,
+            &cfg.auto_context_screen,
+            &cfg.auto_context_monitor,
+        )
+        .map(|monitor| {
+            let pos = monitor.position();
+            let size = monitor.size();
+            (pos.x, pos.y, size.width, size.height)
+        })
+    } else {
+        None
+    };
+    let capture = if level > 0 && any_type {
         context::capture_foreground(
             level,
             &cfg.auto_context_whitelist,
             &cfg.auto_context_blacklist,
+            selection_enabled,
+            window_enabled,
         )
     } else {
         context::ForegroundContext::default()
@@ -3668,7 +3861,11 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     if capture.allowed {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
-            let screenshot = auto_context_screenshot(&handle, &blacklist);
+            let screenshot = if screenshot_enabled {
+                auto_context_screenshot(monitor_rect, &blacklist)
+            } else {
+                None
+            };
             if handle.state::<AutoContextEpoch>().0.load(Ordering::SeqCst) != epoch {
                 return;
             }
@@ -5163,7 +5360,8 @@ pub fn run() {
                     if event.state() == ShortcutState::Pressed {
                         let state = app.state::<HotkeyState>();
                         let voice = state.current_voice.lock().unwrap_or_else(|err| err.into_inner()).clone();
-                        if voice.parse::<Shortcut>().ok().as_ref() == Some(shortcut) {
+                        let voice_enabled = state.voice_enabled.load(Ordering::SeqCst);
+                        if voice_enabled && voice.parse::<Shortcut>().ok().as_ref() == Some(shortcut) {
                             toggle_voice(app);
                         } else {
                             toggle(app);
@@ -5193,6 +5391,9 @@ pub fn run() {
                 let state = handle.state::<HotkeyState>();
                 *state.current.lock().unwrap_or_else(|err| err.into_inner()) = hotkey.clone();
                 *state.current_voice.lock().unwrap_or_else(|err| err.into_inner()) = voice_hotkey.clone();
+                state
+                    .voice_enabled
+                    .store(cfg.voice_hotkey_enabled, Ordering::SeqCst);
             }
             let shortcut: Shortcut = hotkey.parse().unwrap();
             if let Err(err) = app.global_shortcut().register(shortcut) {
@@ -5208,10 +5409,12 @@ pub fn run() {
                     .lock()
                     .unwrap_or_else(|err| err.into_inner()) = Some(warning);
             }
-            if let Ok(voice_shortcut) = voice_hotkey.parse::<Shortcut>() {
-                if !hotkey_conflicts(&hotkey, &voice_hotkey) {
-                    if let Err(err) = app.global_shortcut().register(voice_shortcut) {
-                        eprintln!("Не удалось зарегистрировать {voice_hotkey}: {err}");
+            if cfg.voice_hotkey_enabled {
+                if let Ok(voice_shortcut) = voice_hotkey.parse::<Shortcut>() {
+                    if !hotkey_conflicts(&hotkey, &voice_hotkey) {
+                        if let Err(err) = app.global_shortcut().register(voice_shortcut) {
+                            eprintln!("Не удалось зарегистрировать {voice_hotkey}: {err}");
+                        }
                     }
                 }
             }
@@ -5384,9 +5587,14 @@ pub fn run() {
             set_input,
             set_close_protection,
             set_auto_context_level,
+            set_auto_context_types,
+            set_auto_context_screen,
+            pick_context_executable,
             add_context_app,
             remove_context_app,
             set_screenshot_hotkeys,
+            set_screenshot_hotkey,
+            set_voice_hotkey_enabled,
             list_context_windows,
             list_context_apps,
             set_placement,
@@ -5457,6 +5665,14 @@ mod tests {
         assert!(cfg.screenshot_hotkey_enabled);
         assert!(cfg.screenshot_region_hotkey_enabled);
         assert_eq!(cfg.screenshot_hotkey_action, "add");
+        assert_eq!(cfg.screenshot_hotkey, "Ctrl+S");
+        assert_eq!(cfg.screenshot_region_hotkey, "Ctrl+Shift+S");
+        assert!(cfg.auto_context_screenshot_enabled);
+        assert!(cfg.auto_context_selection_enabled);
+        assert!(cfg.auto_context_window_enabled);
+        assert_eq!(cfg.auto_context_screen, "primary");
+        assert!(cfg.auto_context_monitor.is_empty());
+        assert!(cfg.voice_hotkey_enabled);
     }
 
     #[test]

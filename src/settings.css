@@ -3390,3 +3390,217 @@ body {
 .context-picker-card > .modal-actions {
   margin-top: 12px;
 }
+
+/* Context screen option, configurable hotkeys and list tweaks */
+.hotkey-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hotkey-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.hotkey:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hotkey:disabled:hover {
+  background: var(--bg-surface);
+}
+
+.context-list-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.context-list-head .ghost-btn {
+  white-space: nowrap;
+}
+
+.ctx-path-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctx-path-row .provider-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ctx-path-row .ghost-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.ctx-search {
+  width: 100%;
+}
+
+.shot-art {
+  position: relative;
+}
+
+.shot-art .ping {
+  opacity: 0 !important;
+  animation: none !important;
+}
+
+.shot-art .cursor-shift {
+  opacity: 0;
+  animation: none !important;
+}
+
+.shot-art.art-cursor .cursor-shift {
+  animation: cursor-cursor 8s linear infinite !important;
+}
+
+.shot-art .shot-frame {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1.5px solid var(--accent-solid);
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-solid) 30%, transparent),
+    0 0 10px var(--accent-glow);
+}
+
+.shot-art .shot-frame::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: -35%;
+  height: 35%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--text-primary) 45%, transparent),
+    transparent
+  );
+  animation: shot-scan 4s linear infinite;
+}
+
+.shot-art .shot-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--text-primary) 65%, transparent);
+  opacity: 0;
+  animation: shot-flash 4s ease-out infinite;
+}
+
+.shot-art .shot-frame-left {
+  top: 16%;
+  left: 8.5%;
+  width: 39.5%;
+  height: 50%;
+}
+
+.shot-art .shot-frame-right {
+  display: none;
+  top: 16%;
+  left: 52.5%;
+  width: 39.5%;
+  height: 50%;
+}
+
+.shot-art:not(.art-primary) .shot-frame-right {
+  display: block;
+}
+
+.shot-art.art-primary .shot-frame-left {
+  animation: shot-primary-frame 4s ease-in-out infinite;
+}
+
+.shot-art.art-active .shot-frame-left {
+  animation: active-left 8s linear infinite;
+}
+
+.shot-art.art-active .shot-frame-right {
+  animation: active-right 8s linear infinite;
+}
+
+.shot-art.art-cursor .shot-frame-left {
+  animation: cursor-left 8s linear infinite;
+}
+
+.shot-art.art-cursor .shot-frame-right {
+  animation: cursor-right 8s linear infinite;
+}
+
+.shot-art.art-custom .shot-frame-left,
+.shot-art.art-custom .shot-frame-right {
+  animation: shot-custom-frame 4s ease-in-out infinite;
+}
+
+@keyframes shot-primary-frame {
+  0%,
+  6% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  12%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes shot-custom-frame {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes shot-scan {
+  0% {
+    top: -35%;
+  }
+  55%,
+  100% {
+    top: 100%;
+  }
+}
+
+@keyframes shot-flash {
+  0%,
+  44%,
+  100% {
+    opacity: 0;
+  }
+  49% {
+    opacity: 0.75;
+  }
+  55% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shot-art .shot-frame,
+  .shot-art .shot-frame::before,
+  .shot-art .shot-frame::after {
+    animation: none !important;
+  }
+}

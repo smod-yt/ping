@@ -77,6 +77,7 @@
       "context_app_exe": "Enter a valid executable file name.",
       "context_app_path": "Enter the full path to an existing executable file.",
       "context_list": "Unknown application list.",
+      "context_pick": "Could not open the file picker: {err}",
       "empty": "The model returned an empty response",
       "hotkey_assign": "Failed to assign the combination: {err}",
       "hotkey_conflict": "This key combination is already assigned to the other hotkey.",
@@ -304,6 +305,10 @@
         "already_added": "Already in this list",
         "blacklist_hint": "Context is not taken from these applications, and their windows are excluded from the automatic screenshot.",
         "blacklist_title": "Blacklist",
+        "browse": "Browse…",
+        "browse_title": "Select executable file",
+        "file_filter_all": "All files",
+        "file_filter_exe": "Executable files",
         "level": "Level {level}",
         "level_1": {
           "desc": "Automatic context is off: nothing is added to requests, even for whitelisted applications.",
@@ -331,12 +336,21 @@
         "manual_label": "Path to executable",
         "manual_placeholder": "C:\\Program Files\\App\\app.exe",
         "no_apps": "Nothing found.",
+        "no_results": "Nothing matches the search.",
         "picker_title_black": "Add to blacklist",
         "picker_title_white": "Add to whitelist",
         "remove_app": "Remove from list",
+        "screen_hint": "Which monitor to use for the automatic screenshot.",
+        "screen_title": "Screenshot screen",
+        "search_placeholder": "Search applications...",
         "tab_apps": "Applications on this device",
         "tab_manual": "Specify path",
         "tab_windows": "Active windows",
+        "type_screenshot": "Screen screenshot",
+        "type_selection": "Selected text",
+        "type_window": "Active window",
+        "types_hint": "Choose which parts of the automatic context are attached to the request when Ping is invoked.",
+        "types_title": "What to add to context",
         "valuetext": "Level {level} — {name}",
         "whitelist_hint": "Used in strict mode: context is added only for these applications.",
         "whitelist_title": "Whitelist"
@@ -566,9 +580,9 @@
         "title": "Screenshot action"
       },
       "screenshot_hotkeys": {
-        "hint": "Work while the Ping window is focused so other applications do not intercept the shortcuts.",
-        "region": "Ctrl + Shift + S — screenshot selected area",
-        "screen": "Ctrl + S — screenshot whole screen",
+        "hint": "Work while the Ping window is focused so other applications do not intercept the shortcuts. Click a field and press a key combination; Esc cancels.",
+        "region": "Screenshot selected area",
+        "screen": "Screenshot whole screen",
         "title": "Screenshot hotkeys"
       },
       "load_error": "Could not load settings: {err}",
@@ -708,6 +722,7 @@
         "unavailable_short": "Unavailable"
       },
       "voice_hotkey": {
+        "enabled": "Use hotkey",
         "hint": "Opens the window and starts dictating right away. If voice input is off or unavailable, the window opens with a notification. Esc cancels.",
         "title": "Voice input hotkey"
       },

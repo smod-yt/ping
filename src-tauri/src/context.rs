@@ -95,7 +95,7 @@ pub(crate) fn normalize_entry(
     }
     let name = name.trim();
     let name: String = if name.is_empty() {
-        key.clone()
+        friendly_name_for_path(path).unwrap_or_else(|| display_stem(&key))
     } else {
         name.chars().take(120).collect()
     };
@@ -106,22 +106,95 @@ pub(crate) fn normalize_entry(
     })
 }
 
+fn display_stem(exe: &str) -> String {
+    let base = basename(exe);
+    base.rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(&base)
+        .to_string()
+}
+
+/// Human-readable application name from Windows version info (FileDescription/ProductName).
+pub(crate) fn friendly_name_for_path(path: &str) -> Option<String> {
+    #[cfg(windows)]
+    {
+        let path = path.trim();
+        if path.is_empty() {
+            return None;
+        }
+        for key in ["FileDescription", "ProductName"] {
+            if let Some(value) = win::version_string(path, key) {
+                let trimmed: String = value.trim().chars().take(120).collect();
+                if !trimmed.is_empty() {
+                    return Some(trimmed);
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 pub(crate) fn capture_foreground(
     level: u8,
     whitelist: &[ContextApp],
     blacklist: &[ContextApp],
+    capture_selection: bool,
+    capture_window: bool,
 ) -> ForegroundContext {
     if level == 0 {
         return ForegroundContext::default();
     }
     #[cfg(windows)]
     {
-        win::capture_foreground(level, whitelist, blacklist)
+        win::capture_foreground(
+            level,
+            whitelist,
+            blacklist,
+            capture_selection,
+            capture_window,
+        )
     }
     #[cfg(not(windows))]
     {
-        let _ = (whitelist, blacklist);
+        let _ = (whitelist, blacklist, capture_selection, capture_window);
         ForegroundContext::default()
+    }
+}
+
+pub(crate) fn resolve_entries(entries: Vec<ContextApp>) -> Vec<ContextApp> {
+    entries
+        .into_iter()
+        .map(|mut app| {
+            let name_missing = app.name.trim().is_empty();
+            let name_is_exe = app.name.trim().eq_ignore_ascii_case(&app.exe);
+            if !app.path.is_empty() && (name_missing || name_is_exe) {
+                if let Some(friendly) = friendly_name_for_path(&app.path) {
+                    app.name = friendly;
+                    return app;
+                }
+            }
+            if name_missing {
+                app.name = display_stem(&app.exe);
+            }
+            app
+        })
+        .collect()
+}
+
+pub(crate) fn pick_executable(title: &str, filter_exe: &str, filter_all: &str) -> Option<String> {
+    #[cfg(windows)]
+    {
+        win::pick_executable(title, filter_exe, filter_all)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (title, filter_exe, filter_all);
+        None
     }
 }
 
@@ -274,6 +347,162 @@ mod win {
     extern "system" {
         fn SysFreeString(bstr: *mut u16);
     }
+    #[link(name = "version")]
+    extern "system" {
+        fn GetFileVersionInfoSizeW(file: *const u16, handle: *mut u32) -> u32;
+        fn GetFileVersionInfoW(
+            file: *const u16,
+            handle: u32,
+            len: u32,
+            data: *mut c_void,
+        ) -> i32;
+        fn VerQueryValueW(
+            data: *const c_void,
+            sub: *const u16,
+            out: *mut *mut c_void,
+            len: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "comdlg32")]
+    extern "system" {
+        fn GetOpenFileNameW(ofn: *mut OpenFileNameW) -> i32;
+    }
+
+    #[repr(C)]
+    struct OpenFileNameW {
+        l_struct_size: u32,
+        hwnd_owner: Hwnd,
+        h_instance: Handle,
+        lpstr_filter: *const u16,
+        lpstr_custom_filter: *mut u16,
+        n_max_cust_filter: u32,
+        n_filter_index: u32,
+        lpstr_file: *mut u16,
+        n_max_file: u32,
+        lpstr_file_title: *mut u16,
+        n_max_file_title: u32,
+        lpstr_initial_dir: *const u16,
+        lpstr_title: *const u16,
+        flags: u32,
+        n_file_offset: u16,
+        n_file_extension: u16,
+        lpstr_def_ext: *const u16,
+        l_cust_data: isize,
+        lpfn_hook: Option<unsafe extern "system" fn(Hwnd, u32, usize, isize) -> usize>,
+        lp_template_name: *const u16,
+        pv_reserved: *mut c_void,
+        dw_reserved: u32,
+        flags_ex: u32,
+    }
+
+    fn wide_null(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    pub(super) fn version_string(path: &str, key: &str) -> Option<String> {
+        let file = wide_null(path);
+        unsafe {
+            let mut handle = 0u32;
+            let size = GetFileVersionInfoSizeW(file.as_ptr(), &mut handle);
+            if size == 0 {
+                return None;
+            }
+            let mut data = vec![0u8; size as usize];
+            if GetFileVersionInfoW(file.as_ptr(), handle, size, data.as_mut_ptr() as *mut c_void) == 0
+            {
+                return None;
+            }
+            let trans_key = wide_null("\\VarFileInfo\\Translation");
+            let mut ptr: *mut c_void = null_mut();
+            let mut len = 0u32;
+            if VerQueryValueW(
+                data.as_ptr() as *const c_void,
+                trans_key.as_ptr(),
+                &mut ptr,
+                &mut len,
+            ) == 0
+                || ptr.is_null()
+                || len < 4
+            {
+                return None;
+            }
+            let words = ptr as *const u16;
+            let lang = *words;
+            let codepage = *words.add(1);
+            let sub = wide_null(&format!(
+                "\\StringFileInfo\\{:04x}{:04x}\\{}",
+                lang, codepage, key
+            ));
+            let mut value_ptr: *mut c_void = null_mut();
+            let mut value_len = 0u32;
+            if VerQueryValueW(
+                data.as_ptr() as *const c_void,
+                sub.as_ptr(),
+                &mut value_ptr,
+                &mut value_len,
+            ) == 0
+                || value_ptr.is_null()
+                || value_len == 0
+            {
+                return None;
+            }
+            let char_len = (value_len as usize) / 2;
+            let slice = std::slice::from_raw_parts(value_ptr as *const u16, char_len);
+            let text = String::from_utf16_lossy(slice)
+                .trim_matches('\0')
+                .trim()
+                .to_string();
+            if text.is_empty() {
+                None
+            } else {
+                Some(text)
+            }
+        }
+    }
+
+    pub(super) fn pick_executable(title: &str, filter_exe: &str, filter_all: &str) -> Option<String> {
+        let mut file = vec![0u16; 32768];
+        let filter: Vec<u16> = format!("{filter_exe}\0*.exe\0{filter_all}\0*.*\0\0")
+            .encode_utf16()
+            .collect();
+        let title_w = wide_null(title);
+        let mut ofn = OpenFileNameW {
+            l_struct_size: size_of::<OpenFileNameW>() as u32,
+            hwnd_owner: null_mut(),
+            h_instance: null_mut(),
+            lpstr_filter: filter.as_ptr(),
+            lpstr_custom_filter: null_mut(),
+            n_max_cust_filter: 0,
+            n_filter_index: 1,
+            lpstr_file: file.as_mut_ptr(),
+            n_max_file: file.len() as u32,
+            lpstr_file_title: null_mut(),
+            n_max_file_title: 0,
+            lpstr_initial_dir: std::ptr::null(),
+            lpstr_title: title_w.as_ptr(),
+            flags: 0x0008_180C,
+            n_file_offset: 0,
+            n_file_extension: 0,
+            lpstr_def_ext: std::ptr::null(),
+            l_cust_data: 0,
+            lpfn_hook: None,
+            lp_template_name: std::ptr::null(),
+            pv_reserved: null_mut(),
+            dw_reserved: 0,
+            flags_ex: 0,
+        };
+        let ok = unsafe { GetOpenFileNameW(&mut ofn) };
+        if ok == 0 {
+            None
+        } else {
+            let path = wide_to_string(&file);
+            if path.trim().is_empty() {
+                None
+            } else {
+                Some(path)
+            }
+        }
+    }
 
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const CF_UNICODETEXT: u32 = 13;
@@ -341,6 +570,8 @@ mod win {
         level: u8,
         whitelist: &[ContextApp],
         blacklist: &[ContextApp],
+        capture_selection: bool,
+        capture_window: bool,
     ) -> ForegroundContext {
         unsafe {
             let hwnd = GetForegroundWindow();
@@ -358,17 +589,29 @@ mod win {
             if !super::context_allowed(level, &exe, whitelist, blacklist) {
                 return ForegroundContext::default();
             }
-            let title = window_title(hwnd);
-            let class = window_class(hwnd);
-            let selected = match selected_text_uia() {
-                UiaSelection::Text(text) => Some(text),
-                UiaSelection::Empty => None,
-                UiaSelection::Unsupported => selected_text_clipboard(&class),
+            let title = if capture_window {
+                window_title(hwnd)
+            } else {
+                String::new()
+            };
+            let selected = if capture_selection {
+                let class = window_class(hwnd);
+                match selected_text_uia() {
+                    UiaSelection::Text(text) => Some(text),
+                    UiaSelection::Empty => None,
+                    UiaSelection::Unsupported => selected_text_clipboard(&class),
+                }
+            } else {
+                None
             };
             ForegroundContext {
                 allowed: true,
                 window_title: title,
-                process_name: super::basename(&path),
+                process_name: if capture_window {
+                    super::basename(&path)
+                } else {
+                    String::new()
+                },
                 selected_text: selected,
             }
         }
@@ -664,9 +907,10 @@ mod win {
             if exe.is_empty() || !seen.insert(format!("{exe}\u{1}{title}")) {
                 continue;
             }
+            let name = super::friendly_name_for_path(&path).unwrap_or_else(|| super::display_stem(&exe));
             out.push(AppCandidate {
                 exe: exe.clone(),
-                name: super::basename(&path),
+                name,
                 path,
                 detail: title,
             });
@@ -696,13 +940,16 @@ mod win {
                         let key = exe_name.to_lowercase();
                         if seen.insert(key.clone()) {
                             let path = process_path(pid).unwrap_or_default();
-                            let stem = exe_name
-                                .strip_suffix(".exe")
-                                .or_else(|| exe_name.strip_suffix(".EXE"))
-                                .unwrap_or(&exe_name);
+                            let name = super::friendly_name_for_path(&path).unwrap_or_else(|| {
+                                exe_name
+                                    .strip_suffix(".exe")
+                                    .or_else(|| exe_name.strip_suffix(".EXE"))
+                                    .unwrap_or(&exe_name)
+                                    .to_string()
+                            });
                             out.push(AppCandidate {
                                 exe: key,
-                                name: stem.to_string(),
+                                name,
                                 path,
                                 detail: exe_name,
                             });
@@ -743,9 +990,10 @@ mod win {
             if exe.is_empty() || !seen.insert(exe.clone()) {
                 continue;
             }
+            let display = super::friendly_name_for_path(path).unwrap_or_else(|| name.to_string());
             out.push(AppCandidate {
                 exe,
-                name: name.chars().take(120).collect(),
+                name: display.chars().take(120).collect(),
                 path: path.to_string(),
                 detail: path.to_string(),
             });

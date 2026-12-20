@@ -70,6 +70,8 @@ let closeProtection = 3;
 let screenshotHotkeyEnabled = true;
 let screenshotRegionHotkeyEnabled = true;
 let screenshotHotkeyAction = 'add';
+let screenshotHotkey = 'Ctrl+S';
+let screenshotRegionHotkey = 'Ctrl+Shift+S';
 let autoContextEpoch = null;
 let pendingAttachments = [];
 let attachSeq = 0;
@@ -126,6 +128,8 @@ function syncSettings() {
       screenshotHotkeyAction = ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
         ? settings.screenshot_hotkey_action
         : 'add';
+      screenshotHotkey = settings.screenshot_hotkey || 'Ctrl+S';
+      screenshotRegionHotkey = settings.screenshot_region_hotkey || 'Ctrl+Shift+S';
       updateCalc();
       applyVoiceButton();
       syncProtected();
@@ -1387,22 +1391,47 @@ window.addEventListener('keydown', (e) => {
       copyText(result);
     }
   }
-  if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && !e.repeat) {
-    if (e.shiftKey) {
-      if (screenshotRegionHotkeyEnabled) {
+  if (!e.isComposing && !e.repeat) {
+    const combo = hotkeyComboFromEvent(e);
+    if (combo) {
+      if (screenshotHotkeyEnabled && sameHotkey(combo, screenshotHotkey)) {
+        e.preventDefault();
+        invoke('take_screenshot', { region: null, viaHotkey: true }).catch((err) =>
+          showAttachError(String(err)),
+        );
+      } else if (
+        screenshotRegionHotkeyEnabled &&
+        sameHotkey(combo, screenshotRegionHotkey)
+      ) {
         e.preventDefault();
         invoke('open_screenshot_overlay', { viaHotkey: true }).catch((err) =>
           showAttachError(String(err)),
         );
       }
-    } else if (screenshotHotkeyEnabled) {
-      e.preventDefault();
-      invoke('take_screenshot', { region: null, viaHotkey: true }).catch((err) =>
-        showAttachError(String(err)),
-      );
     }
   }
 });
+
+function hotkeyComboFromEvent(e) {
+  const key =
+    /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : e.code;
+  if (!key || ['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return '';
+  const mods = [];
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  return [...mods, key].join('+');
+}
+
+function sameHotkey(a, b) {
+  const normalize = (value) =>
+    String(value || '')
+      .split('+')
+      .map((part) => part.trim().toLowerCase())
+      .join('+');
+  return Boolean(a) && normalize(a) === normalize(b);
+}
 
 listen('ping:confirm', requestClose);
 

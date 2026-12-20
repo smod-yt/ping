@@ -117,9 +117,18 @@ const SETTING_KEYWORDS = {
   ],
   auto_context_lists: [
     'автоматический', 'контекст', 'белый', 'чёрный', 'черный', 'список', 'приложение', 'процесс',
-    'окно', 'путь', 'executable', 'чёрный список', 'белый список',
+    'окно', 'путь', 'executable', 'чёрный список', 'белый список', 'поиск', 'обзор',
     'automatic', 'context', 'whitelist', 'blacklist', 'application', 'process', 'window',
-    'path', 'executable',
+    'path', 'executable', 'search', 'browse',
+  ],
+  auto_context_types: [
+    'автоматический', 'контекст', 'что добавлять', 'скриншот', 'выделенный', 'текст', 'активное', 'окно',
+    'automatic', 'context', 'screenshot', 'selection', 'selected text', 'active window',
+  ],
+  auto_context_screen: [
+    'автоматический', 'контекст', 'скриншот', 'экран', 'монитор', 'дисплей', 'основной', 'активный',
+    'курсор', 'выбранный', 'вызов',
+    'automatic', 'context', 'screenshot', 'screen', 'monitor', 'display', 'primary', 'active', 'cursor',
   ],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
@@ -469,7 +478,22 @@ const systemPromptSummary = document.getElementById('system-prompt-summary');
 const providerDisclosures = [...document.querySelectorAll('.provider-disclosure')];
 const screenshotHotkeyToggle = document.getElementById('screenshot-hotkey-toggle');
 const screenshotRegionHotkeyToggle = document.getElementById('screenshot-region-hotkey-toggle');
+const screenshotHotkeyBtn = document.getElementById('screenshot-hotkey-btn');
+const screenshotHotkeyValue = document.getElementById('screenshot-hotkey-value');
+const screenshotHotkeyError = document.getElementById('screenshot-hotkey-error');
+const screenshotRegionHotkeyBtn = document.getElementById('screenshot-region-hotkey-btn');
+const screenshotRegionHotkeyValue = document.getElementById('screenshot-region-hotkey-value');
+const screenshotRegionHotkeyError = document.getElementById('screenshot-region-hotkey-error');
+const voiceHotkeyToggle = document.getElementById('voice-hotkey-toggle');
 const screenshotActionSelect = document.getElementById('screenshot-action-select');
+const ctxTypeScreenshot = document.getElementById('ctx-type-screenshot');
+const ctxTypeSelection = document.getElementById('ctx-type-selection');
+const ctxTypeWindow = document.getElementById('ctx-type-window');
+const ctxScreenRadios = [...document.querySelectorAll('input[name="ctx-screen"]')];
+const ctxMonitorField = document.getElementById('ctx-monitor-field');
+const ctxMonitorSelect = document.getElementById('ctx-monitor-select');
+const ctxAppsSearch = document.getElementById('ctx-apps-search');
+const ctxManualBrowse = document.getElementById('ctx-manual-browse');
 const ctxRoot = document.getElementById('context-level');
 const ctxTrack = document.getElementById('ctx-track');
 const ctxFill = document.getElementById('ctx-fill');
@@ -515,9 +539,17 @@ let state = {
   autoContextLevel: 0,
   autoContextWhitelist: [],
   autoContextBlacklist: [],
+  autoContextScreenshot: true,
+  autoContextSelection: true,
+  autoContextWindow: true,
+  autoContextScreen: 'primary',
+  autoContextMonitor: '',
   screenshotHotkeyEnabled: true,
   screenshotRegionHotkeyEnabled: true,
   screenshotHotkeyAction: 'add',
+  screenshotHotkey: 'Ctrl+S',
+  screenshotRegionHotkey: 'Ctrl+Shift+S',
+  voiceHotkeyEnabled: true,
   uiLanguage: '',
   theme: 'builtin:dark',
   autostart: false,
@@ -556,6 +588,7 @@ let contextWindows = null;
 let contextApps = null;
 let contextWindowsLoading = false;
 let contextAppsLoading = false;
+let contextAppsQuery = '';
 let voiceLanguageOptions = [];
 let langOpen = false;
 let langQuery = '';
@@ -697,18 +730,44 @@ function formatHotkey(value) {
 }
 
 const HOTKEY_FIELDS = {
-  main: { btn: hotkeyBtn, value: hotkeyValue, error: hotkeyError, stateKey: 'hotkey' },
+  main: { btn: hotkeyBtn, value: hotkeyValue, error: hotkeyError, stateKey: 'hotkey', command: 'set_hotkey' },
   voice: {
     btn: voiceHotkeyBtn,
     value: voiceHotkeyValue,
     error: voiceHotkeyError,
     stateKey: 'voiceHotkey',
+    command: 'set_voice_hotkey',
+    enabledKey: 'voiceHotkeyEnabled',
+  },
+  screenshot: {
+    btn: screenshotHotkeyBtn,
+    value: screenshotHotkeyValue,
+    error: screenshotHotkeyError,
+    stateKey: 'screenshotHotkey',
+    command: 'set_screenshot_hotkey',
+    kind: 'screen',
+    enabledKey: 'screenshotHotkeyEnabled',
+  },
+  screenshotRegion: {
+    btn: screenshotRegionHotkeyBtn,
+    value: screenshotRegionHotkeyValue,
+    error: screenshotRegionHotkeyError,
+    stateKey: 'screenshotRegionHotkey',
+    command: 'set_screenshot_hotkey',
+    kind: 'region',
+    enabledKey: 'screenshotRegionHotkeyEnabled',
   },
 };
+
+function hotkeyFieldEnabled(field) {
+  return !field.enabledKey || state[field.enabledKey] !== false;
+}
 
 function renderHotkeyField(target) {
   const field = HOTKEY_FIELDS[target];
   if (!field) return;
+  const enabled = hotkeyFieldEnabled(field);
+  field.btn.disabled = !enabled;
   if (recording && recordingTarget === target) return;
   field.btn.classList.remove('recording');
   field.btn.setAttribute('aria-pressed', 'false');
@@ -716,8 +775,7 @@ function renderHotkeyField(target) {
 }
 
 function renderHotkey() {
-  renderHotkeyField('main');
-  renderHotkeyField('voice');
+  Object.keys(HOTKEY_FIELDS).forEach(renderHotkeyField);
 }
 
 function showHotkeyError(message, target = recordingTarget) {
@@ -771,9 +829,12 @@ function renderControls() {
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
   renderCloseProtection();
   renderAutoContextLevel();
+  renderAutoContextTypes();
+  renderAutoContextScreen();
   renderContextLists();
   screenshotHotkeyToggle.checked = state.screenshotHotkeyEnabled;
   screenshotRegionHotkeyToggle.checked = state.screenshotRegionHotkeyEnabled;
+  voiceHotkeyToggle.checked = state.voiceHotkeyEnabled;
   screenshotActionSelect.value = state.screenshotHotkeyAction;
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? t('settings.on') : t('settings.off');
@@ -3685,6 +3746,53 @@ function commitAutoContextLevel(level) {
   }
 }
 
+function renderAutoContextTypes() {
+  ctxTypeScreenshot.checked = state.autoContextScreenshot !== false;
+  ctxTypeSelection.checked = state.autoContextSelection !== false;
+  ctxTypeWindow.checked = state.autoContextWindow !== false;
+}
+
+function saveAutoContextTypes() {
+  invoke('set_auto_context_types', {
+    screenshotEnabled: state.autoContextScreenshot,
+    selectionEnabled: state.autoContextSelection,
+    windowEnabled: state.autoContextWindow,
+  }).catch((err) => console.error('Не удалось сохранить типы контекста:', err));
+}
+
+function renderAutoContextScreen() {
+  const screens = ['primary', 'active', 'cursor', 'custom'];
+  const screen = screens.includes(state.autoContextScreen) ? state.autoContextScreen : 'primary';
+  state.autoContextScreen = screen;
+  ctxScreenRadios.forEach((radio) => {
+    radio.checked = radio.value === screen;
+  });
+  ctxMonitorField.hidden = screen !== 'custom';
+  ctxMonitorSelect.replaceChildren();
+  monitors.forEach((monitor, index) => {
+    const option = document.createElement('option');
+    option.value = monitor.id;
+    option.textContent =
+      t('settings.monitor.option', {
+        n: index + 1,
+        w: monitor.width,
+        h: monitor.height,
+      }) + (monitor.primary ? t('settings.monitor.primary') : '');
+    ctxMonitorSelect.append(option);
+  });
+  if (!monitors.some((monitor) => monitor.id === state.autoContextMonitor) && monitors.length) {
+    state.autoContextMonitor = monitors[0].id;
+  }
+  ctxMonitorSelect.value = state.autoContextMonitor;
+}
+
+function saveAutoContextScreen() {
+  invoke('set_auto_context_screen', {
+    screen: state.autoContextScreen,
+    monitor: state.autoContextMonitor,
+  }).catch((err) => console.error('Не удалось сохранить экран контекста:', err));
+}
+
 function ctxRawFromX(clientX) {
   const rect = ctxTrack.getBoundingClientRect();
   const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
@@ -3838,12 +3946,27 @@ function renderContextCandidates(kind) {
     statusEl.textContent = t('settings.auto_context.no_apps');
     return;
   }
+  const query = isWindows ? '' : contextAppsQuery.trim().toLowerCase();
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const items = isWindows
+    ? data
+    : data.filter((candidate) => {
+        const haystack = [candidate.name, candidate.exe, candidate.path, candidate.detail]
+          .join(' ')
+          .toLowerCase();
+        return tokens.every((token) => haystack.includes(token));
+      });
+  if (!items.length) {
+    statusEl.hidden = false;
+    statusEl.textContent = t('settings.auto_context.no_results');
+    return;
+  }
   statusEl.hidden = true;
   statusEl.textContent = '';
   const entries =
     contextPickerList === 'white' ? state.autoContextWhitelist : state.autoContextBlacklist;
   const current = new Set(entries.map((item) => String(item.exe || '').toLowerCase()));
-  data.forEach((candidate) => {
+  items.forEach((candidate) => {
     const exe = String(candidate?.exe || '');
     if (!exe) return;
     const btn = document.createElement('button');
@@ -3939,6 +4062,8 @@ function openContextPicker(kind) {
   );
   showCtxPickerError('');
   ctxManualPath.value = '';
+  contextAppsQuery = '';
+  ctxAppsSearch.value = '';
   contextWindows = null;
   contextPicker.hidden = false;
   selectContextTab('windows');
@@ -3984,17 +4109,86 @@ function setupContextControls() {
       submitContextApp({ exe: '', name: '', path: ctxManualPath.value.trim() });
     }
   });
+  ctxManualBrowse.addEventListener('click', async () => {
+    showCtxPickerError('');
+    try {
+      const path = await invoke('pick_context_executable');
+      if (typeof path === 'string' && path) {
+        ctxManualPath.value = path;
+        ctxManualPath.focus({ preventScroll: true });
+      }
+    } catch (err) {
+      showCtxPickerError(String(err));
+    }
+  });
+  ctxAppsSearch.addEventListener('input', () => {
+    contextAppsQuery = ctxAppsSearch.value;
+    if (contextPickerTab === 'apps') renderContextCandidates('apps');
+  });
+  [ctxTypeScreenshot, ctxTypeSelection, ctxTypeWindow].forEach((toggle) => {
+    toggle.addEventListener('change', () => {
+      state.autoContextScreenshot = ctxTypeScreenshot.checked;
+      state.autoContextSelection = ctxTypeSelection.checked;
+      state.autoContextWindow = ctxTypeWindow.checked;
+      saveAutoContextTypes();
+    });
+  });
+  ctxScreenRadios.forEach((radio) => {
+    radio.addEventListener('change', () => {
+      state.autoContextScreen = radio.value;
+      if (state.autoContextScreen === 'custom' && !state.autoContextMonitor && monitors.length) {
+        state.autoContextMonitor = monitors[0].id;
+      }
+      renderAutoContextScreen();
+      saveAutoContextScreen();
+    });
+  });
+  ctxMonitorSelect.addEventListener('change', () => {
+    state.autoContextMonitor = ctxMonitorSelect.value;
+    saveAutoContextScreen();
+  });
   screenshotHotkeyToggle.addEventListener('change', () => {
     state.screenshotHotkeyEnabled = screenshotHotkeyToggle.checked;
+    if (!state.screenshotHotkeyEnabled && recording && recordingTarget === 'screenshot') {
+      cancelRecording();
+    }
+    renderHotkey();
     saveScreenshotHotkeys();
   });
   screenshotRegionHotkeyToggle.addEventListener('change', () => {
     state.screenshotRegionHotkeyEnabled = screenshotRegionHotkeyToggle.checked;
+    if (!state.screenshotRegionHotkeyEnabled && recording && recordingTarget === 'screenshotRegion') {
+      cancelRecording();
+    }
+    renderHotkey();
     saveScreenshotHotkeys();
+  });
+  voiceHotkeyToggle.addEventListener('change', async () => {
+    if (!voiceHotkeyToggle.checked && recording && recordingTarget === 'voice') cancelRecording();
+    try {
+      state.voiceHotkeyEnabled = await invoke('set_voice_hotkey_enabled', {
+        enabled: voiceHotkeyToggle.checked,
+      });
+    } catch (err) {
+      console.error('Не удалось сохранить горячую клавишу голосового ввода:', err);
+    }
+    renderControls();
   });
   screenshotActionSelect.addEventListener('change', () => {
     state.screenshotHotkeyAction = screenshotActionSelect.value;
     saveScreenshotHotkeys();
+  });
+  [
+    ['screenshot', screenshotHotkeyBtn],
+    ['screenshotRegion', screenshotRegionHotkeyBtn],
+    ['voice', voiceHotkeyBtn],
+  ].forEach(([target, btn]) => {
+    btn.addEventListener('click', () => {
+      const field = HOTKEY_FIELDS[target];
+      if (!field || !hotkeyFieldEnabled(field)) return;
+      if (recording) cancelRecording();
+      else startRecording(target);
+    });
   });
 }
 
@@ -4023,7 +4217,7 @@ function codeToKey(code) {
 async function startRecording(target = 'main') {
   if (recording) return;
   const field = HOTKEY_FIELDS[target];
-  if (!field) return;
+  if (!field || !hotkeyFieldEnabled(field)) return;
   recording = true;
   recordingTarget = target;
   showHotkeyError('', target);
@@ -4068,8 +4262,14 @@ async function recordKey(e) {
   field.value.textContent = t('settings.hotkey.saving');
   await suspendReady;
   try {
-    const command = target === 'voice' ? 'set_voice_hotkey' : 'set_hotkey';
-    state[field.stateKey] = await invoke(command, { hotkey: combo });
+    if (target === 'screenshot' || target === 'screenshotRegion') {
+      state[field.stateKey] = await invoke('set_screenshot_hotkey', {
+        kind: field.kind,
+        hotkey: combo,
+      });
+    } else {
+      state[field.stateKey] = await invoke(field.command, { hotkey: combo });
+    }
     renderHotkeyField(target);
   } catch (err) {
     renderHotkeyField(target);
@@ -4159,11 +4359,6 @@ listen('ping:autostart', (event) => {
 hotkeyBtn.addEventListener('click', () => {
   if (recording) cancelRecording();
   else startRecording('main');
-});
-
-voiceHotkeyBtn.addEventListener('click', () => {
-  if (recording) cancelRecording();
-  else startRecording('voice');
 });
 
 function saveSystemPrompt() {
@@ -4300,11 +4495,19 @@ async function load() {
       autoContextBlacklist: Array.isArray(settings.auto_context_blacklist)
         ? settings.auto_context_blacklist
         : [],
+      autoContextScreenshot: settings.auto_context_screenshot_enabled !== false,
+      autoContextSelection: settings.auto_context_selection_enabled !== false,
+      autoContextWindow: settings.auto_context_window_enabled !== false,
+      autoContextScreen: settings.auto_context_screen || 'primary',
+      autoContextMonitor: settings.auto_context_monitor || '',
       screenshotHotkeyEnabled: settings.screenshot_hotkey_enabled !== false,
       screenshotRegionHotkeyEnabled: settings.screenshot_region_hotkey_enabled !== false,
       screenshotHotkeyAction: ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
         ? settings.screenshot_hotkey_action
         : 'add',
+      screenshotHotkey: settings.screenshot_hotkey || 'Ctrl+S',
+      screenshotRegionHotkey: settings.screenshot_region_hotkey || 'Ctrl+Shift+S',
+      voiceHotkeyEnabled: settings.voice_hotkey_enabled !== false,
       uiLanguage: settings.ui_language || '',
       theme: settings.theme || 'builtin:dark',
       autostart: settings.autostart === true,
