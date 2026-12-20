@@ -626,7 +626,7 @@ let providersState = null;
 const providerUi = {
   selectedId: '',
   editingModelId: '',
-  modelsHidden: false,
+  modelsHidden: true,
   filter: '',
   scope: 'all',
   addOpen: false,
@@ -2701,7 +2701,7 @@ function applyProviderState(next) {
     providerUi.filter = '';
     providerUi.scope = 'all';
     providerUi.addOpen = false;
-    providerUi.modelsHidden = false;
+    providerUi.modelsHidden = true;
     providerUi.status = '';
     providerUi.providerError = '';
     providerUi.catalogStatus = '';
@@ -3263,6 +3263,7 @@ async function addCustomModelFromForm() {
       alias: alias || null,
     });
     providerUi.addOpen = false;
+    providerUi.modelsHidden = false;
     providerUi.filter = '';
     providerUi.editingModelId = id;
     addModelId.value = '';

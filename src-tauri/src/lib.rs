@@ -640,6 +640,7 @@ struct MenuAnchor {
     left: f64,
     top: f64,
     bottom: f64,
+    height: f64,
 }
 
 impl Default for MenuAnchor {
@@ -648,6 +649,7 @@ impl Default for MenuAnchor {
             left: 18.0,
             top: 0.0,
             bottom: 52.0,
+            height: 52.0,
         }
     }
 }
@@ -3984,7 +3986,9 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let Some(menu) = app.get_webview_window(label) else {
         return;
     };
-    let (Ok(mpos), Ok(menu_size)) = (main.outer_position(), menu.outer_size()) else {
+    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
+        (main.outer_position(), main.outer_size(), menu.outer_size())
+    else {
         return;
     };
     let anchor = app
@@ -4003,11 +4007,19 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let menu_pad = (16.0 * scale).round() as i32;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     let mut x = mpos.x + (anchor.left * scale).round() as i32 - menu_pad;
+    // A bottom-anchored window grows upward, so the bar row moves down relative to its top.
+    let height_delta = if top_anchor {
+        0.0
+    } else {
+        msize.height as f64 / scale - anchor.height
+    };
     // Menus overlay the chat next to the input bar instead of leaving the monitor.
     let mut y = if top_anchor {
         mpos.y + (anchor.bottom * scale).round() as i32 + gap - menu_pad
     } else {
-        mpos.y + (anchor.top * scale).round() as i32 - menu_size.height as i32 - gap + menu_pad
+        mpos.y + ((anchor.top + height_delta) * scale).round() as i32 - menu_size.height as i32
+            - gap
+            + menu_pad
     };
     if let Ok(Some(monitor)) = main.current_monitor() {
         let work = monitor.work_area();
@@ -4125,10 +4137,16 @@ async fn toggle_menu(
     }
     close_menu_windows(&app);
     let default_anchor = MenuAnchor::default();
+    let scale = main.scale_factor().unwrap_or(1.0);
+    let height = main
+        .outer_size()
+        .map(|size| size.height as f64 / scale)
+        .unwrap_or(default_anchor.height);
     let anchor = MenuAnchor {
         left: anchor_left.filter(|v| v.is_finite()).unwrap_or(default_anchor.left),
         top: anchor_top.filter(|v| v.is_finite()).unwrap_or(default_anchor.top),
         bottom: anchor_bottom.filter(|v| v.is_finite()).unwrap_or(default_anchor.bottom),
+        height,
     };
     let built = tauri::WebviewWindowBuilder::new(
         &app,
