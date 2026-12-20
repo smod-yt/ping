@@ -46,6 +46,22 @@ function activeCard() {
   return isQuick ? quickMenu : attachMenu;
 }
 
+function closeMenu() {
+  invoke('close_menu').catch(() => {});
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const card = activeCard();
+  if (!card || card.hidden || card.contains(e.target)) return;
+  closeMenu();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.preventDefault();
+  closeMenu();
+});
+
 function reportSize() {
   if (sizeRaf) return;
   sizeRaf = requestAnimationFrame(() => {

@@ -10,6 +10,12 @@
     "accent_end": "#e6480b",
     "accent_contrast": "#ffffff",
     "border_subtle": "#ffffff12",
+    "cap_images": "#6cb6ff",
+    "cap_files": "#f5be3c",
+    "cap_video": "#c39bff",
+    "cap_audio": "#5fd38d",
+    "cap_reasoning": "#ff85a8",
+    "cap_web_search": "#4ed4e6",
     "text_primary": "#f5f3f0",
     "text_secondary": "#a39e98",
     "text_muted": "#69645e"

@@ -331,6 +331,7 @@ const AUTO_CONTEXT_LEVELS = {
 const THEME_COLOR_KEYS = [
   'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
   'accent_solid', 'accent_end', 'accent_contrast', 'border_subtle',
+  'cap_images', 'cap_files', 'cap_video', 'cap_audio', 'cap_reasoning', 'cap_web_search',
   'text_primary', 'text_secondary', 'text_muted',
 ];
 const THEME_WINDOW_FIELDS = [
@@ -2452,6 +2453,22 @@ const CAPABILITY_LABEL_KEYS = {
   supports_web_search: 'web_search',
   supports_streaming: 'streaming',
 };
+const CAPABILITY_ICONS = {
+  supports_images:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
+  supports_files:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  supports_video:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>',
+  supports_audio:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+  supports_reasoning:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7Z"/></svg>',
+  supports_web_search:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  supports_streaming:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+};
 const MODEL_CAP_KEYS = Object.keys(CAPABILITY_LABEL_KEYS);
 const MODEL_OVERRIDE_KEYS = [...MODEL_CAP_KEYS, 'context_window', 'max_output_tokens'];
 const PROVIDER_EYE_ICON =
@@ -2502,6 +2519,18 @@ function modelOptionLabel(model) {
 
 function capabilityLabel(key) {
   return t(`settings.providers.cap.${CAPABILITY_LABEL_KEYS[key]}`);
+}
+
+function capabilityIcon(key, extraClass = '') {
+  const el = makeEl(
+    'span',
+    `model-cap-icon cap-${CAPABILITY_LABEL_KEYS[key]}${extraClass ? ` ${extraClass}` : ''}`,
+  );
+  el.title = capabilityLabel(key);
+  el.setAttribute('aria-label', capabilityLabel(key));
+  el.setAttribute('role', 'img');
+  el.innerHTML = CAPABILITY_ICONS[key];
+  return el;
 }
 
 function reasoningLabel(level) {
@@ -3374,7 +3403,7 @@ function buildModelEditor(provider, model) {
     input.addEventListener('change', () =>
       updateModel(provider.id, model.id, { set_overrides: { [key]: input.checked } }),
     );
-    capLabel.append(input, makeEl('span', '', capabilityLabel(key)));
+    capLabel.append(input, capabilityIcon(key, 'small'), makeEl('span', '', capabilityLabel(key)));
     capGrid.append(capLabel);
   });
   editor.append(capGrid);
@@ -3486,7 +3515,7 @@ function buildModelRow(provider, model) {
   const summary = makeEl('div', 'model-summary');
   const activeCaps = MODEL_CAP_KEYS.filter((key) => caps[key]);
   if (activeCaps.length) {
-    activeCaps.forEach((key) => summary.append(makeEl('span', 'model-chip', capabilityLabel(key))));
+    activeCaps.forEach((key) => summary.append(capabilityIcon(key)));
   } else {
     summary.append(makeEl('span', 'model-chip muted', t('settings.providers.caps_none')));
   }

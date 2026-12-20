@@ -11,7 +11,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
@@ -354,7 +354,7 @@ struct ParsedLocale {
     missing: Vec<String>,
 }
 
-const THEME_COLOR_KEYS: [&str; 11] = [
+const THEME_COLOR_KEYS: [&str; 17] = [
     "bg_canvas",
     "bg_surface",
     "bg_surface_elevated",
@@ -363,6 +363,12 @@ const THEME_COLOR_KEYS: [&str; 11] = [
     "accent_end",
     "accent_contrast",
     "border_subtle",
+    "cap_images",
+    "cap_files",
+    "cap_video",
+    "cap_audio",
+    "cap_reasoning",
+    "cap_web_search",
     "text_primary",
     "text_secondary",
     "text_muted",
@@ -406,6 +412,12 @@ struct ThemeColors {
     accent_end: String,
     accent_contrast: String,
     border_subtle: String,
+    cap_images: String,
+    cap_files: String,
+    cap_video: String,
+    cap_audio: String,
+    cap_reasoning: String,
+    cap_web_search: String,
     text_primary: String,
     text_secondary: String,
     text_muted: String,
@@ -2256,6 +2268,12 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
         accent_end: color("accent_end"),
         accent_contrast: color("accent_contrast"),
         border_subtle: color("border_subtle"),
+        cap_images: color("cap_images"),
+        cap_files: color("cap_files"),
+        cap_video: color("cap_video"),
+        cap_audio: color("cap_audio"),
+        cap_reasoning: color("cap_reasoning"),
+        cap_web_search: color("cap_web_search"),
         text_primary: color("text_primary"),
         text_secondary: color("text_secondary"),
         text_muted: color("text_muted"),
@@ -5321,13 +5339,116 @@ fn open_for_input(app: &AppHandle) {
 
 // PING_MOCK=1 streams a canned answer, for UI work without an API key.
 async fn mock_stream(app: &AppHandle, generation: u64) -> Result<(), String> {
-    let sample = "Чтобы запустить Redis в фоновом режиме:\n\n```bash\ndocker run -d --name redis-cache -p 6379:6379 redis:alpine\n```\n\nПроверить статус: `docker ps`. Логи: `docker logs redis-cache`. Контейнер будет автоматически перезапускаться? Нет, для этого добавьте `--restart unless-stopped`.";
-    for word in sample.split_inclusive(' ') {
-        if current_gen(app) != generation {
+    let stale = || current_gen(app) != generation;
+    let search_log = [
+        "Searching the web…\n",
+        "Engine: native\n",
+        "Query: run Redis in the background with Docker\n",
+        "Found sources: 2\n",
+        "1. Install Redis with Docker | Redis Docs\n",
+        "2. redis - Official Image | Docker Hub\n",
+    ];
+    let _ = app.emit("ping:search", json!({ "active": true }));
+    for line in search_log {
+        if stale() {
+            return Ok(());
+        }
+        let _ = app.emit("ping:search_log", line);
+        tokio::time::sleep(Duration::from_millis(140)).await;
+    }
+    if stale() {
+        return Ok(());
+    }
+    let _ = app.emit(
+        "ping:sources",
+        json!([
+            {
+                "url": "https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/docker/",
+                "title": "Install Redis with Docker | Redis Docs"
+            },
+            {
+                "url": "https://hub.docker.com/_/redis",
+                "title": "redis - Official Image | Docker Hub"
+            }
+        ]),
+    );
+    tokio::time::sleep(Duration::from_millis(180)).await;
+    if stale() {
+        return Ok(());
+    }
+    let _ = app.emit("ping:search", json!({ "active": false }));
+
+    let reasoning = "The user wants to run Redis in the background. I should cover detached mode, a stable container name, port mapping, automatic restarts, and data persistence. A named Docker volume is safer than a bind mount for a quick local setup. I will also show how to verify the server, mention RDB vs AOF, and warn about setting a password before exposing Redis.";
+    for word in reasoning.split_inclusive(' ') {
+        if stale() {
+            return Ok(());
+        }
+        let _ = app.emit("ping:reasoning", word);
+        tokio::time::sleep(Duration::from_millis(28)).await;
+    }
+
+    let answer = r#"# Running Redis in the Background with Docker
+
+Here is a practical setup for a local **Redis** container with persistence and automatic restarts. The official image is available on [Docker Hub](https://hub.docker.com/_/redis) [2].
+
+## Quick start
+
+1. Start the container with a named volume and a restart policy:
+   ```bash
+   docker run -d --name redis-cache -p 6379:6379 --restart unless-stopped -v redis-data:/data redis:alpine
+   ```
+2. Verify that it is running with `docker ps`.
+3. Follow the logs with `docker logs -f redis-cache`.
+
+> **Tip:** `--restart unless-stopped` brings the container back after a crash or reboot unless you stop it manually.
+
+## What the flags do
+
+| Flag | Purpose |
+| --- | --- |
+| `-d` | Runs the container in the background |
+| `--name redis-cache` | Gives the container a stable name |
+| `-p 6379:6379` | Publishes Redis on localhost port 6379 |
+| `--restart unless-stopped` | Restarts automatically after a crash or reboot |
+| `-v redis-data:/data` | Persists data in a named Docker volume |
+
+## Verify the connection
+
+```bash
+docker exec -it redis-cache redis-cli ping
+# PONG
+```
+
+Check the persistence configuration inside Redis:
+
+```text
+127.0.0.1:6379> CONFIG GET appendonly
+```
+
+## Good to know
+
+- Redis uses *RDB snapshots* by default; enable AOF if you need durability between snapshots [1].
+- The container starts **without a password**. Configure `requirepass` before using it beyond local development.
+- Project checklist:
+  - [x] Runs in the background
+  - [x] Data survives restarts
+  - [ ] Password protected
+
+---
+
+To remove the container and its volume:
+
+```bash
+docker rm -f redis-cache && docker volume rm redis-data
+```
+
+*That gives you a reproducible Redis instance ready for local apps.*"#;
+    for word in answer.split_inclusive(' ') {
+        if stale() {
             return Ok(());
         }
         let _ = app.emit("ping:chunk", word);
-        tokio::time::sleep(Duration::from_millis(35)).await;
+        tokio::time::sleep(Duration::from_millis(18)).await;
     }
     Ok(())
 }

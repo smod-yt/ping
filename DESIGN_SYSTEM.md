@@ -1,6 +1,6 @@
 # DESIGN_SYSTEM.md — Ping
 
-UI and design system specification for **Ping**, a lightweight desktop assistant (primary target: Windows, with future cross-platform support; designed for minimal background CPU/RAM usage in a Rust / Tauri + lightweight web frontend stack).
+UI and design system specification for **Ping**, a lightweight desktop assistant (primary target: Windows; designed for minimal background CPU/RAM usage in a Rust / Tauri + lightweight web frontend stack).
 
 ---
 
@@ -29,6 +29,8 @@ UI and design system specification for **Ping**, a lightweight desktop assistant
 | `--text-primary` | `#F5F3F0` | Main text, headings, active labels |
 | `--text-secondary` | `#A39E98` | Secondary text, descriptions, inactive controls |
 | `--text-muted` | `#69645E` | Placeholders, subtle hints, collapsible reasoning text |
+
+Model capability icons use theme tokens with light/dark variants: `--cap-images` (blue), `--cap-files` (amber), `--cap-video` (violet), `--cap-audio` (green), `--cap-reasoning` (rose), `--cap-web-search` (cyan); streaming uses `--accent-solid`. Warnings use the existing amber `#f5be3c`.
 
 ---
 

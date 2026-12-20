@@ -4,7 +4,7 @@ Product specification and technical contracts. Source of truth for behavior; vis
 
 ## 1. Purpose
 
-A lightweight desktop assistant (primary target — Windows; cross-platform support is a planned direction): the user invokes the window with a global hotkey, asks a question by text or voice, and receives a streaming response from the selected provider and model. Within a session the dialogue can continue with follow-up questions. The window is compact, grows upward (or downward for top positions) as the answer streams, and hides on `Esc` or focus loss (with confirmation while protected).
+A lightweight desktop assistant focused on Windows (macOS/Linux support is postponed until the project gains popularity): the user invokes the window with a global hotkey, asks a question by text or voice, and receives a streaming response from the selected provider and model. Within a session the dialogue can continue with follow-up questions. The window is compact, grows upward (or downward for top positions) as the answer streams, and hides on `Esc` or focus loss (with confirmation while protected).
 
 Principles:
 
@@ -50,7 +50,9 @@ Included in the product:
 
 Planned for future updates (not implemented yet, do not treat as existing):
 
-- Audio recording as an attachment, animation amount and visual-effects settings, optional local conversation saving (explicit action, off by default), cross-platform support (macOS/Linux; screenshots are currently Windows-only).
+- Audio recording as an attachment, animation amount and visual-effects settings, optional local conversation saving (explicit action, off by default).
+
+macOS/Linux support is postponed until the project gains popularity; the current focus is Windows (screenshots are Windows-only).
 
 Not included (not yet implemented, do not treat as existing):
 
@@ -96,7 +98,7 @@ Future-update constraints:
 - localization: built-in JSONC dictionaries in `src/locales/` and user JSONC files in `%APPDATA%\ping.desktop\languages`. Each file has required top-level `code`, `name` and `strings`; `strings` may be flat dotted keys or nested groups, supports `//` and `/* */` comments, trailing commas and empty/unknown keys. New/changed UI strings must be added to both built-in locales with English and Russian values, keeping key sets identical, and are picked up automatically by the generated template (derived from built-in `en-US`). Missing/empty keys fall back to built-in English. Translation values are rendered only through `textContent`/attributes and sanitized on read. Language IDs are file names inside the languages folder; built-in IDs are `builtin:ru-RU` and `builtin:en-US`. File operations are serialized under a mutex, IDs are safe single components, writes are atomic.
 - themes: built-in JSONC themes in `src/themes/`, embedded and listed in `BUILTIN_THEME_FILES`; editable built-in Custom theme in `%APPDATA%\ping.desktop\themes\custom.json`; user themes are JSONC files in the same folder (filename IDs, `custom` reserved). Each theme has required `name` and optional `colors`, `fonts`, `window`, `spacing`; missing fields fall back to default Dark; only hex colors and safe plain font names are accepted, files >256 KiB rejected. Built-in themes are read-only except Custom. Deleting the selected user theme resets to default Dark. Built-in theme names are localized; UI uses existing CSS color tokens, and any new unique color key must be added to all built-in themes, Rust/JS key lists, editor fields and both locales in the same change. Code background equals main background on light themes; `accent_contrast` is `#ffffff` on all built-in themes (including light ones) so text, icons, switch knobs and check marks stay readable on the orange accent. Theme template/editor derive from default Dark.
 - UI effects (planned): animation amount and visual-effects settings on top of existing CSS variables; respect `prefers-reduced-motion`.
-- cross-platform (planned): Tauri v2; OS-specific code stays behind `#[cfg(...)]` with a non-Windows fallback.
+- cross-platform (postponed until the project gains popularity; current focus is Windows): Tauri v2; OS-specific code stays behind `#[cfg(...)]` with a non-Windows fallback.
 
 ## 4. Contracts
 

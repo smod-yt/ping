@@ -330,6 +330,26 @@ body {
   white-space: pre-wrap;
 }
 
+.ob-warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(245, 190, 60, 0.35);
+  border-radius: 8px;
+  background: rgba(245, 190, 60, 0.07);
+  color: var(--text-primary);
+  font-size: calc(12px * var(--ui-scale, 1));
+  line-height: 1.45;
+}
+
+.ob-warning svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #f5be3c;
+}
+
 .ob-status {
   color: var(--text-secondary);
   font-size: calc(12px * var(--ui-scale, 1));
