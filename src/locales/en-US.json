@@ -217,8 +217,9 @@
         "subtitle": "Lightweight assistant for Windows"
       },
       "window": {
-        "hint": "Which monitor to open Ping on.",
-        "title": "Invocation screen"
+        "context_hint": "Automatically attach a screenshot, selected text and active window info to the next request when Ping opens.",
+        "hint": "Which monitor to open Ping on, and when to attach automatic context.",
+        "title": "Invocation screen and context"
       },
       "window_title": "Ping — Initial setup"
     },

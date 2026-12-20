@@ -239,6 +239,15 @@ function setDisabledTitle(el, disabled) {
   else el.removeAttribute('title');
 }
 
+function reasoningLevelsFor(model) {
+  const all = ['off', 'disabled', 'low', 'medium', 'high'];
+  const meta = Array.isArray(model?.capabilities?.reasoning_levels)
+    ? model.capabilities.reasoning_levels
+    : [];
+  const supported = all.filter((level) => level === 'off' || meta.includes(level));
+  return meta.length ? supported : all;
+}
+
 function renderQuickMenu() {
   if (!quickState) return;
   const providers = Array.isArray(quickState.providers) ? quickState.providers : [];
@@ -279,7 +288,7 @@ function renderQuickMenu() {
   quickModel.value = activeModel ? activeModel.id : '';
   quickModel.disabled = models.length === 0;
 
-  const levels = ['off', 'disabled', 'low', 'medium', 'high'];
+  const levels = reasoningLevelsFor(activeModel);
   quickReasoning.replaceChildren();
   levels.forEach((level) => {
     const option = document.createElement('option');
@@ -297,7 +306,7 @@ function renderQuickMenu() {
   setDisabledTitle(quickReasoning, !reasoningOn);
 
   const webSearchOn = Boolean(activeModel && caps.supports_web_search);
-  quickWebSearch.checked = quickState.global_web_search === true;
+  quickWebSearch.checked = quickState.global_web_search === true && webSearchOn;
   quickWebSearch.disabled = !webSearchOn;
   setDisabledTitle(quickWebSearch, !webSearchOn);
 

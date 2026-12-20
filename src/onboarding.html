@@ -370,6 +370,67 @@
                   </label>
                 </div>
               </div>
+              <div class="ob-card ob-window ob-context">
+                <div class="ob-field">
+                  <span data-i18n="settings.auto_context.level_title"></span>
+                  <p class="ob-hint" data-i18n="onboarding.window.context_hint"></p>
+                  <div class="level-slider" id="ob-ctx">
+                    <div class="level-now">
+                      <div class="level-now-head">
+                        <span id="ob-ctx-level"></span>
+                        <strong id="ob-ctx-name"></strong>
+                      </div>
+                      <p id="ob-ctx-desc"></p>
+                    </div>
+                    <div class="level-control">
+                      <div
+                        class="level-track level-track-3"
+                        id="ob-ctx-track"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Context level"
+                        data-i18n-aria-label="settings.auto_context.level_title"
+                        aria-valuemin="1"
+                        aria-valuemax="3"
+                        aria-valuenow="1"
+                      >
+                        <div class="level-rail" aria-hidden="true"></div>
+                        <div class="level-fill" id="ob-ctx-fill" aria-hidden="true"></div>
+                        <span class="level-dot" data-level="1" aria-hidden="true"></span>
+                        <span class="level-dot" data-level="2" aria-hidden="true"></span>
+                        <span class="level-dot" data-level="3" aria-hidden="true"></span>
+                        <div class="level-thumb" id="ob-ctx-thumb" aria-hidden="true"></div>
+                      </div>
+                      <div class="level-labels" id="ob-ctx-labels" aria-hidden="true">
+                        <span data-level="1" style="--p: 0" data-i18n="settings.auto_context.level_1.short"></span>
+                        <span data-level="2" style="--p: 0.5" data-i18n="settings.auto_context.level_2.short"></span>
+                        <span data-level="3" style="--p: 1" data-i18n="settings.auto_context.level_3.short"></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="ob-field">
+                  <span data-i18n="settings.auto_context.types_title"></span>
+                  <div class="ob-switch-row">
+                    <label class="ob-switch">
+                      <input type="checkbox" id="ob-ctx-screenshot" />
+                      <span class="ob-switch-track" aria-hidden="true"></span>
+                      <span class="ob-switch-text" data-i18n="settings.auto_context.type_screenshot"></span>
+                    </label>
+                    <label class="ob-switch">
+                      <input type="checkbox" id="ob-ctx-selection" />
+                      <span class="ob-switch-track" aria-hidden="true"></span>
+                      <span class="ob-switch-text" data-i18n="settings.auto_context.type_selection"></span>
+                    </label>
+                    <label class="ob-switch">
+                      <input type="checkbox" id="ob-ctx-window" />
+                      <span class="ob-switch-track" aria-hidden="true"></span>
+                      <span class="ob-switch-text" data-i18n="settings.auto_context.type_window"></span>
+                    </label>
+                  </div>
+                </div>
+                <p id="ob-context-error" class="ob-error" role="alert" hidden></p>
+              </div>
             </div>
           </section>
 

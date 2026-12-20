@@ -783,6 +783,10 @@ fn apply_compat_reasoning(plan: &GenerationPlan, body: &mut Value) {
     if !plan.supports_reasoning || plan.reasoning_level == ReasoningLevel::Off {
         return;
     }
+    // Local/custom OpenAI-compatible servers often reject reasoning_effort; only send it with catalog support.
+    if plan.suppress_unverified_reasoning && plan.capabilities.reasoning_levels.is_empty() {
+        return;
+    }
     if plan.reasoning_level == ReasoningLevel::Disabled {
         if plan.flavor == PresetFlavor::OpenRouter {
             body["reasoning"] = json!({ "effort": "none" });
@@ -2103,6 +2107,7 @@ mod tests {
             supports_streaming: true,
             supports_reasoning: true,
             reasoning_level,
+            suppress_unverified_reasoning: false,
             effective_web_search,
             search_engine: ResolvedEngine::Native,
             provider_key: String::new(),
@@ -2271,6 +2276,27 @@ mod tests {
         );
         let body = openai_compat_body(&disabled, &[json!({ "role": "user", "content": "Hi" })]);
         assert_eq!(body["reasoning_effort"], "none");
+    }
+
+    #[test]
+    fn local_generic_model_omits_unverified_reasoning_effort() {
+        let mut local = plan(
+            Protocol::OpenaiCompat,
+            PresetFlavor::Generic,
+            "qwen3:8b",
+            ReasoningLevel::Low,
+            false,
+            None,
+        );
+        local.suppress_unverified_reasoning = true;
+        let messages = [json!({ "role": "user", "content": "Hi" })];
+        let body = openai_compat_body(&local, &messages);
+        assert!(body.get("reasoning_effort").is_none());
+        assert!(body.get("reasoning").is_none());
+
+        local.capabilities.reasoning_levels = vec!["low".into(), "high".into()];
+        let body = openai_compat_body(&local, &messages);
+        assert_eq!(body["reasoning_effort"], "low");
     }
 
     #[test]

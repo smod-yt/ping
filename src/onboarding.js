@@ -91,6 +91,26 @@ const cpDots = [...cpTrack.querySelectorAll('.level-dot')];
 const cpLabels = [...document.querySelectorAll('#ob-cp-labels span')];
 const windowError = document.getElementById('ob-window-error');
 
+const ctxRoot = document.getElementById('ob-ctx');
+const ctxTrack = document.getElementById('ob-ctx-track');
+const ctxFill = document.getElementById('ob-ctx-fill');
+const ctxThumb = document.getElementById('ob-ctx-thumb');
+const ctxLevel = document.getElementById('ob-ctx-level');
+const ctxName = document.getElementById('ob-ctx-name');
+const ctxDesc = document.getElementById('ob-ctx-desc');
+const ctxDots = [...ctxTrack.querySelectorAll('.level-dot')];
+const ctxLabels = [...document.querySelectorAll('#ob-ctx-labels span')];
+const ctxScreenshotToggle = document.getElementById('ob-ctx-screenshot');
+const ctxSelectionToggle = document.getElementById('ob-ctx-selection');
+const ctxWindowToggle = document.getElementById('ob-ctx-window');
+const contextError = document.getElementById('ob-context-error');
+
+const CONTEXT_LEVELS = {
+  0: { nameKey: 'settings.auto_context.level_1.name', descKey: 'settings.auto_context.level_1.desc' },
+  1: { nameKey: 'settings.auto_context.level_2.name', descKey: 'settings.auto_context.level_2.desc' },
+  2: { nameKey: 'settings.auto_context.level_3.name', descKey: 'settings.auto_context.level_3.desc' },
+};
+
 const CLOSE_PROTECTION = {
   1: { nameKey: 'settings.close_protection.level_1.name', descKey: 'settings.close_protection.level_1.desc' },
   2: { nameKey: 'settings.close_protection.level_2.name', descKey: 'settings.close_protection.level_2.desc' },
@@ -134,6 +154,9 @@ let manualActivation = null;
 let cpDragging = false;
 let cpPointerId = null;
 let cpRaw = 2;
+let ctxDragging = false;
+let ctxPointerId = null;
+let ctxRaw = 0;
 const providerUi = {
   busy: false,
   loading: false,
@@ -168,6 +191,15 @@ function modelOptionLabel(model) {
 
 function reasoningLabel(level) {
   return t(`settings.providers.reasoning.${REASONING_LEVELS.includes(level) ? level : 'off'}`);
+}
+
+function reasoningLevelsFor(model) {
+  const meta = Array.isArray(model?.capabilities?.reasoning_levels)
+    ? model.capabilities.reasoning_levels
+    : [];
+  return meta.length
+    ? REASONING_LEVELS.filter((level) => level === 'off' || meta.includes(level))
+    : REASONING_LEVELS;
 }
 
 function themeDisplayName(entry) {
@@ -430,18 +462,19 @@ function renderProviderStep() {
     const caps = active.capabilities || {};
     reasoningField.hidden = !caps.supports_reasoning;
     reasoningSelect.replaceChildren();
-    REASONING_LEVELS.forEach((level) => {
+    const reasoningLevels = reasoningLevelsFor(active);
+    reasoningLevels.forEach((level) => {
       const option = document.createElement('option');
       option.value = level;
       option.textContent = reasoningLabel(level);
       reasoningSelect.append(option);
     });
-    reasoningSelect.value = REASONING_LEVELS.includes(active.reasoning_level)
+    reasoningSelect.value = reasoningLevels.includes(active.reasoning_level)
       ? active.reasoning_level
       : 'off';
     reasoningSelect.disabled = providerUi.busy;
 
-    webSearchToggle.checked = providersState.global_web_search === true;
+    webSearchToggle.checked = providersState.global_web_search === true && Boolean(caps.supports_web_search);
     webSearchToggle.disabled = providerUi.busy || !caps.supports_web_search;
     webSearchLabel.textContent = t('settings.providers.web_search_toggle');
     webSearchHint.textContent = caps.supports_web_search
@@ -880,6 +913,107 @@ function endCloseDrag(cancelled) {
   else commitProtection(Math.round(cpRaw) + 1);
 }
 
+function setContextSliderPos(pos) {
+  const pct = (Math.min(2, Math.max(0, pos)) / 2) * 100;
+  ctxThumb.style.left = `${pct}%`;
+  ctxFill.style.width = `${pct}%`;
+}
+
+function setContextSliderMarks(level) {
+  const shown = level + 1;
+  ctxDots.forEach((dot) => {
+    const l = Number(dot.dataset.level);
+    dot.classList.toggle('on', l <= shown);
+    dot.classList.toggle('current', l === shown);
+  });
+  ctxLabels.forEach((label) => {
+    const l = Number(label.dataset.level);
+    label.classList.toggle('on', l <= shown);
+    label.classList.toggle('current', l === shown);
+  });
+}
+
+function showContextError(message) {
+  contextError.textContent = message || '';
+  contextError.hidden = !message;
+}
+
+function renderContext() {
+  const level = Math.min(2, Math.max(0, Math.round(Number(settings.auto_context_level) || 0)));
+  settings.auto_context_level = level;
+  const info = CONTEXT_LEVELS[level];
+  const name = t(info.nameKey);
+  const shown = level + 1;
+  ctxLevel.textContent = t('settings.auto_context.level', { level: shown });
+  ctxName.textContent = name;
+  ctxDesc.textContent = t(info.descKey);
+  ctxTrack.setAttribute('aria-valuenow', String(shown));
+  ctxTrack.setAttribute('aria-valuetext', t('settings.auto_context.valuetext', { level: shown, name }));
+  setContextSliderMarks(level);
+  if (!ctxDragging) setContextSliderPos(level);
+}
+
+async function commitContextLevel(level) {
+  const next = Math.min(2, Math.max(0, Math.round(level)));
+  const changed = next !== settings.auto_context_level;
+  settings.auto_context_level = next;
+  renderContext();
+  if (changed) {
+    showContextError('');
+    try {
+      await invoke('set_auto_context_level', { level: next });
+    } catch (err) {
+      showContextError(String(err));
+    }
+  }
+}
+
+function contextRawFromX(clientX) {
+  const rect = ctxTrack.getBoundingClientRect();
+  const tRaw = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return tRaw * 2;
+}
+
+function dragContextSlider(clientX) {
+  ctxRaw = contextRawFromX(clientX);
+  setContextSliderPos(ctxRaw);
+  setContextSliderMarks(Math.round(ctxRaw));
+}
+
+function endContextDrag(cancelled) {
+  if (!ctxDragging) return;
+  ctxDragging = false;
+  ctxRoot.classList.remove('dragging');
+  try {
+    ctxTrack.releasePointerCapture(ctxPointerId);
+  } catch {}
+  ctxPointerId = null;
+  if (cancelled) renderContext();
+  else commitContextLevel(Math.round(ctxRaw));
+}
+
+function renderContextTypes() {
+  ctxScreenshotToggle.checked = settings.auto_context_screenshot_enabled !== false;
+  ctxSelectionToggle.checked = settings.auto_context_selection_enabled !== false;
+  ctxWindowToggle.checked = settings.auto_context_window_enabled !== false;
+}
+
+async function saveContextTypes() {
+  settings.auto_context_screenshot_enabled = ctxScreenshotToggle.checked;
+  settings.auto_context_selection_enabled = ctxSelectionToggle.checked;
+  settings.auto_context_window_enabled = ctxWindowToggle.checked;
+  showContextError('');
+  try {
+    await invoke('set_auto_context_types', {
+      screenshotEnabled: ctxScreenshotToggle.checked,
+      selectionEnabled: ctxSelectionToggle.checked,
+      windowEnabled: ctxWindowToggle.checked,
+    });
+  } catch (err) {
+    showContextError(String(err));
+  }
+}
+
 function renderWindowStep() {
   const screenValue = ['primary', 'active', 'cursor', 'custom'].includes(settings.screen)
     ? settings.screen
@@ -904,6 +1038,9 @@ function renderWindowStep() {
     settings.monitor = monitors[0].id;
   }
   monitorSelect.value = settings.monitor || '';
+  showContextError('');
+  renderContext();
+  renderContextTypes();
 }
 
 function renderPlacementStep() {
@@ -1267,6 +1404,44 @@ function bindEvents() {
 
   screenRadios.forEach((radio) => {
     radio.addEventListener('change', () => onScreenChange(radio));
+  });
+  ctxTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    ctxTrack.focus({ preventScroll: true });
+    try {
+      ctxTrack.setPointerCapture(e.pointerId);
+    } catch {}
+    ctxDragging = true;
+    ctxPointerId = e.pointerId;
+    ctxRoot.classList.add('dragging');
+    dragContextSlider(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (ctxDragging && e.pointerId === ctxPointerId) dragContextSlider(e.clientX);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!ctxDragging || e.pointerId !== ctxPointerId) return;
+    dragContextSlider(e.clientX);
+    endContextDrag(false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (!ctxDragging || e.pointerId !== ctxPointerId) return;
+    endContextDrag(true);
+  });
+  ctxTrack.addEventListener('keydown', (e) => {
+    let next = Math.min(2, Math.max(0, Math.round(Number(settings.auto_context_level) || 0)));
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 2;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    commitContextLevel(next);
+  });
+  [ctxScreenshotToggle, ctxSelectionToggle, ctxWindowToggle].forEach((toggle) => {
+    toggle.addEventListener('change', saveContextTypes);
   });
   monitorSelect.addEventListener('change', () => {
     settings.monitor = monitorSelect.value;

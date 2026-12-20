@@ -496,6 +496,8 @@ pub(crate) struct ModelCapabilities {
     pub supports_streaming: bool,
     pub context_window: Option<u64>,
     pub max_output_tokens: Option<u64>,
+    // Canonical Ping reasoning levels advertised by catalog metadata; empty means unknown.
+    pub reasoning_levels: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -507,6 +509,8 @@ struct CatalogModel {
     capabilities: Option<CapabilityOverrides>,
     #[serde(default)]
     reasoning_mandatory: Option<bool>,
+    #[serde(default)]
+    reasoning_efforts: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -982,7 +986,26 @@ pub(crate) fn heuristic_caps(flavor: PresetFlavor, model_id: &str) -> ModelCapab
         supports_streaming: true,
         context_window: None,
         max_output_tokens: None,
+        reasoning_levels: Vec::new(),
     }
+}
+
+fn canonical_reasoning_levels(efforts: &[String]) -> Vec<String> {
+    let mut has = [false; 4];
+    for effort in efforts {
+        match effort.trim().to_ascii_lowercase().as_str() {
+            "none" | "off" | "disabled" => has[0] = true,
+            "minimal" | "low" => has[1] = true,
+            "medium" => has[2] = true,
+            "high" | "xhigh" | "max" => has[3] = true,
+            _ => {}
+        }
+    }
+    ["disabled", "low", "medium", "high"]
+        .into_iter()
+        .zip(has)
+        .filter_map(|(level, on)| on.then_some(level.to_string()))
+        .collect()
 }
 
 pub(crate) fn resolve_capabilities(
@@ -1098,12 +1121,29 @@ fn build_model_view(
     let default_profile = ModelProfile::default();
     let profile = profile.unwrap_or(&default_profile);
     let heuristic = heuristic_caps(flavor, id);
-    let capabilities = resolve_capabilities(
+    let mut capabilities = resolve_capabilities(
         auto_detect,
         &profile.overrides,
         catalog.and_then(|c| c.capabilities.as_ref()),
         &heuristic,
     );
+    if auto_detect {
+        if let Some(efforts) = catalog.and_then(|c| c.reasoning_efforts.as_ref()) {
+            capabilities.reasoning_levels = canonical_reasoning_levels(efforts);
+        }
+    }
+    let stored_level = ReasoningLevel::parse(&profile.reasoning_level).unwrap_or(ReasoningLevel::Off);
+    let reasoning_level = if !capabilities.reasoning_levels.is_empty()
+        && stored_level != ReasoningLevel::Off
+        && !capabilities
+            .reasoning_levels
+            .iter()
+            .any(|level| level == stored_level.as_str())
+    {
+        ReasoningLevel::Off
+    } else {
+        stored_level
+    };
     ModelView {
         id: id.to_string(),
         alias: profile.alias.clone(),
@@ -1112,10 +1152,7 @@ fn build_model_view(
         visible: profile.visible,
         is_custom: profile.is_custom,
         in_catalog: catalog.is_some(),
-        reasoning_level: ReasoningLevel::parse(&profile.reasoning_level)
-            .unwrap_or(ReasoningLevel::Off)
-            .as_str()
-            .to_string(),
+        reasoning_level: reasoning_level.as_str().to_string(),
         overrides: profile.overrides.clone(),
         capabilities,
     }
@@ -1235,6 +1272,39 @@ fn search_key_view(
     })
 }
 
+fn active_model_supports_web_search(cfg: &Config, cache: &CatalogCache) -> bool {
+    let provider_id = active_provider_id(cfg);
+    let Some(preset) = preset_by_id(&provider_id) else {
+        return false;
+    };
+    let model = active_model_id(cfg, &provider_id);
+    if model.is_empty() {
+        return false;
+    }
+    let saved = cfg.providers.get(&provider_id);
+    let profile = saved.and_then(|p| p.models.get(&model));
+    let default_profile = ModelProfile::default();
+    let profile_ref = profile.unwrap_or(&default_profile);
+    let catalog_model = cache
+        .providers
+        .get(&provider_id)
+        .and_then(|entry| entry.models.iter().find(|m| m.id == model));
+    let heuristic = heuristic_caps(preset.flavor, &model);
+    resolve_capabilities(
+        cfg.auto_detect_capabilities,
+        &profile_ref.overrides,
+        catalog_model.and_then(|m| m.capabilities.as_ref()),
+        &heuristic,
+    )
+    .supports_web_search
+}
+
+fn normalize_web_search_for_active_model(cfg: &mut Config, cache: &CatalogCache) {
+    if cfg.global_web_search && !active_model_supports_web_search(cfg, cache) {
+        cfg.global_web_search = false;
+    }
+}
+
 fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> Result<ProviderState, String> {
     let auto_detect = cfg.auto_detect_capabilities;
     let active_provider = active_provider_id(cfg);
@@ -1256,7 +1326,8 @@ fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> Result<Pr
         .find(|p| p.id == active_provider)
         .and_then(|p| p.models.iter().find(|m| m.id == active_model))
         .is_some_and(|m| m.capabilities.supports_web_search);
-    let effective_web_search = web_search_enabled(cfg.global_web_search, model_supports_search, true);
+    let global_web_search = cfg.global_web_search && model_supports_search;
+    let effective_web_search = web_search_enabled(global_web_search, model_supports_search, true);
     let web_search_engine = SearchEngine::parse(&cfg.web_search_engine)
         .unwrap_or(SearchEngine::Auto)
         .as_str()
@@ -1270,7 +1341,7 @@ fn build_state(app: &AppHandle, cfg: &Config, cache: &CatalogCache) -> Result<Pr
     Ok(ProviderState {
         active_provider,
         active_model,
-        global_web_search: cfg.global_web_search,
+        global_web_search,
         auto_detect,
         effective_web_search,
         web_search_engine,
@@ -1558,11 +1629,31 @@ fn parse_openai_style_models(root: &Value, flavor: PresetFlavor, catalog_is_open
             caps = CapabilityOverrides::default();
         }
         let reasoning_mandatory = item["reasoning"]["mandatory"].as_bool();
+        let reasoning_efforts = item
+            .get("reasoning")
+            .and_then(|r| r.get("supported_efforts"))
+            .or_else(|| item.get("reasoning_efforts"))
+            .and_then(|v| v.as_array())
+            .map(|items| {
+                let mut out: Vec<String> = Vec::new();
+                for item in items {
+                    let Some(raw) = item.as_str() else {
+                        continue;
+                    };
+                    let value = raw.trim().to_ascii_lowercase();
+                    if !value.is_empty() && !out.contains(&value) {
+                        out.push(value);
+                    }
+                }
+                out
+            })
+            .filter(|items| !items.is_empty());
         out.push(CatalogModel {
             id: id.to_string(),
             name,
             capabilities: if caps.is_empty() { None } else { Some(caps) },
             reasoning_mandatory,
+            reasoning_efforts,
         });
     }
     out
@@ -1608,6 +1699,7 @@ fn parse_gemini_models(root: &Value) -> Vec<CatalogModel> {
             name,
             capabilities: if caps.is_empty() { None } else { Some(caps) },
             reasoning_mandatory: None,
+            reasoning_efforts: None,
         });
     }
     out
@@ -1642,6 +1734,7 @@ fn parse_cohere_models(root: &Value) -> Vec<CatalogModel> {
             name: String::new(),
             capabilities: if caps.is_empty() { None } else { Some(caps) },
             reasoning_mandatory: None,
+            reasoning_efforts: None,
         });
     }
     out
@@ -1705,6 +1798,7 @@ pub(crate) struct GenerationPlan {
     pub supports_streaming: bool,
     pub supports_reasoning: bool,
     pub reasoning_level: ReasoningLevel,
+    pub suppress_unverified_reasoning: bool,
     pub effective_web_search: bool,
     pub search_engine: ResolvedEngine,
     pub provider_key: String,
@@ -1758,17 +1852,32 @@ pub(crate) fn prepare_plan(
     let default_profile = ModelProfile::default();
     let profile_ref = profile.unwrap_or(&default_profile);
     let heuristic = heuristic_caps(preset.flavor, &model);
-    let caps = resolve_capabilities(
+    let mut caps = resolve_capabilities(
         cfg.auto_detect_capabilities,
         &profile_ref.overrides,
         catalog_model.and_then(|m| m.capabilities.as_ref()),
         &heuristic,
     );
-    let reasoning_level = if caps.supports_reasoning {
+    if cfg.auto_detect_capabilities {
+        if let Some(efforts) = catalog_model.and_then(|m| m.reasoning_efforts.as_ref()) {
+            caps.reasoning_levels = canonical_reasoning_levels(efforts);
+        }
+    }
+    let mut reasoning_level = if caps.supports_reasoning {
         ReasoningLevel::parse(&profile_ref.reasoning_level).unwrap_or(ReasoningLevel::Off)
     } else {
         ReasoningLevel::Off
     };
+    if !caps.reasoning_levels.is_empty()
+        && reasoning_level != ReasoningLevel::Off
+        && !caps
+            .reasoning_levels
+            .iter()
+            .any(|level| level == reasoning_level.as_str())
+    {
+        reasoning_level = ReasoningLevel::Off;
+    }
+    let suppress_unverified_reasoning = preset.category == "local" || preset.id == CUSTOM_ID;
     let search_engine = resolve_engine(cfg, caps.supports_web_search);
     // Native search needs model support; external engines work with any chat model.
     let search_available = match search_engine {
@@ -1807,6 +1916,7 @@ pub(crate) fn prepare_plan(
         supports_streaming: caps.supports_streaming,
         supports_reasoning: caps.supports_reasoning,
         reasoning_level,
+        suppress_unverified_reasoning,
         effective_web_search,
         search_engine,
         provider_key: provider.api_key.clone(),
@@ -2135,7 +2245,12 @@ pub(crate) async fn refresh_provider_models(
             },
         );
         write_catalog_cache(&app, &cache)?;
-        let cfg = read_config_file(&app)?;
+        let mut cfg = read_config_file(&app)?;
+        let before_web = cfg.global_web_search;
+        normalize_web_search_for_active_model(&mut cfg, &cache);
+        if cfg.global_web_search != before_web {
+            save_config_file(&app, &cfg)?;
+        }
         let _ = app.emit("ping:settings", ());
         build_state(&app, &cfg, &cache)?
     };
@@ -2309,6 +2424,7 @@ pub(crate) fn update_model(
     cfg.active_provider = active_provider;
     cfg.active_model = active_model;
     cfg.model = cfg.active_model.clone();
+    normalize_web_search_for_active_model(&mut cfg, &cache);
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     build_state(&app, &cfg, &cache)
@@ -2404,6 +2520,7 @@ pub(crate) fn set_active_model(
     cfg.active_provider = preset.id.to_string();
     cfg.active_model = model_id;
     cfg.model = cfg.active_model.clone();
+    normalize_web_search_for_active_model(&mut cfg, &cache);
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     build_state(&app, &cfg, &cache)
@@ -2655,6 +2772,7 @@ pub(crate) fn delete_model(
     if !is_active && cfg.model == model_id {
         cfg.model = active_model_id(&cfg, &active_provider);
     }
+    normalize_web_search_for_active_model(&mut cfg, &cache);
     save_config_file(&app, &cfg)?;
     if cache_changed {
         write_catalog_cache(&app, &cache)?;
@@ -2675,9 +2793,10 @@ pub(crate) fn set_provider_options(
     cfg.global_web_search = global_web_search;
     cfg.active_provider = active_provider_id(&cfg);
     cfg.active_model = active_model_id(&cfg, &cfg.active_provider);
+    let cache = read_catalog_cache(&app);
+    normalize_web_search_for_active_model(&mut cfg, &cache);
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
-    let cache = read_catalog_cache(&app);
     build_state(&app, &cfg, &cache)
 }
 
@@ -2785,6 +2904,24 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_active_model_turns_global_web_search_off() {
+        let mut cfg = Config::default();
+        cfg.global_web_search = true;
+        cfg.active_provider = "ollama".into();
+        cfg.active_model = "llama3.2".into();
+        let cache = CatalogCache::default();
+        normalize_web_search_for_active_model(&mut cfg, &cache);
+        assert!(!cfg.global_web_search);
+
+        let mut supported = Config::default();
+        supported.global_web_search = true;
+        supported.active_provider = "openrouter".into();
+        supported.active_model = "openai/gpt-4o".into();
+        normalize_web_search_for_active_model(&mut supported, &cache);
+        assert!(supported.global_web_search);
+    }
+
+    #[test]
     fn catalog_parsers_extract_provider_metadata() {
         let openrouter = json!({
             "data": [{
@@ -2797,7 +2934,7 @@ mod tests {
                     "output_modalities": ["text"]
                 },
                 "supported_parameters": ["reasoning", "include_reasoning", "stream"],
-                "reasoning": { "mandatory": true },
+                "reasoning": { "mandatory": true, "supported_efforts": ["none", "low", "medium", "high"] },
                 "top_provider": { "max_completion_tokens": 65536 }
             }]
         });
@@ -2806,6 +2943,19 @@ mod tests {
         let caps = models[0].capabilities.as_ref().unwrap();
         assert_eq!(models[0].name, "Google: Gemini 2.5 Flash");
         assert_eq!(models[0].reasoning_mandatory, Some(true));
+        assert_eq!(
+            models[0].reasoning_efforts,
+            Some(vec![
+                "none".to_string(),
+                "low".to_string(),
+                "medium".to_string(),
+                "high".to_string()
+            ])
+        );
+        assert_eq!(
+            canonical_reasoning_levels(models[0].reasoning_efforts.as_ref().unwrap()),
+            vec!["disabled", "low", "medium", "high"]
+        );
         assert_eq!(caps.supports_images, Some(true));
         assert_eq!(caps.supports_files, Some(true));
         assert_eq!(caps.supports_video, Some(true));

@@ -45,6 +45,10 @@ pub(crate) fn app_matches(app: &ContextApp, exe: &str) -> bool {
     !app.exe.is_empty() && app.exe.eq_ignore_ascii_case(&exe_key(exe))
 }
 
+pub(crate) fn is_desktop_window(exe: &str, class: &str) -> bool {
+    exe_key(exe) == "explorer.exe" && matches!(class, "Progman" | "WorkerW")
+}
+
 pub(crate) fn context_allowed(
     level: u8,
     exe: &str,
@@ -589,13 +593,20 @@ mod win {
             if !super::context_allowed(level, &exe, whitelist, blacklist) {
                 return ForegroundContext::default();
             }
+            let class = window_class(hwnd);
+            if super::is_desktop_window(&exe, &class) {
+                // Desktop has no meaningful window context, but screenshot/other parts may still apply.
+                return ForegroundContext {
+                    allowed: true,
+                    ..Default::default()
+                };
+            }
             let title = if capture_window {
                 window_title(hwnd)
             } else {
                 String::new()
             };
             let selected = if capture_selection {
-                let class = window_class(hwnd);
                 match selected_text_uia() {
                     UiaSelection::Text(text) => Some(text),
                     UiaSelection::Empty => None,
@@ -1053,6 +1064,15 @@ mod tests {
         assert!(!context_allowed(2, "code.exe", &white, &black));
         assert!(context_allowed(2, "notepad.exe", &white, &black));
         assert!(!context_allowed(2, "chrome.exe", &white, &black));
+    }
+
+    #[test]
+    fn desktop_window_is_detected_by_explorer_class() {
+        assert!(is_desktop_window("explorer.exe", "Progman"));
+        assert!(is_desktop_window("EXPLORER.EXE", "WorkerW"));
+        assert!(!is_desktop_window("explorer.exe", "CabinetWClass"));
+        assert!(!is_desktop_window("notepad.exe", "Progman"));
+        assert!(!is_desktop_window("", "Progman"));
     }
 
     #[test]

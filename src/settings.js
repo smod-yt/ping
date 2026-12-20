@@ -2508,6 +2508,15 @@ function reasoningLabel(level) {
   return t(`settings.providers.reasoning.${REASONING_LEVELS.includes(level) ? level : 'off'}`);
 }
 
+function reasoningLevelsFor(model) {
+  const meta = Array.isArray(model?.capabilities?.reasoning_levels)
+    ? model.capabilities.reasoning_levels
+    : [];
+  return meta.length
+    ? REASONING_LEVELS.filter((level) => level === 'off' || meta.includes(level))
+    : REASONING_LEVELS;
+}
+
 function formatTokenNumber(value) {
   try {
     return Number(value).toLocaleString(I18n.code || undefined);
@@ -2692,10 +2701,11 @@ function renderSecretStatus() {
 
 function renderProviderFlags() {
   if (!providersState) return;
-  webSearchToggle.checked = providersState.global_web_search === true;
-  webSearchState.textContent = providersState.global_web_search
-    ? t('settings.on')
-    : t('settings.off');
+  const provider = selectedProvider();
+  const active = provider?.models.find((m) => m.id === providersState.active_model);
+  webSearchToggle.checked =
+    providersState.global_web_search === true && Boolean(active?.capabilities?.supports_web_search);
+  webSearchState.textContent = webSearchToggle.checked ? t('settings.on') : t('settings.off');
   autoDetectToggle.checked = providersState.auto_detect === true;
   autoDetectState.textContent = providersState.auto_detect
     ? t('settings.providers.auto_detect_on')
@@ -2734,14 +2744,12 @@ function renderProviderFlags() {
     const shortEngine = engine === 'parallel' || engine === 'exa'
       ? (engine === 'parallel' ? 'Parallel' : 'Exa')
       : t(`settings.providers.search_engine_short_${engine}`);
-    providerSearchSummary.textContent = providersState.global_web_search
+    providerSearchSummary.textContent = webSearchToggle.checked
       ? t('settings.providers.summary_search_on', { engine: shortEngine })
       : t('settings.providers.summary_off');
-    providerSearchSummary.classList.toggle('on', providersState.global_web_search === true);
+    providerSearchSummary.classList.toggle('on', webSearchToggle.checked);
   }
 
-  const provider = selectedProvider();
-  const active = provider?.models.find((m) => m.id === providersState.active_model);
   const nativeOk = Boolean(active && active.capabilities.supports_web_search);
   const hasParallel = Boolean(parallel.has_key);
   const hasExa = Boolean(exa.has_key);
@@ -3336,13 +3344,14 @@ function buildModelEditor(provider, model) {
   editor.append(aliasField);
 
   const levelSelect = document.createElement('select');
-  REASONING_LEVELS.forEach((level) => {
+  const reasoningLevels = reasoningLevelsFor(model);
+  reasoningLevels.forEach((level) => {
     const option = document.createElement('option');
     option.value = level;
     option.textContent = reasoningLabel(level);
     levelSelect.append(option);
   });
-  levelSelect.value = REASONING_LEVELS.includes(model.reasoning_level) ? model.reasoning_level : 'off';
+  levelSelect.value = reasoningLevels.includes(model.reasoning_level) ? model.reasoning_level : 'off';
   levelSelect.disabled = !caps.supports_reasoning;
   levelSelect.addEventListener('change', () =>
     updateModel(provider.id, model.id, { reasoning_level: levelSelect.value }),
