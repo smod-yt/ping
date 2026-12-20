@@ -60,13 +60,17 @@ const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 
 const t = I18n.t;
-const { evaluateExpression, linkCitations } = window.PingPure;
+const { evaluateExpression, linkCitations, formatContextBlock, screenshotHotkeyPlan } = window.PingPure;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
 
 let calculatorOn = true;
 let voiceInputOn = true;
 let voiceLanguage = '';
 let closeProtection = 3;
+let screenshotHotkeyEnabled = true;
+let screenshotRegionHotkeyEnabled = true;
+let screenshotHotkeyAction = 'add';
+let autoContextEpoch = null;
 let pendingAttachments = [];
 let attachSeq = 0;
 let menuOpen = null;
@@ -117,6 +121,11 @@ function syncSettings() {
       voiceInputOn = settings.voice_input !== false;
       voiceLanguage = settings.voice_language || '';
       closeProtection = Math.min(4, Math.max(1, Number(settings.close_protection) || 3));
+      screenshotHotkeyEnabled = settings.screenshot_hotkey_enabled !== false;
+      screenshotRegionHotkeyEnabled = settings.screenshot_region_hotkey_enabled !== false;
+      screenshotHotkeyAction = ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
+        ? settings.screenshot_hotkey_action
+        : 'add';
       updateCalc();
       applyVoiceButton();
       syncProtected();
@@ -166,6 +175,7 @@ function clearAttachments() {
 function createMediaThumb(att) {
   const el = document.createElement('div');
   el.className = 'attachment-thumb';
+  if (att.autoContext) el.classList.add('auto-context');
   el.tabIndex = 0;
   el.setAttribute('role', 'button');
   el.title = t('main.attach_open');
@@ -197,11 +207,26 @@ function renderAttachments() {
   attachmentsEl.hidden = pendingAttachments.length === 0;
   pendingAttachments.forEach((att) => {
     let el;
-    if (att.kind === 'image' || att.kind === 'video') {
+    if (att.kind === 'context') {
+      const label =
+        att.contextType === 'selected'
+          ? t('main.context_selected_text')
+          : t('main.context_active_window');
+      el = document.createElement('div');
+      el.className = 'attachment-chip auto-context';
+      const badge = document.createElement('span');
+      badge.className = 'attachment-badge';
+      badge.textContent = t('main.context_badge');
+      const name = document.createElement('span');
+      name.className = 'attachment-name';
+      name.textContent = label;
+      el.append(badge, name);
+    } else if (att.kind === 'image' || att.kind === 'video') {
       el = createMediaThumb(att);
     } else {
       el = document.createElement('div');
       el.className = 'attachment-chip';
+      if (att.autoContext) el.classList.add('auto-context');
       const badge = document.createElement('span');
       badge.className = 'attachment-badge';
       badge.textContent = (String(att.name).split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
@@ -245,16 +270,19 @@ function addAttachmentData(payload) {
   if (!payload || typeof payload.data !== 'string') return;
   const kind = ['image', 'file', 'audio', 'video'].includes(payload.kind) ? payload.kind : null;
   if (!kind) return;
-  showAttachError('');
+  const fail = (message) => {
+    if (!payload.silent) showAttachError(message);
+  };
+  if (!payload.silent) showAttachError('');
   const name = String(payload.name || 'attachment');
   const mime = String(payload.mime || 'application/octet-stream');
   const size = Number(payload.size) > 0 ? Number(payload.size) : dataUrlSize(payload.data);
-  if (pendingAttachments.length >= ATTACH_MAX_FILES) {
-    showAttachError(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
+  if (pendingAttachments.filter((att) => att.kind !== 'context').length >= ATTACH_MAX_FILES) {
+    fail(t('main.attach_error_count', { max: ATTACH_MAX_FILES }));
     return;
   }
   if (size > ATTACH_MAX_SIZE) {
-    showAttachError(
+    fail(
       t('main.attach_error_size', {
         name,
         max: Math.round(ATTACH_MAX_SIZE / 1048576),
@@ -264,7 +292,7 @@ function addAttachmentData(payload) {
   }
   const total = pendingAttachments.reduce((sum, att) => sum + att.size, 0) + size;
   if (total > ATTACH_MAX_TOTAL) {
-    showAttachError(t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }));
+    fail(t('main.attach_error_total', { max: Math.round(ATTACH_MAX_TOTAL / 1048576) }));
     return;
   }
   const previewUrl = kind === 'image' || kind === 'video' ? payload.data : '';
@@ -276,10 +304,66 @@ function addAttachmentData(payload) {
     size,
     data: payload.data,
     previewUrl,
+    autoContext: payload.autoContext === true,
+    isScreenshot: payload.isScreenshot === true,
   });
   renderAttachments();
   disarmClose();
   syncProtected();
+}
+
+function addContextAttachment(entry) {
+  showAttachError('');
+  const contextType = entry.contextType === 'selected' ? 'selected' : 'window';
+  const label =
+    contextType === 'selected' ? t('main.context_selected_text') : t('main.context_active_window');
+  pendingAttachments.push({
+    id: ++attachSeq,
+    kind: 'context',
+    contextType,
+    text: String(entry.text || ''),
+    windowTitle: String(entry.windowTitle || ''),
+    processName: String(entry.processName || ''),
+    name: label,
+    size: 0,
+    autoContext: true,
+    isScreenshot: false,
+  });
+  renderAttachments();
+  syncProtected();
+}
+
+function removeScreenshots() {
+  const keep = [];
+  for (const att of pendingAttachments) {
+    if (!att.isScreenshot) {
+      keep.push(att);
+      continue;
+    }
+    if (att.previewUrl && att.previewUrl.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl);
+  }
+  pendingAttachments = keep;
+  renderAttachments();
+  syncProtected();
+}
+
+function addScreenshotAttachment(data, { hotkey = false, autoContext = false } = {}) {
+  if (typeof data !== 'string' || !data.startsWith('data:image/png;base64,')) return;
+  if (hotkey) {
+    const plan = screenshotHotkeyPlan(pendingAttachments, screenshotHotkeyAction);
+    if (plan.remove) removeScreenshots();
+    if (!plan.add) return;
+  }
+  addAttachmentData({
+    kind: 'image',
+    mime: 'image/png',
+    name: screenshotName(),
+    size: dataUrlSize(data),
+    data,
+    autoContext,
+    isScreenshot: true,
+    silent: autoContext,
+  });
 }
 
 function openAttachmentPreview(att) {
@@ -685,7 +769,7 @@ function isProtected() {
   if (
     recognition !== null ||
     (input.value.trim() !== '' && calcFor(input.value) === null) ||
-    pendingAttachments.length > 0
+    pendingAttachments.some((att) => !att.autoContext)
   ) {
     return true;
   }
@@ -1013,14 +1097,38 @@ function showError(message) {
 
 async function send() {
   const text = input.value.trim();
-  const files = pendingAttachments.map((att) => ({
-    kind: att.kind,
-    mime: att.mime,
-    name: att.name,
-    size: att.size,
-    data: att.data,
-  }));
-  if ((!text && !files.length) || busy) return;
+  const contextAttachments = pendingAttachments.filter((att) => att.kind === 'context');
+  const files = pendingAttachments
+    .filter((att) => att.kind !== 'context')
+    .map((att) => ({
+      kind: att.kind,
+      mime: att.mime,
+      name: att.name,
+      size: att.size,
+      data: att.data,
+      autoContext: att.autoContext === true,
+      isScreenshot: att.isScreenshot === true,
+    }));
+  const selectedText = contextAttachments
+    .filter((att) => att.contextType === 'selected' && att.text)
+    .map((att) => att.text)
+    .join('\n');
+  const windowContext = contextAttachments.find((att) => att.contextType === 'window');
+  const contextText = formatContextBlock(
+    {
+      selectedText,
+      windowTitle: windowContext?.windowTitle || '',
+      processName: windowContext?.processName || '',
+    },
+    {
+      header: t('context.prompt_title'),
+      selected: t('context.selected_text'),
+      activeWindow: t('context.active_window'),
+      windowTitle: t('context.window_title'),
+      processName: t('context.process_name'),
+    },
+  );
+  if ((!text && !files.length && !contextText) || busy) return;
   if (text && calcFor(text) !== null) return;
   disarmClose();
   stopListening();
@@ -1031,9 +1139,10 @@ async function send() {
   updateCalc();
   clearAttachments();
   stickToBottom = true;
-  let userContent = text;
+  let userContent;
   if (files.length) {
     userContent = [];
+    if (contextText) userContent.push({ type: 'text', text: contextText });
     if (text) userContent.push({ type: 'text', text });
     files.forEach((file) =>
       userContent.push({
@@ -1043,6 +1152,8 @@ async function send() {
         data: file.data,
       }),
     );
+  } else {
+    userContent = [contextText, text].filter(Boolean).join('\n');
   }
   const userMessage = { role: 'user', content: userContent };
   messages.push(userMessage);
@@ -1051,9 +1162,18 @@ async function send() {
   card.className = 'prompt';
   if (text) card.classList.add('has-text');
   card.textContent = text;
-  if (files.length) {
+  if (files.length || contextAttachments.length) {
     const namesEl = document.createElement('div');
     namesEl.className = 'prompt-files';
+    contextAttachments.forEach((att) => {
+      const chip = document.createElement('span');
+      chip.className = 'prompt-file auto-context';
+      chip.textContent =
+        att.contextType === 'selected'
+          ? t('main.context_selected_text')
+          : t('main.context_active_window');
+      namesEl.append(chip);
+    });
     files.forEach((file) => {
       if (file.kind === 'image' || file.kind === 'video') {
         namesEl.append(createMediaThumb(file));
@@ -1061,6 +1181,7 @@ async function send() {
       }
       const chip = document.createElement('span');
       chip.className = 'prompt-file';
+      if (file.autoContext) chip.classList.add('auto-context');
       chip.textContent = file.name;
       namesEl.append(chip);
     });
@@ -1107,7 +1228,8 @@ async function send() {
   }
 }
 
-function reset() {
+function reset(epoch) {
+  autoContextEpoch = typeof epoch === 'number' ? epoch : null;
   stopListening();
   disarmClose();
   clearTimeout(flashToastTimer);
@@ -1265,6 +1387,21 @@ window.addEventListener('keydown', (e) => {
       copyText(result);
     }
   }
+  if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && !e.repeat) {
+    if (e.shiftKey) {
+      if (screenshotRegionHotkeyEnabled) {
+        e.preventDefault();
+        invoke('open_screenshot_overlay', { viaHotkey: true }).catch((err) =>
+          showAttachError(String(err)),
+        );
+      }
+    } else if (screenshotHotkeyEnabled) {
+      e.preventDefault();
+      invoke('take_screenshot', { region: null, viaHotkey: true }).catch((err) =>
+        showAttachError(String(err)),
+      );
+    }
+  }
 });
 
 listen('ping:confirm', requestClose);
@@ -1301,15 +1438,41 @@ listen('ping:sources', (event) => {
 });
 
 listen('ping:screenshot', (event) => {
-  const data = event.payload;
-  if (typeof data !== 'string' || !data.startsWith('data:image/png;base64,')) return;
-  addAttachmentData({
-    kind: 'image',
-    mime: 'image/png',
-    name: screenshotName(),
-    size: dataUrlSize(data),
-    data,
-  });
+  addScreenshotAttachment(event.payload);
+});
+
+listen('ping:screenshot-hotkey', (event) => {
+  addScreenshotAttachment(event.payload, { hotkey: true });
+});
+
+listen('ping:auto-context', async (event) => {
+  const payload = event.payload;
+  if (!payload || payload.allowed !== true) return;
+  const epoch = payload.epoch;
+  if (typeof epoch === 'number' && autoContextEpoch !== null && epoch !== autoContextEpoch) return;
+  if (payload.selectedText) {
+    addContextAttachment({ contextType: 'selected', text: String(payload.selectedText) });
+  }
+  if (payload.windowTitle || payload.processName) {
+    addContextAttachment({
+      contextType: 'window',
+      windowTitle: String(payload.windowTitle || ''),
+      processName: String(payload.processName || ''),
+    });
+  }
+  if (
+    typeof payload.screenshot === 'string' &&
+    payload.screenshot.startsWith('data:image/png;base64,')
+  ) {
+    let supported = true;
+    try {
+      const qs = await invoke('get_quick_settings');
+      supported = attachmentSupportedByModel(qs, 'image', 'image/png');
+    } catch {}
+    if (typeof epoch === 'number' && autoContextEpoch !== null && epoch !== autoContextEpoch) return;
+    if (!supported) return;
+    addScreenshotAttachment(payload.screenshot, { autoContext: true });
+  }
 });
 
 listen('ping:menu_state', (event) => {
@@ -1337,7 +1500,7 @@ listen('ping:error', (event) => {
   showError(event.payload);
 });
 
-listen('ping:reset', reset);
+listen('ping:reset', (event) => reset(event && event.payload));
 listen('ping:settings', syncSettings);
 listen('ping:theme', (event) => {
   Theme.apply(event.payload);

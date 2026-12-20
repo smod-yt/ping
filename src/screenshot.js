@@ -57,7 +57,7 @@ window.addEventListener('mouseup', (e) => {
     width: width / window.innerWidth,
     height: height / window.innerHeight,
   };
-  invoke('take_screenshot', { region }).catch(cancel);
+  invoke('take_screenshot', { region, viaHotkey: false }).catch(cancel);
 });
 
 window.addEventListener('keydown', (e) => {

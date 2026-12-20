@@ -14,7 +14,8 @@ Ping is a lightweight assistant for Windows: press the global hotkey (`Ctrl+Spac
 - **Providers and models** — 17 built-in presets (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, Groq, Together AI, Fireworks AI, Hugging Face, Cerebras, Perplexity, xAI, Mistral, Cohere, Ollama, LM Studio, vLLM) plus a custom provider with five protocols. Per-model profiles, capability auto-detection, reasoning levels, cached model catalog and a connection test. API keys are stored in Windows Credential Manager (with a DPAPI-encrypted fallback), never in plain text.
 - **Streaming answers** — sanitized Markdown, syntax-highlighted code with copy buttons, collapsible reasoning, and follow-up questions within the session. The window grows with the answer up to 72% of the screen height, then scrolls.
 - **Web search** — native provider search or external Parallel/Exa engines, a collapsible streamed search log, source chips and clickable citations. Off by default.
-- **Attachments and quick settings** — attach files, photos, video and audio via `+` or `Ctrl+V`, or take a full-screen / selected-area screenshot (Windows); previews are kept in sent messages. The quick settings panel switches provider, model, reasoning level, web search, calculator and voice input.
+- **Automatic context** — off by default: on invocation Ping can attach a screen screenshot, selected text and the active window title/process to the next request. Choose the context level (off, simple, strict) and shared application whitelist/blacklist; blacklisted windows are excluded from automatic screenshots, and automatic attachments are marked with an accent outline. Configure it in **Settings → Automatic context**.
+- **Attachments and quick settings** — attach files, photos, video and audio via `+` or `Ctrl+V`, or take a full-screen / selected-area screenshot (Windows); previews are kept in sent messages. While Ping is focused, `Ctrl+S` and `Ctrl+Shift+S` take screenshots (can be disabled; the screenshot action can add, replace or remove). The quick settings panel switches provider, model, reasoning level, web search, calculator and voice input.
 - **Voice input and calculator** — dictation via Web Speech API in the chosen language (also triggered by its own hotkey) and inline arithmetic right in the input bar.
 - **Themes and localization** — ten built-in themes in dark and light variants, plus an editable Custom theme and JSONC user themes; built-in Russian and English plus JSONC user languages; live theme editor with contrast warnings.
 - **Window behavior** — choose the screen and position, accidental-close protection (4 levels), tray icon, optional autostart, and a stop button during generation. Native Rust/Tauri core: near-zero CPU in the tray and about 90–130 MB of RAM (mostly WebView2).
@@ -43,7 +44,7 @@ Install a newer version over the existing one with the same installer type — y
 
 ## Configuration
 
-Everything is configured in **Settings** (tray icon → **Settings**, with search via `Ctrl+F`): providers and models, API keys, web search, system prompt, hotkeys, voice input, window and screen, startup, themes and localization.
+Everything is configured in **Settings** (tray icon → **Settings**, with search via `Ctrl+F`): providers and models, API keys, web search, system prompt, hotkeys, voice input, automatic context and its application lists, window and screen, startup, themes and localization.
 
 On first launch Ping creates `%APPDATA%\ping.desktop\config.json`; the file is re-read on every request, so most edits apply without a restart (hotkey edits in the file require one). API keys are kept only in secure storage, sent only to their own provider or search API, and redacted from errors; legacy plaintext keys are migrated automatically. The model catalog cache lives in `%APPDATA%\ping.desktop\models-cache.json`.
 
@@ -62,11 +63,13 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 | Close window | `Esc`, click outside, or the hotkey |
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Attach files, media or take a screenshot | `+` button in the input bar |
+| Screenshot screen / selected area (while Ping is focused) | `Ctrl+S` / `Ctrl+Shift+S` in the input window |
 | Paste attachment | `Ctrl+V` in the input field |
 | Quick settings (provider, model, reasoning, search, calculator, voice) | Sliders button in the input bar |
 | Open settings / search settings | Tray icon → **Settings** / `Ctrl+F` |
 | Run the setup wizard again | **Settings → Other → Setup wizard** |
-| Change hotkeys or voice input | **Settings → Input** |
+| Change hotkeys, screenshot hotkeys or voice input | **Settings → Input** |
+| Configure automatic context and app lists | **Settings → Automatic context** |
 | Change screen, position or close protection | **Settings → Window & screen** |
 | Toggle autostart | **Settings → Startup** or tray → **Autostart** |
 

@@ -134,5 +134,29 @@
       .join('\n');
   }
 
-  return { evaluateExpression, parseHeadersText, linkCitations };
+  // Builds the automatic-context block prepended to the user's message; empty when there is no context.
+  function formatContextBlock(ctx, labels) {
+    const selected = String(ctx?.selectedText || '').trim();
+    const title = String(ctx?.windowTitle || '').trim();
+    const processName = String(ctx?.processName || '').trim();
+    const lines = [];
+    if (selected) lines.push(labels.selected.replace('{text}', selected));
+    if (title || processName) {
+      lines.push(labels.activeWindow);
+      if (title) lines.push(labels.windowTitle.replace('{title}', title));
+      if (processName) lines.push(labels.processName.replace('{name}', processName));
+    }
+    if (!lines.length) return '';
+    return [labels.header, ...lines].join('\n');
+  }
+
+  // Decides how a screenshot hotkey should update the pending screenshot attachment(s).
+  function screenshotHotkeyPlan(attachments, action) {
+    const hasScreenshot = attachments.some((att) => att && att.isScreenshot);
+    if (action === 'replace' && hasScreenshot) return { remove: true, add: true };
+    if (action === 'remove') return { remove: hasScreenshot, add: !hasScreenshot };
+    return { remove: false, add: true };
+  }
+
+  return { evaluateExpression, parseHeadersText, linkCitations, formatContextBlock, screenshotHotkeyPlan };
 });

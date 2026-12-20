@@ -10,8 +10,12 @@
         "desc": "Customization: colors, sizes and interface fonts.",
         "title": "Appearance"
       },
+      "context": {
+        "desc": "Automatic screen, selected text and active window context when Ping is invoked.",
+        "title": "Automatic context"
+      },
       "input": {
-        "desc": "Invocation hotkeys, calculator mode and voice input.",
+        "desc": "Invocation hotkeys, screenshot hotkeys, calculator mode and voice input.",
         "title": "Input"
       },
       "language": {
@@ -42,6 +46,14 @@
       "delete": "Delete",
       "replace": "Replace"
     },
+    // Automatic context prepended to the user's message
+    "context": {
+      "active_window": "Active window:",
+      "process_name": "- Process name: {name}",
+      "prompt_title": "User context:",
+      "selected_text": "Selected text: {text}",
+      "window_title": "- Window title: {title}"
+    },
     // Errors and validation
     // Attachment input kinds
     "attachment": {
@@ -61,6 +73,10 @@
       "config_missing": "Set api_key and model in {path}",
       "config_read": "Could not read the configuration: {err}",
       "config_save": "Could not save the configuration: {err}",
+      "context_app_duplicate": "Application “{exe}” is already in this list.",
+      "context_app_exe": "Enter a valid executable file name.",
+      "context_app_path": "Enter the full path to an existing executable file.",
+      "context_list": "Unknown application list.",
       "empty": "The model returned an empty response",
       "hotkey_assign": "Failed to assign the combination: {err}",
       "hotkey_conflict": "This key combination is already assigned to the other hotkey.",
@@ -131,6 +147,7 @@
       "secret_store": "Could not save the API key in secure storage.",
       "secret_unavailable": "Secure storage is unavailable: neither the system keyring nor the DPAPI fallback could be accessed.",
       "screenshot": "Could not take a screenshot.",
+      "screenshot_action": "Unknown screenshot action.",
       "preview": "Could not open the file.",
       "system_prompt_long": "System message is too long (maximum {max} characters).",
       "timeout": "The model did not respond within 90 seconds. Try another model or retry later."
@@ -223,6 +240,9 @@
       "attach_screenshot_screen": "Screenshot screen",
       "attach_screenshot_region": "Screenshot selected area",
       "attach_open": "Open in system viewer",
+      "context_active_window": "Active window",
+      "context_badge": "AC",
+      "context_selected_text": "Selected text",
       "quick_unavailable": "Not available for the selected model",
       "screenshot_hint": "Select an area · Esc to cancel",
       "code_copy": "Copy",
@@ -279,6 +299,48 @@
     },
     // Settings window
     "settings": {
+      "auto_context": {
+        "add_app": "Add application",
+        "already_added": "Already in this list",
+        "blacklist_hint": "Context is not taken from these applications, and their windows are excluded from the automatic screenshot.",
+        "blacklist_title": "Blacklist",
+        "level": "Level {level}",
+        "level_1": {
+          "desc": "Automatic context is off: nothing is added to requests, even for whitelisted applications.",
+          "name": "Off",
+          "short": "Off"
+        },
+        "level_2": {
+          "desc": "Context is added for applications that are not in the blacklist, and for whitelisted applications.",
+          "name": "Simple",
+          "short": "Simple"
+        },
+        "level_3": {
+          "desc": "Context is added only for whitelisted applications. Blacklisted and unlisted applications get no context.",
+          "name": "Strict",
+          "short": "Strict"
+        },
+        "level_hint": "When automatic context is added to requests. The application lists below are shared by the screen screenshot, selected text and active window context.",
+        "level_title": "Context level",
+        "lists_hint": "The whitelist enables context only for selected applications in strict mode. No context is taken from blacklisted applications, and their windows are excluded from the automatic screenshot. If an application is in both lists, the blacklist wins.",
+        "lists_title": "Application whitelist and blacklist",
+        "list_empty": "The list is empty.",
+        "loading": "Loading…",
+        "manual_add": "Add by path",
+        "manual_hint": "Fallback option if the application was not found in active windows or the device list.",
+        "manual_label": "Path to executable",
+        "manual_placeholder": "C:\\Program Files\\App\\app.exe",
+        "no_apps": "Nothing found.",
+        "picker_title_black": "Add to blacklist",
+        "picker_title_white": "Add to whitelist",
+        "remove_app": "Remove from list",
+        "tab_apps": "Applications on this device",
+        "tab_manual": "Specify path",
+        "tab_windows": "Active windows",
+        "valuetext": "Level {level} — {name}",
+        "whitelist_hint": "Used in strict mode: context is added only for these applications.",
+        "whitelist_title": "Whitelist"
+      },
       "calculator": {
         "hint": "Show arithmetic results right in the input field and don't send them to the model.",
         "off": "Off",
@@ -494,6 +556,20 @@
       "screen": {
         "hint": "Which monitor to open the window on.",
         "title": "Invocation screen"
+      },
+      "screenshot_action": {
+        "add": "Add",
+        "hint": "What to do with a screenshot taken by hotkey: add it, replace the existing one, or remove it on a repeated press.",
+        "label": "Action",
+        "remove": "Remove (toggle)",
+        "replace": "Replace",
+        "title": "Screenshot action"
+      },
+      "screenshot_hotkeys": {
+        "hint": "Work while the Ping window is focused so other applications do not intercept the shortcuts.",
+        "region": "Ctrl + Shift + S — screenshot selected area",
+        "screen": "Ctrl + S — screenshot whole screen",
+        "title": "Screenshot hotkeys"
       },
       "load_error": "Could not load settings: {err}",
       "retry": "Retry",

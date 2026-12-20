@@ -223,9 +223,9 @@ attachMenu.addEventListener('click', async (e) => {
   }
   try {
     if (action === 'screen') {
-      await invoke('take_screenshot', { region: null });
+      await invoke('take_screenshot', { region: null, viaHotkey: false });
     } else if (action === 'region') {
-      await invoke('open_screenshot_overlay');
+      await invoke('open_screenshot_overlay', { viaHotkey: false });
     }
   } catch (err) {
     await emitAttachError(String(err));

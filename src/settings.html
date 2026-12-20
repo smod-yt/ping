@@ -73,6 +73,13 @@
               </svg>
               <span data-i18n="cat.language.title">Локализация</span>
             </button>
+            <button class="cat" data-cat="context" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+              <span data-i18n="cat.context.title">Автоматический контекст</span>
+            </button>
             <button class="cat" data-cat="providers" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />
@@ -395,6 +402,34 @@
                 <button id="voice-hotkey-btn" class="hotkey" type="button"><span id="voice-hotkey-value">Ctrl+Shift+Space</span></button>
                 <p id="voice-hotkey-error" class="setting-error" role="alert" hidden></p>
               </section>
+              <section class="setting-group" data-cat="input" data-setting="screenshot_hotkeys">
+                <h2 class="setting-title" data-i18n="settings.screenshot_hotkeys.title">Горячие клавиши скриншотов</h2>
+                <p class="setting-hint" data-i18n="settings.screenshot_hotkeys.hint">Работают, когда окно Ping в фокусе, чтобы другие приложения не перехватывали сочетания.</p>
+                <div class="setting-switches">
+                  <label class="switch">
+                    <input type="checkbox" id="screenshot-hotkey-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.screenshot_hotkeys.screen">Ctrl + S — скриншот всего экрана</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="screenshot-region-hotkey-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.screenshot_hotkeys.region">Ctrl + Shift + S — скриншот выбранной области</span>
+                  </label>
+                </div>
+              </section>
+              <section class="setting-group" data-cat="input" data-setting="screenshot_action">
+                <h2 class="setting-title" data-i18n="settings.screenshot_action.title">Действие при скриншоте</h2>
+                <p class="setting-hint" data-i18n="settings.screenshot_action.hint">Что делать со скриншотом, полученным по горячей клавише: добавлять, заменять существующий или удалять его при повторном нажатии.</p>
+                <label class="field">
+                  <span data-i18n="settings.screenshot_action.label">Действие</span>
+                  <select id="screenshot-action-select">
+                    <option value="add" data-i18n="settings.screenshot_action.add">Добавлять</option>
+                    <option value="replace" data-i18n="settings.screenshot_action.replace">Заменять</option>
+                    <option value="remove" data-i18n="settings.screenshot_action.remove">Удалять (переключение)</option>
+                  </select>
+                </label>
+              </section>
               <section class="setting-group" data-cat="input" data-setting="calculator">
                 <h2 class="setting-title" data-i18n="settings.calculator.title">Режим калькулятора</h2>
                 <p class="setting-hint" data-i18n="settings.calculator.hint">Показывать результат арифметических выражений прямо в поле ввода и не отправлять их модели.</p>
@@ -514,6 +549,69 @@
                   <p id="voice-lang-error" class="setting-error" role="alert" hidden></p>
                   <p id="voice-lang-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
                 </div>
+              </section>
+              <section class="setting-group" data-cat="context" data-setting="auto_context_level">
+                <h2 class="setting-title" data-i18n="settings.auto_context.level_title">Уровень контекста</h2>
+                <p class="setting-hint" data-i18n="settings.auto_context.level_hint">Когда автоматический контекст добавляется к запросу. Списки приложений ниже общие для скриншота экрана, выделенного текста и активного окна.</p>
+                <div class="level-slider" id="context-level">
+                  <div class="level-now">
+                    <div class="level-now-head">
+                      <span id="ctx-level" class="level-now-level"></span>
+                      <strong id="ctx-name" class="level-now-name"></strong>
+                    </div>
+                    <p id="ctx-desc" class="level-now-desc"></p>
+                  </div>
+                  <div class="level-control">
+                    <div
+                      class="level-track level-track-3"
+                      id="ctx-track"
+                      role="slider"
+                      tabindex="0"
+                      aria-label="Уровень контекста"
+                      data-i18n-aria-label="settings.auto_context.level_title"
+                      aria-valuemin="1"
+                      aria-valuemax="3"
+                      aria-valuenow="1"
+                    >
+                      <div class="level-rail" aria-hidden="true"></div>
+                      <div class="level-fill" id="ctx-fill" aria-hidden="true"></div>
+                      <span class="level-dot" data-level="1" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="2" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="3" aria-hidden="true"></span>
+                      <div class="level-thumb" id="ctx-thumb" aria-hidden="true"></div>
+                    </div>
+                    <div class="level-labels" id="ctx-labels" aria-hidden="true">
+                      <span data-level="1" style="--p: 0" data-i18n="settings.auto_context.level_1.short">Выкл</span>
+                      <span data-level="2" style="--p: 0.5" data-i18n="settings.auto_context.level_2.short">Простой</span>
+                      <span data-level="3" style="--p: 1" data-i18n="settings.auto_context.level_3.short">Строгий</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section class="setting-group" data-cat="context" data-setting="auto_context_lists">
+                <h2 class="setting-title" data-i18n="settings.auto_context.lists_title">Белый и чёрный списки приложений</h2>
+                <p class="setting-hint" data-i18n="settings.auto_context.lists_hint">Белый список включает контекст только для выбранных приложений в строгом режиме. Из приложений чёрного списка контекст не берётся, а их окна не попадают на автоматический скриншот. Если приложение есть в обоих списках, приоритет у чёрного.</p>
+                <div class="context-lists">
+                  <div class="context-list-card">
+                    <div class="context-list-head">
+                      <h3 class="context-list-title" data-i18n="settings.auto_context.whitelist_title">Белый список</h3>
+                      <button id="ctx-add-white" class="ghost-btn" type="button" data-i18n="settings.auto_context.add_app">Добавить приложение</button>
+                    </div>
+                    <p class="setting-hint" data-i18n="settings.auto_context.whitelist_hint">Используется в строгом режиме: контекст добавляется только для этих приложений.</p>
+                    <div class="context-app-list" id="ctx-white-list"></div>
+                    <p class="context-list-empty" id="ctx-white-empty" data-i18n="settings.auto_context.list_empty">Список пока пуст.</p>
+                  </div>
+                  <div class="context-list-card">
+                    <div class="context-list-head">
+                      <h3 class="context-list-title" data-i18n="settings.auto_context.blacklist_title">Чёрный список</h3>
+                      <button id="ctx-add-black" class="ghost-btn" type="button" data-i18n="settings.auto_context.add_app">Добавить приложение</button>
+                    </div>
+                    <p class="setting-hint" data-i18n="settings.auto_context.blacklist_hint">Контекст из этих приложений не берётся, а их окна исключаются из автоматического скриншота.</p>
+                    <div class="context-app-list" id="ctx-black-list"></div>
+                    <p class="context-list-empty" id="ctx-black-empty" data-i18n="settings.auto_context.list_empty">Список пока пуст.</p>
+                  </div>
+                </div>
+                <p id="ctx-list-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group provider-card provider-hero" data-cat="providers" data-setting="providers_active">
                 <h2 class="setting-title" data-i18n="settings.providers.active_title">Провайдер и модель</h2>
@@ -676,6 +774,39 @@
     </div>
     <div class="lang-menu" id="lang-menu" role="menu" hidden></div>
     <div class="lang-menu" id="theme-menu" role="menu" hidden></div>
+    <div class="modal" id="context-picker" hidden>
+      <div class="modal-card context-picker-card" role="dialog" aria-modal="true" aria-labelledby="ctx-picker-title">
+        <h2 id="ctx-picker-title"></h2>
+        <p id="ctx-picker-subtitle" class="setting-hint"></p>
+        <div class="ctx-tabs" role="tablist">
+          <button class="ctx-tab active" data-ctx-tab="windows" type="button" role="tab" aria-selected="true" data-i18n="settings.auto_context.tab_windows">Активные окна</button>
+          <button class="ctx-tab" data-ctx-tab="apps" type="button" role="tab" aria-selected="false" data-i18n="settings.auto_context.tab_apps">Приложения на устройстве</button>
+          <button class="ctx-tab" data-ctx-tab="manual" type="button" role="tab" aria-selected="false" data-i18n="settings.auto_context.tab_manual">Указать путь</button>
+        </div>
+        <div class="ctx-panel" data-ctx-panel="windows">
+          <p id="ctx-windows-status" class="setting-hint" hidden></p>
+          <div id="ctx-windows-list" class="ctx-candidate-list"></div>
+        </div>
+        <div class="ctx-panel" data-ctx-panel="apps" hidden>
+          <p id="ctx-apps-status" class="setting-hint" hidden></p>
+          <div id="ctx-apps-list" class="ctx-candidate-list"></div>
+        </div>
+        <div class="ctx-panel" data-ctx-panel="manual" hidden>
+          <label class="field">
+            <span data-i18n="settings.auto_context.manual_label">Путь к исполняемому файлу</span>
+            <input id="ctx-manual-path" class="provider-input" type="text" placeholder="C:\Program Files\App\app.exe" data-i18n-placeholder="settings.auto_context.manual_placeholder" autocomplete="off" spellcheck="false" />
+          </label>
+          <p class="setting-hint" data-i18n="settings.auto_context.manual_hint">Резервный вариант, если приложение не нашлось в активных окнах или списке приложений.</p>
+          <div class="provider-toolbar">
+            <button id="ctx-manual-add" class="ghost-btn" type="button" data-i18n="settings.auto_context.manual_add">Добавить по пути</button>
+          </div>
+        </div>
+        <p id="ctx-picker-error" class="setting-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button id="ctx-picker-cancel" class="ghost-btn" type="button" data-i18n="common.cancel">Отмена</button>
+        </div>
+      </div>
+    </div>
     <div class="modal" id="confirm-modal" hidden>
       <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
         <h2 id="confirm-title"></h2>

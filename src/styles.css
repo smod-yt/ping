@@ -784,6 +784,13 @@ body {
   font-size: calc(12.5px * var(--ui-scale, 1));
 }
 
+.attachment-thumb.auto-context,
+.attachment-chip.auto-context,
+.prompt-file.auto-context {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 1px var(--accent-solid);
+}
+
 .attachment-badge {
   flex: 0 0 auto;
   padding: 1px 5px;

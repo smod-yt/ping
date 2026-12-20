@@ -22,6 +22,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
+mod context;
 mod provider_stream;
 mod providers;
 mod search;
@@ -102,6 +103,28 @@ fn default_search_engine() -> String {
     "auto".into()
 }
 
+fn default_screenshot_action() -> String {
+    "add".into()
+}
+
+fn normalize_context_level(level: u8) -> u8 {
+    level.min(2)
+}
+
+fn normalize_screenshot_action(value: &str) -> String {
+    match value {
+        "replace" | "remove" => value,
+        _ => "add",
+    }
+    .into()
+}
+
+#[derive(Serialize)]
+struct ContextLists {
+    whitelist: Vec<context::ContextApp>,
+    blacklist: Vec<context::ContextApp>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub(crate) struct SearchKeys {
     #[serde(default, skip_serializing)]
@@ -164,6 +187,18 @@ struct Config {
     web_search_engine: String,
     #[serde(default, skip_serializing_if = "SearchKeys::is_empty")]
     search_keys: SearchKeys,
+    #[serde(default)]
+    auto_context_level: u8,
+    #[serde(default)]
+    auto_context_whitelist: Vec<context::ContextApp>,
+    #[serde(default)]
+    auto_context_blacklist: Vec<context::ContextApp>,
+    #[serde(default = "default_true")]
+    screenshot_hotkey_enabled: bool,
+    #[serde(default = "default_true")]
+    screenshot_region_hotkey_enabled: bool,
+    #[serde(default = "default_screenshot_action")]
+    screenshot_hotkey_action: String,
 }
 
 impl Default for Config {
@@ -191,6 +226,12 @@ impl Default for Config {
             auto_detect_capabilities: true,
             web_search_engine: default_search_engine(),
             search_keys: SearchKeys::default(),
+            auto_context_level: 0,
+            auto_context_whitelist: Vec::new(),
+            auto_context_blacklist: Vec::new(),
+            screenshot_hotkey_enabled: true,
+            screenshot_region_hotkey_enabled: true,
+            screenshot_hotkey_action: default_screenshot_action(),
         }
     }
 }
@@ -211,6 +252,12 @@ struct Settings {
     theme: String,
     autostart: bool,
     version: String,
+    auto_context_level: u8,
+    auto_context_whitelist: Vec<context::ContextApp>,
+    auto_context_blacklist: Vec<context::ContextApp>,
+    screenshot_hotkey_enabled: bool,
+    screenshot_region_hotkey_enabled: bool,
+    screenshot_hotkey_action: String,
 }
 
 #[derive(Default)]
@@ -485,6 +532,9 @@ fn normalize_position(value: &str) -> String {
 
 #[derive(Default)]
 struct Gen(AtomicU64);
+
+#[derive(Default)]
+struct AutoContextEpoch(AtomicU64);
 
 #[derive(Default)]
 struct Listening(AtomicBool);
@@ -3067,6 +3117,12 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         theme: theme_preference_id(&app, &cfg.theme),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
+        auto_context_level: normalize_context_level(cfg.auto_context_level),
+        auto_context_whitelist: cfg.auto_context_whitelist,
+        auto_context_blacklist: cfg.auto_context_blacklist,
+        screenshot_hotkey_enabled: cfg.screenshot_hotkey_enabled,
+        screenshot_region_hotkey_enabled: cfg.screenshot_region_hotkey_enabled,
+        screenshot_hotkey_action: normalize_screenshot_action(&cfg.screenshot_hotkey_action),
     })
 }
 
@@ -3160,6 +3216,102 @@ fn set_close_protection(app: AppHandle, level: u8) -> Result<(), String> {
     save_config_file(&app, &cfg)?;
     let _ = app.emit("ping:settings", ());
     Ok(())
+}
+
+fn context_lists(cfg: &Config) -> ContextLists {
+    ContextLists {
+        whitelist: cfg.auto_context_whitelist.clone(),
+        blacklist: cfg.auto_context_blacklist.clone(),
+    }
+}
+
+#[tauri::command]
+fn set_auto_context_level(app: AppHandle, level: u8) -> Result<(), String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.auto_context_level = normalize_context_level(level);
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn add_context_app(
+    app: AppHandle,
+    list: String,
+    exe: String,
+    name: String,
+    path: String,
+) -> Result<ContextLists, String> {
+    let entry = context::normalize_entry(&exe, &name, &path)
+        .map_err(|key| tr(&app, key, &[]))?;
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    let target = match list.as_str() {
+        "white" => &mut cfg.auto_context_whitelist,
+        "black" => &mut cfg.auto_context_blacklist,
+        _ => return Err(tr(&app, "error.context_list", &[])),
+    };
+    if target.iter().any(|item| item.exe.eq_ignore_ascii_case(&entry.exe)) {
+        return Err(tr(
+            &app,
+            "error.context_app_duplicate",
+            &[("exe", &entry.exe)],
+        ));
+    }
+    target.push(entry);
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(context_lists(&cfg))
+}
+
+#[tauri::command]
+fn remove_context_app(app: AppHandle, list: String, exe: String) -> Result<ContextLists, String> {
+    let key = context::exe_key(&exe);
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    let target = match list.as_str() {
+        "white" => &mut cfg.auto_context_whitelist,
+        "black" => &mut cfg.auto_context_blacklist,
+        _ => return Err(tr(&app, "error.context_list", &[])),
+    };
+    target.retain(|item| !item.exe.eq_ignore_ascii_case(&key));
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(context_lists(&cfg))
+}
+
+#[tauri::command]
+fn set_screenshot_hotkeys(
+    app: AppHandle,
+    screen_enabled: bool,
+    region_enabled: bool,
+    action: String,
+) -> Result<(), String> {
+    let action = match action.as_str() {
+        "add" | "replace" | "remove" => action,
+        _ => return Err(tr(&app, "error.screenshot_action", &[])),
+    };
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.screenshot_hotkey_enabled = screen_enabled;
+    cfg.screenshot_region_hotkey_enabled = region_enabled;
+    cfg.screenshot_hotkey_action = action;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn list_context_windows() -> Vec<context::AppCandidate> {
+    context::list_windows()
+}
+
+#[tauri::command]
+async fn list_context_apps() -> Vec<context::AppCandidate> {
+    tauri::async_runtime::spawn_blocking(context::list_apps)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -3466,14 +3618,73 @@ fn finish_close(app: &AppHandle, token: u64) {
     }
 }
 
+fn auto_context_screenshot(app: &AppHandle, blacklist: &[String]) -> Option<String> {
+    let main = app.get_webview_window("main")?;
+    let monitor = main
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| main.primary_monitor().ok().flatten())?;
+    let pos = *monitor.position();
+    let size = *monitor.size();
+    let rgba = capture_screen_without_ping(pos.x, pos.y, size.width, size.height, blacklist).ok()?;
+    let png = encode_png_rgba(size.width, size.height, &rgba).ok()?;
+    use base64::Engine as _;
+    Some(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    ))
+}
+
 fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     app.state::<Closing>().0.store(0, Ordering::SeqCst);
     app.state::<Protected>().0.store(false, Ordering::SeqCst);
     close_menu_windows(app);
     place_window(window);
-    let _ = window.emit("ping:reset", ());
+    let cfg = read_config_file(app).unwrap_or_default();
+    let level = normalize_context_level(cfg.auto_context_level);
+    let epoch = app
+        .state::<AutoContextEpoch>()
+        .0
+        .fetch_add(1, Ordering::SeqCst)
+        + 1;
+    let capture = if level > 0 {
+        context::capture_foreground(
+            level,
+            &cfg.auto_context_whitelist,
+            &cfg.auto_context_blacklist,
+        )
+    } else {
+        context::ForegroundContext::default()
+    };
+    let blacklist: Vec<String> = cfg
+        .auto_context_blacklist
+        .iter()
+        .map(|app| app.exe.to_lowercase())
+        .collect();
+    let _ = window.emit("ping:reset", epoch);
     let _ = window.show();
     let _ = window.set_focus();
+    if capture.allowed {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let screenshot = auto_context_screenshot(&handle, &blacklist);
+            if handle.state::<AutoContextEpoch>().0.load(Ordering::SeqCst) != epoch {
+                return;
+            }
+            let payload = serde_json::json!({
+                "epoch": epoch,
+                "allowed": true,
+                "windowTitle": capture.window_title,
+                "processName": capture.process_name,
+                "selectedText": capture.selected_text,
+                "screenshot": screenshot,
+            });
+            if let Some(main) = handle.get_webview_window("main") {
+                let _ = main.emit("ping:auto-context", payload);
+            }
+        });
+    }
     let warning = app
         .state::<HotkeyState>()
         .startup_warning
@@ -3803,7 +4014,7 @@ fn crop_rgba(
 
 #[cfg(windows)]
 mod wcap {
-    use std::ffi::c_void;
+    use std::{collections::HashMap, ffi::c_void};
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -4126,6 +4337,7 @@ mod wcap {
         my: i32,
         width: u32,
         height: u32,
+        blacklist: &[String],
     ) -> Result<Vec<u8>, String> {
         let w = width as i32;
         let h = height as i32;
@@ -4139,25 +4351,41 @@ mod wcap {
         };
         let pid = unsafe { GetCurrentProcessId() };
         let windows = enum_windows();
+        let mut exe_cache: HashMap<u32, Option<String>> = HashMap::new();
+        let mut is_excluded = |hwnd: *mut c_void| -> bool {
+            let wpid = window_pid(hwnd);
+            if wpid == pid {
+                return true;
+            }
+            if wpid == 0 || blacklist.is_empty() {
+                return false;
+            }
+            let exe = exe_cache
+                .entry(wpid)
+                .or_insert_with(|| crate::context::process_exe(wpid));
+            exe.as_deref()
+                .map(|name| blacklist.iter().any(|b| b.eq_ignore_ascii_case(name)))
+                .unwrap_or(false)
+        };
         let mut need = vec![false; (w as usize) * (h as usize)];
-        let mut any_own = false;
+        let mut any_hidden = false;
         for &hwnd in &windows {
             let visible = unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 };
-            if !visible || window_pid(hwnd) != pid {
+            if !visible || !is_excluded(hwnd) {
                 continue;
             }
             if let Some(rect) = window_rect(hwnd) {
                 if rect.intersect(origin).is_some() {
                     mark_rect(&mut need, w, origin, rect);
-                    any_own = true;
+                    any_hidden = true;
                 }
             }
         }
-        if any_own {
-            // Rebuild the area covered by Ping's own windows from the visible windows below them.
+        if any_hidden {
+            // Rebuild the area covered by Ping or blacklisted windows from the windows below them.
             for &hwnd in &windows {
                 let visible = unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 };
-                if !visible || is_cloaked(hwnd) || window_pid(hwnd) == pid {
+                if !visible || is_cloaked(hwnd) || is_excluded(hwnd) {
                     continue;
                 }
                 let class = class_name(hwnd);
@@ -4210,6 +4438,7 @@ fn capture_screen_without_ping(
     _y: i32,
     _width: u32,
     _height: u32,
+    _blacklist: &[String],
 ) -> Result<Vec<u8>, String> {
     Err("screen capture is supported on Windows only".into())
 }
@@ -4257,8 +4486,9 @@ fn capture_screen_without_ping(
     y: i32,
     width: u32,
     height: u32,
+    blacklist: &[String],
 ) -> Result<Vec<u8>, String> {
-    wcap::capture_screen_without_ping(x, y, width, height)
+    wcap::capture_screen_without_ping(x, y, width, height, blacklist)
 }
 
 struct CapturedScreen {
@@ -4272,15 +4502,28 @@ struct CapturedScreen {
 struct ScreenshotOverlay {
     capture: Option<CapturedScreen>,
     main_hidden: bool,
+    via_hotkey: bool,
 }
 
 #[derive(Default)]
 struct ScreenshotState(Mutex<ScreenshotOverlay>);
 
+fn emit_screenshot_event(app: &AppHandle, data_url: String, via_hotkey: bool) {
+    if let Some(main) = app.get_webview_window("main") {
+        let event = if via_hotkey {
+            "ping:screenshot-hotkey"
+        } else {
+            "ping:screenshot"
+        };
+        let _ = main.emit(event, data_url);
+    }
+}
+
 fn restore_main_after_overlay(app: &AppHandle) {
     let hidden = match app.state::<ScreenshotState>().0.lock() {
         Ok(mut guard) => {
             guard.capture = None;
+            guard.via_hotkey = false;
             std::mem::take(&mut guard.main_hidden)
         }
         Err(_) => false,
@@ -4322,15 +4565,16 @@ async fn take_screenshot(
     app: AppHandle,
     window: Window,
     region: Option<ScreenRect>,
+    via_hotkey: Option<bool>,
 ) -> Result<(), String> {
     close_menu_windows(&app);
     if let Some(rect) = region {
         let result: Result<(), String> = (|| {
-            let capture = match app.state::<ScreenshotState>().0.lock() {
-                Ok(mut guard) => guard.capture.take(),
-                Err(_) => None,
-            }
-            .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
+            let (capture, hotkey) = match app.state::<ScreenshotState>().0.lock() {
+                Ok(mut guard) => (guard.capture.take(), guard.via_hotkey),
+                Err(_) => (None, false),
+            };
+            let capture = capture.ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
             let rx = rect.x.clamp(0.0, 1.0);
             let ry = rect.y.clamp(0.0, 1.0);
             let rw = rect.width.clamp(0.0, 1.0 - rx);
@@ -4353,9 +4597,7 @@ async fn take_screenshot(
                 "data:image/png;base64,{}",
                 base64::engine::general_purpose::STANDARD.encode(png)
             );
-            if let Some(main) = app.get_webview_window("main") {
-                let _ = main.emit("ping:screenshot", data_url);
-            }
+            emit_screenshot_event(&app, data_url, hotkey);
             Ok(())
         })();
         close_screenshot_overlay(&app);
@@ -4372,7 +4614,7 @@ async fn take_screenshot(
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let mpos = monitor.position();
     let msize = monitor.size();
-    let rgba = capture_screen_without_ping(mpos.x, mpos.y, msize.width, msize.height)
+    let rgba = capture_screen_without_ping(mpos.x, mpos.y, msize.width, msize.height, &[])
         .map_err(|_| tr(&app, "error.screenshot", &[]))?;
     let png = encode_png_rgba(msize.width, msize.height, &rgba)
         .map_err(|_| tr(&app, "error.screenshot", &[]))?;
@@ -4381,15 +4623,13 @@ async fn take_screenshot(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(png)
     );
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.emit("ping:screenshot", data_url);
-    }
+    emit_screenshot_event(&app, data_url, via_hotkey.unwrap_or(false));
     close_screenshot_overlay(&app);
     Ok(())
 }
 
 #[tauri::command]
-async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
+async fn open_screenshot_overlay(app: AppHandle, via_hotkey: Option<bool>) -> Result<(), String> {
     close_menu_windows(&app);
     if let Some(existing) = app.get_webview_window("screenshot") {
         let _ = existing.set_focus();
@@ -4408,7 +4648,7 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
         .ok_or_else(|| tr(&app, "error.screenshot", &[]))?;
     let pos = *monitor.position();
     let size = *monitor.size();
-    let rgba = capture_screen_without_ping(pos.x, pos.y, size.width, size.height)
+    let rgba = capture_screen_without_ping(pos.x, pos.y, size.width, size.height, &[])
         .map_err(|_| tr(&app, "error.screenshot", &[]))?;
     let png = encode_png_rgba(size.width, size.height, &rgba)
         .map_err(|_| tr(&app, "error.screenshot", &[]))?;
@@ -4431,6 +4671,7 @@ async fn open_screenshot_overlay(app: AppHandle) -> Result<(), String> {
                 data_url,
             }),
             main_hidden: false,
+            via_hotkey: via_hotkey.unwrap_or(false),
         };
     }
     app.state::<DialogOpen>().arm();
@@ -4904,6 +5145,7 @@ pub fn run() {
         .manage(MenuState::default())
         .manage(Closing::default())
         .manage(HotkeyState::default())
+        .manage(AutoContextEpoch::default())
         .manage(TopAnchor::default())
         .manage(HorizontalAnchor::default())
         .manage(ThemeCache::default())
@@ -5141,6 +5383,12 @@ pub fn run() {
             set_autostart,
             set_input,
             set_close_protection,
+            set_auto_context_level,
+            add_context_app,
+            remove_context_app,
+            set_screenshot_hotkeys,
+            list_context_windows,
+            list_context_apps,
             set_placement,
             list_monitors,
             set_hotkey,
@@ -5203,6 +5451,24 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.voice_hotkey, "Ctrl+Shift+Space");
         assert!(cfg.system_prompt.is_empty());
+        assert_eq!(cfg.auto_context_level, 0);
+        assert!(cfg.auto_context_whitelist.is_empty());
+        assert!(cfg.auto_context_blacklist.is_empty());
+        assert!(cfg.screenshot_hotkey_enabled);
+        assert!(cfg.screenshot_region_hotkey_enabled);
+        assert_eq!(cfg.screenshot_hotkey_action, "add");
+    }
+
+    #[test]
+    fn context_level_and_screenshot_action_are_normalized() {
+        assert_eq!(normalize_context_level(0), 0);
+        assert_eq!(normalize_context_level(1), 1);
+        assert_eq!(normalize_context_level(2), 2);
+        assert_eq!(normalize_context_level(9), 2);
+        assert_eq!(normalize_screenshot_action("add"), "add");
+        assert_eq!(normalize_screenshot_action("replace"), "replace");
+        assert_eq!(normalize_screenshot_action("remove"), "remove");
+        assert_eq!(normalize_screenshot_action("weird"), "add");
     }
 
     #[test]

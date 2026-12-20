@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { evaluateExpression, parseHeadersText, linkCitations } = require('../src/pure.js');
+const {
+  evaluateExpression,
+  parseHeadersText,
+  linkCitations,
+  formatContextBlock,
+  screenshotHotkeyPlan,
+} = require('../src/pure.js');
 
 test('calculator evaluates arithmetic with precedence and unicode operators', () => {
   assert.equal(evaluateExpression('2+2'), '4');
@@ -62,4 +68,43 @@ test('linkCitations rewrites source markers and skips code/images/existing links
   assert.ok(out.includes('```\n[1] inside fence\n```'));
   assert.equal(linkCitations('nothing [1]', []), 'nothing [1]');
   assert.equal(linkCitations('nothing [1]', null), 'nothing [1]');
+});
+
+test('formatContextBlock builds the context block and skips empty context', () => {
+  const labels = {
+    header: 'User context:',
+    selected: 'Selected text: {text}',
+    activeWindow: 'Active window:',
+    windowTitle: '- Window title: {title}',
+    processName: '- Process name: {name}',
+  };
+  assert.equal(formatContextBlock({}, labels), '');
+  assert.equal(
+    formatContextBlock(
+      { selectedText: 'hello', windowTitle: 'Doc', processName: 'notepad.exe' },
+      labels,
+    ),
+    [
+      'User context:',
+      'Selected text: hello',
+      'Active window:',
+      '- Window title: Doc',
+      '- Process name: notepad.exe',
+    ].join('\n'),
+  );
+  assert.equal(
+    formatContextBlock({ windowTitle: '', processName: 'chrome.exe' }, labels),
+    ['User context:', 'Active window:', '- Process name: chrome.exe'].join('\n'),
+  );
+});
+
+test('screenshotHotkeyPlan implements add, replace and remove modes', () => {
+  const none = [];
+  const one = [{ kind: 'image', isScreenshot: true }];
+  assert.deepEqual(screenshotHotkeyPlan(none, 'add'), { remove: false, add: true });
+  assert.deepEqual(screenshotHotkeyPlan(one, 'add'), { remove: false, add: true });
+  assert.deepEqual(screenshotHotkeyPlan(none, 'replace'), { remove: false, add: true });
+  assert.deepEqual(screenshotHotkeyPlan(one, 'replace'), { remove: true, add: true });
+  assert.deepEqual(screenshotHotkeyPlan(none, 'remove'), { remove: false, add: true });
+  assert.deepEqual(screenshotHotkeyPlan(one, 'remove'), { remove: true, add: false });
 });

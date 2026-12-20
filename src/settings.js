@@ -43,6 +43,17 @@ const CATEGORIES = {
       'theme', 'themes', 'window',
     ],
   },
+  context: {
+    titleKey: 'cat.context.title',
+    descKey: 'cat.context.desc',
+    keywords: [
+      'автоматический', 'контекст', 'ак', 'скриншот', 'экран', 'выделенный', 'текст',
+      'активное', 'окно', 'приложение', 'процесс', 'белый', 'чёрный', 'черный', 'список',
+      'уровень', 'строгость', 'выкл', 'простой', 'строгий',
+      'automatic', 'context', 'screenshot', 'screen', 'selected', 'text', 'active', 'window',
+      'application', 'process', 'whitelist', 'blacklist', 'level', 'strict', 'simple',
+    ],
+  },
   language: {
     titleKey: 'cat.language.title',
     descKey: 'cat.language.desc',
@@ -90,6 +101,25 @@ const SETTING_KEYWORDS = {
   voice_hotkey: [
     'голос', 'голосовой', 'диктовка', 'микрофон', 'горячая', 'клавиша', 'сочетание', 'вызов',
     'voice', 'hotkey', 'dictation', 'shortcut', 'ctrl', 'shift', 'space',
+  ],
+  screenshot_hotkeys: [
+    'скриншот', 'горячая', 'клавиша', 'ctrl', 's', 'shift', 'экран', 'область', 'фокус',
+    'screenshot', 'hotkey', 'screen', 'region', 'area', 'focus',
+  ],
+  screenshot_action: [
+    'скриншот', 'действие', 'добавлять', 'заменять', 'удалять', 'переключение', 'горячая',
+    'screenshot', 'action', 'add', 'replace', 'remove', 'toggle',
+  ],
+  auto_context_level: [
+    'автоматический', 'контекст', 'уровень', 'строгость', 'выкл', 'простой', 'строгий',
+    'список', 'белый', 'чёрный', 'черный', 'приложение', 'скриншот', 'выделенный', 'окно',
+    'automatic', 'context', 'level', 'strict', 'simple', 'off', 'whitelist', 'blacklist',
+  ],
+  auto_context_lists: [
+    'автоматический', 'контекст', 'белый', 'чёрный', 'черный', 'список', 'приложение', 'процесс',
+    'окно', 'путь', 'executable', 'чёрный список', 'белый список',
+    'automatic', 'context', 'whitelist', 'blacklist', 'application', 'process', 'window',
+    'path', 'executable',
   ],
   calculator: ['калькулятор', 'вычисление', 'арифметика', 'математика', 'выражение', 'результат', 'calc', 'calculator'],
   voice: ['голос', 'голосовой', 'микрофон', 'диктовка', 'речь', 'распознавание', 'voice', 'mic', 'speech'],
@@ -283,6 +313,12 @@ const CLOSE_PROTECTION = {
   4: { nameKey: 'settings.close_protection.level_4.name', descKey: 'settings.close_protection.level_4.desc' },
 };
 
+const AUTO_CONTEXT_LEVELS = {
+  0: { nameKey: 'settings.auto_context.level_1.name', descKey: 'settings.auto_context.level_1.desc' },
+  1: { nameKey: 'settings.auto_context.level_2.name', descKey: 'settings.auto_context.level_2.desc' },
+  2: { nameKey: 'settings.auto_context.level_3.name', descKey: 'settings.auto_context.level_3.desc' },
+};
+
 const THEME_COLOR_KEYS = [
   'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
   'accent_solid', 'accent_end', 'accent_contrast', 'border_subtle',
@@ -431,6 +467,38 @@ const openOnboardingBtn = document.getElementById('open-onboarding');
 const onboardingError = document.getElementById('onboarding-error');
 const systemPromptSummary = document.getElementById('system-prompt-summary');
 const providerDisclosures = [...document.querySelectorAll('.provider-disclosure')];
+const screenshotHotkeyToggle = document.getElementById('screenshot-hotkey-toggle');
+const screenshotRegionHotkeyToggle = document.getElementById('screenshot-region-hotkey-toggle');
+const screenshotActionSelect = document.getElementById('screenshot-action-select');
+const ctxRoot = document.getElementById('context-level');
+const ctxTrack = document.getElementById('ctx-track');
+const ctxFill = document.getElementById('ctx-fill');
+const ctxThumb = document.getElementById('ctx-thumb');
+const ctxLevel = document.getElementById('ctx-level');
+const ctxName = document.getElementById('ctx-name');
+const ctxDesc = document.getElementById('ctx-desc');
+const ctxDots = [...ctxTrack.querySelectorAll('.level-dot')];
+const ctxLabels = [...document.querySelectorAll('#ctx-labels span')];
+const ctxWhiteList = document.getElementById('ctx-white-list');
+const ctxBlackList = document.getElementById('ctx-black-list');
+const ctxWhiteEmpty = document.getElementById('ctx-white-empty');
+const ctxBlackEmpty = document.getElementById('ctx-black-empty');
+const ctxListError = document.getElementById('ctx-list-error');
+const ctxAddWhite = document.getElementById('ctx-add-white');
+const ctxAddBlack = document.getElementById('ctx-add-black');
+const contextPicker = document.getElementById('context-picker');
+const ctxPickerTitle = document.getElementById('ctx-picker-title');
+const ctxPickerSubtitle = document.getElementById('ctx-picker-subtitle');
+const ctxPickerError = document.getElementById('ctx-picker-error');
+const ctxPickerCancel = document.getElementById('ctx-picker-cancel');
+const ctxTabs = [...document.querySelectorAll('.ctx-tab')];
+const ctxPanels = [...document.querySelectorAll('.ctx-panel')];
+const ctxWindowsStatus = document.getElementById('ctx-windows-status');
+const ctxWindowsList = document.getElementById('ctx-windows-list');
+const ctxAppsStatus = document.getElementById('ctx-apps-status');
+const ctxAppsList = document.getElementById('ctx-apps-list');
+const ctxManualPath = document.getElementById('ctx-manual-path');
+const ctxManualAdd = document.getElementById('ctx-manual-add');
 
 let activeId = 'window';
 let state = {
@@ -444,6 +512,12 @@ let state = {
   voiceInput: true,
   voiceLanguage: '',
   closeProtection: 3,
+  autoContextLevel: 0,
+  autoContextWhitelist: [],
+  autoContextBlacklist: [],
+  screenshotHotkeyEnabled: true,
+  screenshotRegionHotkeyEnabled: true,
+  screenshotHotkeyAction: 'add',
   uiLanguage: '',
   theme: 'builtin:dark',
   autostart: false,
@@ -473,6 +547,15 @@ let systemPromptDirty = false;
 let cpDragging = false;
 let cpPointerId = null;
 let cpRaw = 2;
+let ctxDragging = false;
+let ctxPointerId = null;
+let ctxRaw = 0;
+let contextPickerList = 'white';
+let contextPickerTab = 'windows';
+let contextWindows = null;
+let contextApps = null;
+let contextWindowsLoading = false;
+let contextAppsLoading = false;
 let voiceLanguageOptions = [];
 let langOpen = false;
 let langQuery = '';
@@ -687,6 +770,11 @@ function renderControls() {
       : t('settings.off');
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
   renderCloseProtection();
+  renderAutoContextLevel();
+  renderContextLists();
+  screenshotHotkeyToggle.checked = state.screenshotHotkeyEnabled;
+  screenshotRegionHotkeyToggle.checked = state.screenshotRegionHotkeyEnabled;
+  screenshotActionSelect.value = state.screenshotHotkeyAction;
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? t('settings.on') : t('settings.off');
   langInput.disabled = !SPEECH_SUPPORTED;
@@ -3551,6 +3639,373 @@ cpTrack.addEventListener('keydown', (e) => {
   commitCloseProtection(next);
 });
 
+function setCtxSliderPos(pos) {
+  const pct = (Math.min(2, Math.max(0, pos)) / 2) * 100;
+  ctxThumb.style.left = `${pct}%`;
+  ctxFill.style.width = `${pct}%`;
+}
+
+function setCtxSliderMarks(level) {
+  const ui = level + 1;
+  ctxDots.forEach((dot) => {
+    const l = Number(dot.dataset.level);
+    dot.classList.toggle('on', l <= ui);
+    dot.classList.toggle('current', l === ui);
+  });
+  ctxLabels.forEach((label) => {
+    const l = Number(label.dataset.level);
+    label.classList.toggle('on', l <= ui);
+    label.classList.toggle('current', l === ui);
+  });
+}
+
+function renderAutoContextLevel() {
+  const level = Math.min(2, Math.max(0, Math.round(Number(state.autoContextLevel) || 0)));
+  state.autoContextLevel = level;
+  const info = AUTO_CONTEXT_LEVELS[level];
+  const name = t(info.nameKey);
+  ctxLevel.textContent = t('settings.auto_context.level', { level: level + 1 });
+  ctxName.textContent = name;
+  ctxDesc.textContent = t(info.descKey);
+  ctxTrack.setAttribute('aria-valuenow', String(level + 1));
+  ctxTrack.setAttribute('aria-valuetext', t('settings.auto_context.valuetext', { level: level + 1, name }));
+  setCtxSliderMarks(level);
+  if (!ctxDragging) setCtxSliderPos(level);
+}
+
+function commitAutoContextLevel(level) {
+  const next = Math.min(2, Math.max(0, Math.round(level)));
+  const changed = next !== state.autoContextLevel;
+  state.autoContextLevel = next;
+  renderAutoContextLevel();
+  if (changed) {
+    invoke('set_auto_context_level', { level: next }).catch((err) =>
+      console.error('Не удалось сохранить уровень контекста:', err),
+    );
+  }
+}
+
+function ctxRawFromX(clientX) {
+  const rect = ctxTrack.getBoundingClientRect();
+  const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return t * 2;
+}
+
+function ctxMagneticPos(raw) {
+  const nearest = Math.round(raw);
+  const dist = Math.abs(raw - nearest);
+  if (dist >= 0.5) return raw;
+  const pull = (1 - dist / 0.5) ** 1.6;
+  return raw + (nearest - raw) * pull;
+}
+
+function dragCtxSlider(clientX) {
+  ctxRaw = ctxRawFromX(clientX);
+  setCtxSliderPos(ctxMagneticPos(ctxRaw));
+  setCtxSliderMarks(Math.round(ctxRaw));
+}
+
+function endCtxDrag(cancelled) {
+  if (!ctxDragging) return;
+  ctxDragging = false;
+  ctxRoot.classList.remove('dragging');
+  try {
+    ctxTrack.releasePointerCapture(ctxPointerId);
+  } catch {}
+  ctxPointerId = null;
+  if (cancelled) renderAutoContextLevel();
+  else commitAutoContextLevel(Math.round(ctxRaw));
+}
+
+ctxTrack.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  ctxTrack.focus({ preventScroll: true });
+  try {
+    ctxTrack.setPointerCapture(e.pointerId);
+  } catch {}
+  ctxDragging = true;
+  ctxPointerId = e.pointerId;
+  ctxRoot.classList.add('dragging');
+  dragCtxSlider(e.clientX);
+});
+window.addEventListener('pointermove', (e) => {
+  if (ctxDragging && e.pointerId === ctxPointerId) dragCtxSlider(e.clientX);
+});
+window.addEventListener('pointerup', (e) => {
+  if (!ctxDragging || e.pointerId !== ctxPointerId) return;
+  dragCtxSlider(e.clientX);
+  endCtxDrag(false);
+});
+window.addEventListener('pointercancel', (e) => {
+  if (ctxDragging && e.pointerId === ctxPointerId) endCtxDrag(true);
+});
+ctxTrack.addEventListener('keydown', (e) => {
+  let next = state.autoContextLevel;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = 2;
+  else return;
+  e.preventDefault();
+  commitAutoContextLevel(next);
+});
+
+function showCtxListError(message) {
+  ctxListError.hidden = !message;
+  ctxListError.textContent = message || '';
+}
+
+function showCtxPickerError(message) {
+  ctxPickerError.hidden = !message;
+  ctxPickerError.textContent = message || '';
+}
+
+function applyContextLists(lists) {
+  if (!lists || typeof lists !== 'object') return;
+  state.autoContextWhitelist = Array.isArray(lists.whitelist) ? lists.whitelist : [];
+  state.autoContextBlacklist = Array.isArray(lists.blacklist) ? lists.blacklist : [];
+  renderContextLists();
+}
+
+function renderContextList(kind, entries, listEl, emptyEl) {
+  const list = Array.isArray(entries) ? entries : [];
+  listEl.replaceChildren();
+  emptyEl.hidden = list.length > 0;
+  list.forEach((app) => {
+    const row = document.createElement('div');
+    row.className = 'context-app-row';
+    const info = document.createElement('div');
+    info.className = 'context-app-info';
+    const name = document.createElement('span');
+    name.className = 'context-app-name';
+    name.textContent = app.name || app.exe;
+    const meta = document.createElement('span');
+    meta.className = 'context-app-meta';
+    meta.textContent = app.path ? `${app.exe} — ${app.path}` : app.exe;
+    info.append(name, meta);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'context-app-remove';
+    remove.textContent = '×';
+    const label = t('settings.auto_context.remove_app');
+    remove.title = label;
+    remove.setAttribute('aria-label', `${label}: ${app.name || app.exe}`);
+    remove.addEventListener('click', () => removeContextApp(kind, app));
+    row.append(info, remove);
+    listEl.append(row);
+  });
+}
+
+function renderContextLists() {
+  renderContextList('white', state.autoContextWhitelist, ctxWhiteList, ctxWhiteEmpty);
+  renderContextList('black', state.autoContextBlacklist, ctxBlackList, ctxBlackEmpty);
+}
+
+async function removeContextApp(kind, app) {
+  showCtxListError('');
+  try {
+    const lists = await invoke('remove_context_app', { list: kind, exe: app.exe });
+    applyContextLists(lists);
+    if (!contextPicker.hidden) {
+      if (contextPickerTab === 'windows') renderContextCandidates('windows');
+      else if (contextPickerTab === 'apps') renderContextCandidates('apps');
+    }
+  } catch (err) {
+    showCtxListError(String(err));
+  }
+}
+
+function renderContextCandidates(kind) {
+  const isWindows = kind === 'windows';
+  const listEl = isWindows ? ctxWindowsList : ctxAppsList;
+  const statusEl = isWindows ? ctxWindowsStatus : ctxAppsStatus;
+  const loading = isWindows ? contextWindowsLoading : contextAppsLoading;
+  const data = isWindows ? contextWindows : contextApps;
+  listEl.replaceChildren();
+  if (loading) {
+    statusEl.hidden = false;
+    statusEl.textContent = t('settings.auto_context.loading');
+    return;
+  }
+  if (!data) {
+    statusEl.hidden = true;
+    statusEl.textContent = '';
+    return;
+  }
+  if (!data.length) {
+    statusEl.hidden = false;
+    statusEl.textContent = t('settings.auto_context.no_apps');
+    return;
+  }
+  statusEl.hidden = true;
+  statusEl.textContent = '';
+  const entries =
+    contextPickerList === 'white' ? state.autoContextWhitelist : state.autoContextBlacklist;
+  const current = new Set(entries.map((item) => String(item.exe || '').toLowerCase()));
+  data.forEach((candidate) => {
+    const exe = String(candidate?.exe || '');
+    if (!exe) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ctx-candidate';
+    const primary = document.createElement('span');
+    primary.className = 'ctx-candidate-name';
+    const secondary = document.createElement('span');
+    secondary.className = 'ctx-candidate-meta';
+    if (isWindows) {
+      primary.textContent = candidate.detail || candidate.name || exe;
+      secondary.textContent = candidate.path
+        ? `${candidate.name || exe} — ${candidate.path}`
+        : candidate.name || exe;
+    } else {
+      primary.textContent = candidate.name || exe;
+      secondary.textContent = candidate.detail || candidate.path || exe;
+    }
+    btn.append(primary, secondary);
+    const already = current.has(exe.toLowerCase());
+    btn.disabled = already;
+    if (already) btn.title = t('settings.auto_context.already_added');
+    btn.addEventListener('click', () =>
+      submitContextApp({ exe, name: candidate.name || exe, path: candidate.path || '' }),
+    );
+    listEl.append(btn);
+  });
+}
+
+async function loadContextWindows() {
+  if (contextWindowsLoading) return;
+  contextWindowsLoading = true;
+  renderContextCandidates('windows');
+  try {
+    const result = await invoke('list_context_windows');
+    contextWindows = Array.isArray(result) ? result : [];
+  } catch (err) {
+    contextWindows = [];
+    showCtxPickerError(String(err));
+  }
+  contextWindowsLoading = false;
+  if (contextPickerTab === 'windows') renderContextCandidates('windows');
+}
+
+async function loadContextApps() {
+  if (contextAppsLoading) return;
+  contextAppsLoading = true;
+  renderContextCandidates('apps');
+  try {
+    const result = await invoke('list_context_apps');
+    contextApps = Array.isArray(result) ? result : [];
+  } catch (err) {
+    contextApps = [];
+    showCtxPickerError(String(err));
+  }
+  contextAppsLoading = false;
+  if (contextPickerTab === 'apps') renderContextCandidates('apps');
+}
+
+function selectContextTab(tab) {
+  contextPickerTab = ['windows', 'apps', 'manual'].includes(tab) ? tab : 'windows';
+  ctxTabs.forEach((btn) => {
+    const on = btn.dataset.ctxTab === contextPickerTab;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', String(on));
+  });
+  ctxPanels.forEach((panel) => {
+    panel.hidden = panel.dataset.ctxPanel !== contextPickerTab;
+  });
+  showCtxPickerError('');
+  if (contextPickerTab === 'windows') {
+    renderContextCandidates('windows');
+    if (!contextWindows && !contextWindowsLoading) loadContextWindows();
+  } else if (contextPickerTab === 'apps') {
+    renderContextCandidates('apps');
+    if (!contextApps && !contextAppsLoading) loadContextApps();
+  } else {
+    ctxManualPath.focus({ preventScroll: true });
+  }
+}
+
+function openContextPicker(kind) {
+  contextPickerList = kind === 'black' ? 'black' : 'white';
+  ctxPickerTitle.textContent = t(
+    contextPickerList === 'white'
+      ? 'settings.auto_context.picker_title_white'
+      : 'settings.auto_context.picker_title_black',
+  );
+  ctxPickerSubtitle.textContent = t(
+    contextPickerList === 'white'
+      ? 'settings.auto_context.whitelist_hint'
+      : 'settings.auto_context.blacklist_hint',
+  );
+  showCtxPickerError('');
+  ctxManualPath.value = '';
+  contextWindows = null;
+  contextPicker.hidden = false;
+  selectContextTab('windows');
+}
+
+function closeContextPicker() {
+  contextPicker.hidden = true;
+  showCtxPickerError('');
+}
+
+async function submitContextApp(payload) {
+  showCtxPickerError('');
+  try {
+    const lists = await invoke('add_context_app', {
+      list: contextPickerList,
+      exe: payload.exe || '',
+      name: payload.name || '',
+      path: payload.path || '',
+    });
+    applyContextLists(lists);
+    closeContextPicker();
+  } catch (err) {
+    showCtxPickerError(String(err));
+  }
+}
+
+function setupContextControls() {
+  ctxAddWhite.addEventListener('click', () => openContextPicker('white'));
+  ctxAddBlack.addEventListener('click', () => openContextPicker('black'));
+  ctxPickerCancel.addEventListener('click', closeContextPicker);
+  contextPicker.addEventListener('click', (e) => {
+    if (e.target === contextPicker) closeContextPicker();
+  });
+  ctxTabs.forEach((btn) => {
+    btn.addEventListener('click', () => selectContextTab(btn.dataset.ctxTab));
+  });
+  ctxManualAdd.addEventListener('click', () => {
+    submitContextApp({ exe: '', name: '', path: ctxManualPath.value.trim() });
+  });
+  ctxManualPath.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitContextApp({ exe: '', name: '', path: ctxManualPath.value.trim() });
+    }
+  });
+  screenshotHotkeyToggle.addEventListener('change', () => {
+    state.screenshotHotkeyEnabled = screenshotHotkeyToggle.checked;
+    saveScreenshotHotkeys();
+  });
+  screenshotRegionHotkeyToggle.addEventListener('change', () => {
+    state.screenshotRegionHotkeyEnabled = screenshotRegionHotkeyToggle.checked;
+    saveScreenshotHotkeys();
+  });
+  screenshotActionSelect.addEventListener('change', () => {
+    state.screenshotHotkeyAction = screenshotActionSelect.value;
+    saveScreenshotHotkeys();
+  });
+}
+
+function saveScreenshotHotkeys() {
+  invoke('set_screenshot_hotkeys', {
+    screenEnabled: state.screenshotHotkeyEnabled,
+    regionEnabled: state.screenshotRegionHotkeyEnabled,
+    action: state.screenshotHotkeyAction,
+  }).catch((err) => console.error('Не удалось сохранить горячие клавиши скриншотов:', err));
+}
+
 function savePlacement() {
   invoke('set_placement', {
     screen: state.screen,
@@ -3767,6 +4222,13 @@ document.getElementById('close').addEventListener('click', requestCloseSettings)
 
 window.addEventListener('keydown', (e) => {
   if (recording) return;
+  if (!contextPicker.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeContextPicker();
+    }
+    return;
+  }
   if (!confirmModal.hidden) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -3831,6 +4293,18 @@ async function load() {
       voiceInput: settings.voice_input !== false,
       voiceLanguage: settings.voice_language || '',
       closeProtection: Number(settings.close_protection) || 3,
+      autoContextLevel: Math.min(2, Math.max(0, Number(settings.auto_context_level) || 0)),
+      autoContextWhitelist: Array.isArray(settings.auto_context_whitelist)
+        ? settings.auto_context_whitelist
+        : [],
+      autoContextBlacklist: Array.isArray(settings.auto_context_blacklist)
+        ? settings.auto_context_blacklist
+        : [],
+      screenshotHotkeyEnabled: settings.screenshot_hotkey_enabled !== false,
+      screenshotRegionHotkeyEnabled: settings.screenshot_region_hotkey_enabled !== false,
+      screenshotHotkeyAction: ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
+        ? settings.screenshot_hotkey_action
+        : 'add',
       uiLanguage: settings.ui_language || '',
       theme: settings.theme || 'builtin:dark',
       autostart: settings.autostart === true,
@@ -3862,6 +4336,7 @@ async function load() {
 buildVoiceLanguages();
 setupUiLanguageControls();
 setupThemeControls();
+setupContextControls();
 setupProviderControls();
 if (settingsRetry) {
   settingsRetry.addEventListener('click', () => {
