@@ -11,6 +11,7 @@ Ping is a lightweight assistant for Windows: press the global hotkey (`Ctrl+Spac
 ## Features
 
 - **Global hotkeys** — `Ctrl+Space` shows or hides the window from anywhere; `Ctrl+Shift+Space` opens it and starts voice input right away. Each opening starts a fresh session, and conversation history lives only in memory.
+- **Interface design** — a compact capsule-shaped main window with a soft shadow and the vector Ping signal mark; a redesigned setup wizard and a six-category settings window (Providers & models, Input & shortcuts, Window & startup, Interface, Automatic context, Other) with icon headers, live demos, theme previews and a searchable sidebar; redesigned quick settings and attachment menus, theme-aware shadows across dark and light themes, and a built-in attachment preview window.
 - **Providers and models** - 17 built-in presets (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, Groq, Together AI, Fireworks AI, Hugging Face, Cerebras, Perplexity, xAI, Mistral, Cohere, Ollama, LM Studio, vLLM) plus a custom provider with five protocols. Per-model profiles, capability auto-detection with colored capability icons, reasoning levels (derived from model metadata when available, otherwise presets including model default), cached model catalog and a connection test. API keys are stored in Windows Credential Manager (with a DPAPI-encrypted fallback), never in plain text.
 - **Streaming answers** — sanitized Markdown, syntax-highlighted code with copy buttons, collapsible reasoning, and follow-up questions within the session. The window grows with the answer up to 72% of the screen height, then scrolls.
 - **Web search** - native provider search or external Parallel/Exa engines, a collapsible streamed search log, source chips, clickable citations and a hover popover with source details (title, domain, snippet when available and URL). Off by default; disabled and turned off automatically for models that do not support search.
@@ -79,7 +80,7 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 - **Fullscreen games:** exclusive-fullscreen games may flicker when Ping is invoked over them because Ping is always-on-top. Run the game in Windowed or Borderless Windowed mode to avoid it.
 - **If something fails:** a message that could not be sent (for example, with no API key) keeps the typed text and attachments in the input bar; a corrupted `config.json` is backed up as `config.json.corrupt-…` and Ping starts with defaults; if the global hotkey is already taken by another app, Ping tells you on first open.
 - **Not implemented yet:** audio recording as an attachment (attaching existing audio works) and optional local conversation saving (history is never saved now).
-- **Platforms:** Windows is the current focus; macOS/Linux support is postponed until the project gains popularity.
+- **Platforms:** Windows only for now; macOS/Linux support is dropped until the project gains popularity.
 
 ## Developing the UI without a key
 
