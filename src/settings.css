@@ -3467,13 +3467,10 @@ body {
   z-index: 2;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1.5px solid var(--accent-solid);
+  border: 0;
   border-radius: 3px;
   opacity: 0;
   pointer-events: none;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent-solid) 30%, transparent),
-    0 0 10px var(--accent-glow);
 }
 
 .shot-art .shot-frame::before {
@@ -3486,7 +3483,7 @@ body {
   background: linear-gradient(
     180deg,
     transparent,
-    color-mix(in srgb, var(--text-primary) 45%, transparent),
+    color-mix(in srgb, var(--text-primary) 32%, transparent),
     transparent
   );
   animation: shot-scan 4s linear infinite;
@@ -3496,7 +3493,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--text-primary) 65%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 40%, transparent);
   opacity: 0;
   animation: shot-flash 4s ease-out infinite;
 }
