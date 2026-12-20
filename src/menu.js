@@ -68,7 +68,7 @@ function reportSize() {
     sizeRaf = 0;
     const card = activeCard();
     if (!card || card.hidden) return;
-    const height = Math.ceil(card.getBoundingClientRect().height + 16);
+    const height = Math.ceil(card.getBoundingClientRect().height + 32);
     invoke('menu_ready', { width: 320, height }).catch(() => {});
   });
 }

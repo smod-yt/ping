@@ -7,36 +7,28 @@
     // Settings categories
     "cat": {
       "appearance": {
-        "desc": "Customization: colors, sizes and interface fonts.",
-        "title": "Appearance"
+        "desc": "Theme, interface language and translation files.",
+        "title": "Interface"
       },
       "context": {
-        "desc": "Automatic screen, selected text and active window context when Ping is invoked.",
+        "desc": "What is attached to a request when Ping is invoked: screen, selected text and active window.",
         "title": "Automatic context"
       },
       "input": {
-        "desc": "Invocation hotkeys, screenshot hotkeys, calculator mode and voice input.",
-        "title": "Input"
-      },
-      "language": {
-        "desc": "Interface language, voice input and translation files.",
-        "title": "Localization"
+        "desc": "Hotkeys, voice input, screenshots and calculator.",
+        "title": "Input & shortcuts"
       },
       "other": {
-        "desc": "Additional actions, including running the setup wizard again.",
+        "desc": "Re-run the setup wizard and other extras.",
         "title": "Other"
       },
       "providers": {
-        "desc": "Providers, API keys, models and the system prompt for answers.",
+        "desc": "Who answers your questions: provider, API key, model, web search and system prompt.",
         "title": "Providers & models"
       },
-      "startup": {
-        "desc": "Launch the app automatically with the system.",
-        "title": "Startup"
-      },
       "window": {
-        "desc": "Invocation screen, window position and accidental close protection.",
-        "title": "Window & screen"
+        "desc": "Invocation screen, window position, close protection and autostart.",
+        "title": "Window & startup"
       }
     },
     // Common
@@ -326,9 +318,9 @@
           "name": "Strict",
           "short": "Strict"
         },
-        "level_hint": "When automatic context is added to requests. The application lists below are shared by the screen screenshot, selected text and active window context.",
+        "level_hint": "When to attach the screenshot, selected text and active window. Application lists below are shared by all context parts.",
         "level_title": "Context level",
-        "lists_hint": "The whitelist enables context only for selected applications in strict mode. No context is taken from blacklisted applications, and their windows are excluded from the automatic screenshot. If an application is in both lists, the blacklist wins.",
+        "lists_hint": "Strict mode takes context only from whitelisted apps. Blacklisted apps give no context and are excluded from automatic screenshots; the blacklist wins.",
         "lists_title": "Application whitelist and blacklist",
         "list_empty": "The list is empty.",
         "loading": "Loading…",
@@ -338,10 +330,11 @@
         "manual_placeholder": "C:\\Program Files\\App\\app.exe",
         "no_apps": "Nothing found.",
         "no_results": "Nothing matches the search.",
+        "preview_label": "Added to the request:",
         "picker_title_black": "Add to blacklist",
         "picker_title_white": "Add to whitelist",
         "remove_app": "Remove from list",
-        "screen_hint": "Which monitor to use for the automatic screenshot.",
+        "screen_hint": "Which monitor to capture for automatic screenshots.",
         "screen_title": "Screenshot screen",
         "search_placeholder": "Search applications...",
         "tab_apps": "Applications on this device",
@@ -350,7 +343,7 @@
         "type_screenshot": "Screen screenshot",
         "type_selection": "Selected text",
         "type_window": "Active window",
-        "types_hint": "Choose which parts of the automatic context are attached to the request when Ping is invoked.",
+        "types_hint": "What to attach to the next request.",
         "types_title": "What to add to context",
         "valuetext": "Level {level} — {name}",
         "warning": "Be careful: it is easy to forget that automatic context is on and send confidential data. Applications with such data can be added to the blacklist.",
@@ -358,7 +351,7 @@
         "whitelist_title": "Whitelist"
       },
       "calculator": {
-        "hint": "Show arithmetic results right in the input field and don't send them to the model.",
+        "hint": "Solve arithmetic right in the input field without sending it to the model.",
         "off": "Off",
         "on": "On",
         "title": "Calculator mode"
@@ -409,17 +402,17 @@
       "off": "Off",
       "on": "On",
       "onboarding": {
-        "hint": "Run the first-run setup again: language, provider and model, window, theme.",
+        "hint": "Run the first-run setup again: language, provider and model, window and theme.",
         "open": "Open setup wizard",
         "title": "Setup wizard"
       },
       "position": {
         "current": "Position:",
-        "hint": "From top positions the window grows downward, from bottom positions upward; the notification appears on the opposite side of the edge.",
+        "hint": "The window grows away from the screen edge: down from top positions, up from bottom ones.",
         "title": "Window position"
       },
       "providers": {
-        "active_hint": "Which provider and model answer your questions. The model list shows only models marked visible; changes are saved immediately.",
+        "active_hint": "The provider and model that answer your questions. Changes are saved immediately.",
         "active_title": "Provider and model",
         "add": "Add",
         "add_model": "Add custom model",
@@ -438,7 +431,7 @@
         "auth_header_placeholder": "X-API-Key",
         "auth_label": "Authorization",
         "auth_x_api_key": "x-api-key",
-        "auto_detect_hint": "Priority: your overrides → catalog metadata → model ID heuristics → safe default (text only). Turn off to control flags manually: switching models no longer changes them.",
+        "auto_detect_hint": "Detect model capabilities automatically. Turn off to set flags manually.",
         "auto_detect_off": "Off: only manual overrides apply",
         "auto_detect_on": "On: capabilities follow the model",
         "auto_detect_title": "Capability auto-detection",
@@ -465,7 +458,7 @@
         "caps_none": "Text only",
         "caps_title": "Model capabilities",
         "catalog_empty": "The catalog is empty. Click “Load list” or add a custom model.",
-        "catalog_hint": "Load the provider's model list, hide or show it, or add a custom model. Hidden and custom entries in your profile survive catalog refreshes.",
+        "catalog_hint": "Load the provider's models, mark visible ones, or add a custom model. Your profile entries survive catalog refreshes.",
         "catalog_meta": "Catalog: {count} models · updated {date}",
         "catalog_not_loaded": "Catalog is not loaded yet. Click “Load list” or add a custom model.",
         "catalog_title": "Models",
@@ -565,7 +558,7 @@
         "web_search_effective_off_nomodel": "Select a model to see whether web search will be used.",
         "web_search_cost_warning": "Some providers charge for web search or may make a request more expensive.",
         "web_search_effective_on": "Web search is active for {model}: effective_web_search = true.",
-        "web_search_hint": "Global permission for web search. It is used only when the model supports search too; unsupported requests are sent without search parameters.",
+        "web_search_hint": "Allow web search in chat. Used only when the active model supports search.",
         "web_search_title": "Web search",
         "web_search_toggle": "Allow web search for answers"
       },
@@ -575,14 +568,14 @@
       },
       "screenshot_action": {
         "add": "Add",
-        "hint": "What to do with a screenshot taken by hotkey: add it, replace the existing one, or remove it on a repeated press.",
+        "hint": "What to do with a screenshot taken by hotkey on repeated presses.",
         "label": "Action",
-        "remove": "Remove (toggle)",
+        "remove": "Remove",
         "replace": "Replace",
         "title": "Screenshot action"
       },
       "screenshot_hotkeys": {
-        "hint": "Work while the Ping window is focused so other applications do not intercept the shortcuts. Click a field and press a key combination; Esc cancels.",
+        "hint": "Work while the Ping window is focused. Click a field and press a key combination; Esc cancels.",
         "region": "Screenshot selected area",
         "screen": "Screenshot whole screen",
         "title": "Screenshot hotkeys"
@@ -592,11 +585,11 @@
       "search_aria": "Search settings",
       "search_placeholder": "Search settings...",
       "startup": {
-        "hint": "Launch Ping automatically when signing in to Windows. The app starts minimized to the tray.",
+        "hint": "Launch Ping when signing in to Windows; it stays in the tray.",
         "title": "Autostart"
       },
       "system_prompt": {
-        "hint": "System instruction sent to the model before every request. If the field is empty, no system message is sent. Changes are saved automatically.",
+        "hint": "Instruction sent to the model before every request. Saved automatically.",
         "label": "System message",
         "placeholder": "For example: answer briefly and to the point",
         "title": "System prompt"
@@ -671,7 +664,7 @@
         "fonts_section": "Fonts",
         "fork": "Fork",
         "forked": "Fork “{name}” created.",
-        "hint": "Colors, fonts, window sizes and main spacing of the interface. Themes can be forked, edited and created from a template; custom JSONC files live in the themes folder.",
+        "hint": "Colors, fonts, window size and spacing. Custom themes can be added as JSONC files.",
         "incomplete_short": "Incomplete theme: missing fields: {count}",
         "invalid_fields": "Check the highlighted fields: colors must be hex, and sizes must be within the allowed ranges.",
         "list_aria": "Interface themes",
@@ -710,7 +703,7 @@
         "edit": "Edit",
         "fork": "Fork",
         "forked": "Fork ?{name}? created.",
-        "hint": "Language of Ping windows and messages. Defaults to the system language, falling back to English if no translation is available. Languages can be forked, edited and created from a template.",
+        "hint": "Language of Ping windows and messages. Custom translations can be added as JSONC files.",
         "incomplete_aria": "Show missing fields",
         "incomplete_details": "Missing fields:",
         "incomplete_short": "Incomplete translation: missing fields: {count}",
@@ -724,14 +717,14 @@
         "title": "Interface language"
       },
       "voice": {
-        "hint": "Microphone button in the input field for dictation via the Web Speech API. When off, only the send button remains.",
+        "hint": "Microphone button in the input field for dictation via the Web Speech API.",
         "title": "Voice input",
         "unavailable": "Unavailable: WebView2 on this system does not support speech recognition (Web Speech API).",
         "unavailable_short": "Unavailable"
       },
       "voice_hotkey": {
         "enabled": "Use hotkey",
-        "hint": "Opens the window and starts dictating right away. If voice input is off or unavailable, the window opens with a notification. Esc cancels.",
+        "hint": "Opens the window with dictation already on. Esc cancels.",
         "title": "Voice input hotkey"
       },
       "voice_language": {
@@ -739,7 +732,7 @@
         "empty": "Language not found.",
         "error_empty": "The field cannot be empty. Choose a language from the list.",
         "error_not_found": "Language not found. Choose a language from the list.",
-        "hint": "Language used to recognize speech while dictating. Uses the system language by default.",
+        "hint": "Speech recognition language for dictation. System language by default.",
         "list_aria": "Voice input languages",
         "open_list": "Open language list",
         "placeholder": "Start typing a language...",

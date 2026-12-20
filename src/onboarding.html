@@ -12,7 +12,7 @@
       <header class="ob-head" data-tauri-drag-region>
         <button id="ob-skip" class="ob-skip" type="button" data-i18n="onboarding.skip">Skip setup</button>
         <button id="ob-close" class="ob-close" type="button" title="Close" aria-label="Close" data-i18n-title="common.close" data-i18n-aria-label="common.close">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
@@ -22,7 +22,13 @@
         <div class="ob-track" id="ob-track">
           <section class="ob-slide" data-step="welcome">
             <div class="ob-inner ob-center">
-              <img class="ob-logo" src="logo.png" width="80" height="80" alt="" />
+              <span class="ob-logo ob-signal" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path class="sig-arc sig-arc-inner" pathLength="1" d="M4.5 11.5A8 8 0 0 1 12.5 19.5" />
+                  <path class="sig-arc sig-arc-outer" pathLength="1" d="M4.5 5.5A14 14 0 0 1 18.5 19.5" />
+                  <circle class="sig-dot" cx="4.5" cy="19.5" r="2.4" />
+                </svg>
+              </span>
               <div class="ob-brand">Ping</div>
               <div class="ob-slogan" data-i18n="onboarding.welcome.slogan">Asked. Received. Closed.</div>
               <div class="ob-subtitle" data-i18n="onboarding.welcome.subtitle">Lightweight assistant for Windows</div>
@@ -372,7 +378,7 @@
               </div>
               <div class="ob-card ob-window ob-context">
                 <p class="ob-warning" role="note">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2.5 20h19z"/><path d="M12 9v5M12 17.5h.01"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2.5 20h19z"/><path d="M12 9v5M12 17.5h.01"/></svg>
                   <span data-i18n="settings.auto_context.warning">Be careful: it is easy to forget that automatic context is on and send confidential data. Applications with such data can be added to the blacklist.</span>
                 </p>
                 <div class="ob-field">
@@ -544,7 +550,7 @@
             <div class="ob-inner ob-center">
               <div class="ob-done-mark" aria-hidden="true">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M5 12.5l4.2 4.2L19 7" />
+                  <path class="done-path" pathLength="1" d="M5 12.5l4.2 4.2L19 7" />
                 </svg>
               </div>
               <h1 class="ob-title" data-i18n="onboarding.done.title"></h1>

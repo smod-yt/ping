@@ -10,9 +10,20 @@
   <body>
     <div class="settings">
       <header class="settings-head" data-tauri-drag-region>
-        <div class="head-title" data-tauri-drag-region>Ping <span>•</span> <span data-i18n="settings.header">Настройки</span></div>
+        <div class="head-title" data-tauri-drag-region>
+          <span class="head-brand">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+              <path d="M4.5 11.5A8 8 0 0 1 12.5 19.5" />
+              <path d="M4.5 5.5A14 14 0 0 1 18.5 19.5" />
+              <circle cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none" />
+            </svg>
+            Ping
+          </span>
+          <span class="head-sep">•</span>
+          <span data-i18n="settings.header">Настройки</span>
+        </div>
         <div class="search-wrap">
-          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="M20 20l-3.5-3.5" />
           </svg>
@@ -29,7 +40,7 @@
           <kbd class="search-kbd">Ctrl + F</kbd>
         </div>
         <button id="close" class="close-btn" type="button" title="Закрыть" aria-label="Закрыть" data-i18n-title="common.close" data-i18n-aria-label="common.close">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
@@ -37,55 +48,41 @@
       <div class="settings-body">
         <aside class="settings-side">
           <nav class="cat-list" aria-label="Категории настроек" data-i18n-aria-label="settings.categories_aria">
-            <button class="cat active" data-cat="window" type="button" aria-current="page">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="12" rx="2" />
-                <path d="M8 20h8M12 16v4" />
-              </svg>
-              <span data-i18n="cat.window.title">Окно и экран</span>
-            </button>
-            <button class="cat" data-cat="input" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="2" y="5" width="20" height="14" rx="2" />
-                <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6" />
-              </svg>
-              <span data-i18n="cat.input.title">Ввод</span>
-            </button>
-            <button class="cat" data-cat="startup" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 4v8" />
-                <path d="M7.5 6.5a7 7 0 1 0 9 0" />
-              </svg>
-              <span data-i18n="cat.startup.title">Запуск</span>
-            </button>
-            <button class="cat" data-cat="appearance" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="10" cy="17" r="2" />
-              </svg>
-              <span data-i18n="cat.appearance.title">Внешний вид</span>
-            </button>
-            <button class="cat" data-cat="language" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-              </svg>
-              <span data-i18n="cat.language.title">Локализация</span>
-            </button>
-            <button class="cat" data-cat="context" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
-                <circle cx="12" cy="12" r="2.5" />
-              </svg>
-              <span data-i18n="cat.context.title">Автоматический контекст</span>
-            </button>
-            <button class="cat" data-cat="providers" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="cat active" data-cat="providers" type="button" aria-current="page">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" />
                 <path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7Z" />
               </svg>
               <span data-i18n="cat.providers.title">Провайдеры и модели</span>
+            </button>
+            <button class="cat" data-cat="input" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="5" width="20" height="14" rx="2" />
+                <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6" />
+              </svg>
+              <span data-i18n="cat.input.title">Ввод и клавиши</span>
+            </button>
+            <button class="cat" data-cat="window" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="12" rx="2" />
+                <path d="M8 20h8M12 16v4" />
+              </svg>
+              <span data-i18n="cat.window.title">Окно и запуск</span>
+            </button>
+            <button class="cat" data-cat="appearance" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="10" cy="17" r="2" />
+              </svg>
+              <span data-i18n="cat.appearance.title">Интерфейс</span>
+            </button>
+            <button class="cat" data-cat="context" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+              <span data-i18n="cat.context.title">Автоматический контекст</span>
             </button>
             <button class="cat" data-cat="other" type="button">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -433,15 +430,21 @@
               </section>
               <section class="setting-group" data-cat="input" data-setting="screenshot_action">
                 <h2 class="setting-title" data-i18n="settings.screenshot_action.title">Действие при скриншоте</h2>
-                <p class="setting-hint" data-i18n="settings.screenshot_action.hint">Что делать со скриншотом, полученным по горячей клавише: добавлять, заменять существующий или удалять его при повторном нажатии.</p>
-                <label class="field">
-                  <span data-i18n="settings.screenshot_action.label">Действие</span>
-                  <select id="screenshot-action-select">
-                    <option value="add" data-i18n="settings.screenshot_action.add">Добавлять</option>
-                    <option value="replace" data-i18n="settings.screenshot_action.replace">Заменять</option>
-                    <option value="remove" data-i18n="settings.screenshot_action.remove">Удалять (переключение)</option>
-                  </select>
-                </label>
+                <p class="setting-hint" data-i18n="settings.screenshot_action.hint">Что делать со снимком при повторном нажатии: добавить к вложениям, заменить прошлый или убрать его.</p>
+                <div class="segmented screenshot-actions" role="group" aria-label="Действие при скриншоте" data-i18n-aria-label="settings.screenshot_action.title">
+                  <button class="seg-btn active" data-action="add" type="button" aria-pressed="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    <span data-i18n="settings.screenshot_action.add">Добавлять</span>
+                  </button>
+                  <button class="seg-btn" data-action="replace" type="button" aria-pressed="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4" /></svg>
+                    <span data-i18n="settings.screenshot_action.replace">Заменять</span>
+                  </button>
+                  <button class="seg-btn" data-action="remove" type="button" aria-pressed="false">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+                    <span data-i18n="settings.screenshot_action.remove">Удалять</span>
+                  </button>
+                </div>
               </section>
               <section class="setting-group" data-cat="input" data-setting="calculator">
                 <h2 class="setting-title" data-i18n="settings.calculator.title">Режим калькулятора</h2>
@@ -451,6 +454,11 @@
                   <span class="switch-track" aria-hidden="true"></span>
                   <span class="switch-text" id="calculator-state">Включён</span>
                 </label>
+                <div class="demo-pill" aria-hidden="true">
+                  <span class="demo-pill-text">12 * 8 + 4</span>
+                  <span class="demo-pill-eq">=</span>
+                  <span class="demo-pill-result">100</span>
+                </div>
               </section>
               <section class="setting-group" data-cat="input" data-setting="voice">
                 <h2 class="setting-title" data-i18n="settings.voice.title">Голосовой ввод</h2>
@@ -460,9 +468,15 @@
                   <span class="switch-track" aria-hidden="true"></span>
                   <span class="switch-text" id="voice-state">Включён</span>
                 </label>
+                <div class="demo-voice" aria-hidden="true">
+                  <span class="demo-mic">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" /></svg>
+                  </span>
+                  <span class="demo-wave"><i></i><i></i><i></i><i></i><i></i></span>
+                </div>
                 <p id="voice-unavailable" class="setting-error" hidden data-i18n="settings.voice.unavailable">Недоступно: WebView2 в этой системе не поддерживает распознавание речи (Web Speech API).</p>
               </section>
-              <section class="setting-group" data-cat="startup" data-setting="autostart">
+              <section class="setting-group" data-cat="window" data-setting="autostart">
                 <h2 class="setting-title" data-i18n="settings.startup.title">Автозапуск</h2>
                 <p class="setting-hint" data-i18n="settings.startup.hint">Запускать Ping автоматически при входе в Windows. Приложение стартует свёрнутым в трей.</p>
                 <label class="switch">
@@ -471,6 +485,21 @@
                   <span class="switch-text" id="autostart-state">Выключен</span>
                 </label>
                 <p id="autostart-error" class="setting-error" role="alert" hidden></p>
+              </section>
+              <section class="setting-group" data-cat="appearance" data-setting="ui_language">
+                <h2 class="setting-title" data-i18n="settings.ui_language.title">Язык интерфейса</h2>
+                <p class="setting-hint" data-i18n="settings.ui_language.hint">Язык, на котором отображаются окна и сообщения Ping. По умолчанию используется системный, а если для него нет перевода — английский. Языки можно форкать, редактировать и создавать по шаблону.</p>
+                <div class="ui-lang-list" id="ui-lang-list" role="radiogroup" aria-label="Языки интерфейса" data-i18n-aria-label="settings.ui_language.list_aria"></div>
+                <p id="ui-lang-error" class="setting-error" role="alert" hidden></p>
+                <div class="lang-drop" id="ui-lang-drop" tabindex="0">
+                  <p class="lang-drop-title" data-i18n="settings.ui_language.drop_title">Перетащите сюда файл локализации JSONC</p>
+                  <p class="lang-drop-hint" data-i18n="settings.ui_language.drop_hint">Поддерживаются комментарии (//, /* */), висячие запятые и вложенные группы. Обязательны поля code, name и strings; отсутствующие ключи заменяются переводом по умолчанию.</p>
+                </div>
+                <p id="ui-lang-status" class="setting-status" role="status" hidden></p>
+                <div class="ui-lang-actions">
+                  <button id="open-lang-folder" class="ghost-btn" type="button" data-i18n="settings.ui_language.open_folder">Открыть папку с языками</button>
+                  <button id="create-lang-template" class="ghost-btn" type="button" data-i18n="settings.ui_language.create_template">Создать шаблон перевода</button>
+                </div>
               </section>
               <section class="setting-group" data-cat="appearance" data-setting="theme">
                 <h2 class="setting-title" data-i18n="settings.theme.title">Тема</h2>
@@ -507,22 +536,7 @@
                   <div id="theme-editor-form" class="theme-editor-form"></div>
                 </div>
               </section>
-              <section class="setting-group" data-cat="language" data-setting="ui_language">
-                <h2 class="setting-title" data-i18n="settings.ui_language.title">Язык интерфейса</h2>
-                <p class="setting-hint" data-i18n="settings.ui_language.hint">Язык, на котором отображаются окна и сообщения Ping. По умолчанию используется системный, а если для него нет перевода — английский. Языки можно форкать, редактировать и создавать по шаблону.</p>
-                <div class="ui-lang-list" id="ui-lang-list" role="radiogroup" aria-label="Языки интерфейса" data-i18n-aria-label="settings.ui_language.list_aria"></div>
-                <p id="ui-lang-error" class="setting-error" role="alert" hidden></p>
-                <div class="lang-drop" id="ui-lang-drop" tabindex="0">
-                  <p class="lang-drop-title" data-i18n="settings.ui_language.drop_title">Перетащите сюда файл локализации JSONC</p>
-                  <p class="lang-drop-hint" data-i18n="settings.ui_language.drop_hint">Поддерживаются комментарии (//, /* */), висячие запятые и вложенные группы. Обязательны поля code, name и strings; отсутствующие ключи заменяются переводом по умолчанию.</p>
-                </div>
-                <p id="ui-lang-status" class="setting-status" role="status" hidden></p>
-                <div class="ui-lang-actions">
-                  <button id="open-lang-folder" class="ghost-btn" type="button" data-i18n="settings.ui_language.open_folder">Открыть папку с языками</button>
-                  <button id="create-lang-template" class="ghost-btn" type="button" data-i18n="settings.ui_language.create_template">Создать шаблон перевода</button>
-                </div>
-              </section>
-              <section class="setting-group" data-cat="language" data-setting="voice_language">
+              <section class="setting-group" data-cat="input" data-setting="voice_language">
                 <h2 class="setting-title" data-i18n="settings.voice_language.title">Язык голосового ввода</h2>
                 <p class="setting-hint" data-i18n="settings.voice_language.hint">На каком языке распознавать речь при диктовке. По умолчанию используется системный язык.</p>
                 <div class="lang-picker" id="voice-lang-picker">
@@ -566,7 +580,7 @@
               <section class="setting-group" data-cat="context" data-setting="auto_context_level">
                 <h2 class="setting-title" data-i18n="settings.auto_context.level_title">Уровень контекста</h2>
                 <p class="context-warning" role="note">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2.5 20h19z"/><path d="M12 9v5M12 17.5h.01"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L2.5 20h19z"/><path d="M12 9v5M12 17.5h.01"/></svg>
                   <span data-i18n="settings.auto_context.warning">Будьте осторожны: легко забыть, что автоматический контекст включён, и отправить конфиденциальные данные. Приложения с такими данными можно добавить в чёрный список.</span>
                 </p>
                 <p class="setting-hint" data-i18n="settings.auto_context.level_hint">Когда автоматический контекст добавляется к запросу. Списки приложений ниже общие для скриншота экрана, выделенного текста и активного окна.</p>
@@ -624,6 +638,23 @@
                     <span class="switch-track" aria-hidden="true"></span>
                     <span class="switch-text" data-i18n="settings.auto_context.type_window">Активное окно</span>
                   </label>
+                </div>
+                <div class="context-preview" id="context-preview" aria-hidden="true">
+                  <span class="context-preview-label" data-i18n="settings.auto_context.preview_label">Попадёт в запрос:</span>
+                  <div class="context-preview-chips">
+                    <span class="context-chip" data-ctx-part="screenshot">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
+                      <span data-i18n="settings.auto_context.type_screenshot">Скриншот экрана</span>
+                    </span>
+                    <span class="context-chip" data-ctx-part="selection">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 9h8M8 13h5" /></svg>
+                      <span data-i18n="settings.auto_context.type_selection">Выделенный текст</span>
+                    </span>
+                    <span class="context-chip" data-ctx-part="window">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18" /></svg>
+                      <span data-i18n="settings.auto_context.type_window">Активное окно</span>
+                    </span>
+                  </div>
                 </div>
               </section>
               <section class="setting-group" data-cat="context" data-setting="auto_context_screen">
@@ -947,17 +978,6 @@
                 <p id="provider-catalog-status" class="setting-status" role="status" hidden></p>
                 <p id="provider-catalog-error" class="setting-error" role="alert" hidden></p>
               </section>
-              <section class="setting-group provider-card provider-extra provider-autodetect" data-cat="providers" data-setting="providers_autodetect">
-                <div class="provider-autodetect-text">
-                  <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>
-                  <p class="setting-hint" data-i18n="settings.providers.auto_detect_hint">Приоритет: ваши переопределения → метаданные каталога → эвристика по ID модели → безопасный дефолт (только текст). Выключите, чтобы задавать флаги вручную: выбор другой модели не будет их менять.</p>
-                </div>
-                <label class="switch provider-autodetect-switch">
-                  <input type="checkbox" id="auto-detect-toggle" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                  <span class="switch-text" id="auto-detect-state"></span>
-                </label>
-              </section>
               <section class="setting-group provider-card provider-extra provider-collapsible" data-cat="providers" data-setting="providers_search">
                 <button class="provider-disclosure" type="button" aria-expanded="false" aria-controls="providers-search-body">
                   <span class="setting-title" data-i18n="settings.providers.web_search_title">Поиск в интернете</span>
@@ -1026,6 +1046,17 @@
                   </label>
                   <p id="system-prompt-error" class="setting-error" role="alert" hidden></p>
                 </div>
+              </section>
+              <section class="setting-group provider-card provider-extra provider-autodetect" data-cat="providers" data-setting="providers_autodetect">
+                <div class="provider-autodetect-text">
+                  <h2 class="setting-title" data-i18n="settings.providers.auto_detect_title">Автоопределение возможностей</h2>
+                  <p class="setting-hint" data-i18n="settings.providers.auto_detect_hint">Приоритет: ваши переопределения → метаданные каталога → эвристика по ID модели → безопасный дефолт (только текст). Выключите, чтобы задавать флаги вручную: выбор другой модели не будет их менять.</p>
+                </div>
+                <label class="switch provider-autodetect-switch">
+                  <input type="checkbox" id="auto-detect-toggle" />
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-text" id="auto-detect-state"></span>
+                </label>
               </section>
               <section class="setting-group provider-card" data-cat="other" data-setting="onboarding">
                 <h2 class="setting-title" data-i18n="settings.onboarding.title">Мастер настройки</h2>

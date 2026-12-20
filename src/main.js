@@ -53,7 +53,7 @@ const MIME_EXT = {
 };
 
 const SEND_ICON =
-  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
 const STOP_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
 const COPY_ICON =
@@ -541,7 +541,10 @@ function toggleMenu(kind) {
 }
 
 const pingEl = document.createElement('span');
-pingEl.className = 'ping';
+pingEl.className = 'ping-signal';
+pingEl.setAttribute('aria-hidden', 'true');
+pingEl.innerHTML =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path class="ping-arc ping-arc-inner" d="M4.5 11.5A8 8 0 0 1 12.5 19.5"/><path class="ping-arc ping-arc-outer" d="M4.5 5.5A14 14 0 0 1 18.5 19.5"/><circle class="ping-dot" cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none"/></svg>';
 
 const THOUGHTS_CHEVRON =
   '<svg class="thoughts-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
@@ -751,7 +754,8 @@ async function copyText(text, btn) {
 
 function syncHeight() {
   const expanded = !content.hidden;
-  const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2;
+  // Panel border (2) plus the transparent body padding used for the drop shadow.
+  const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2 + 20;
   if (expanded !== lastExpanded) {
     lastExpanded = expanded;
     invoke('set_height', { height, expanded })

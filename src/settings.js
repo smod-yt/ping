@@ -6,72 +6,6 @@ const t = I18n.t;
 const { parseHeadersText } = window.PingPure;
 
 const CATEGORIES = {
-  window: {
-    titleKey: 'cat.window.title',
-    descKey: 'cat.window.desc',
-    keywords: [
-      'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
-      'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
-      'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
-      'screen', 'monitor', 'display', 'position', 'close', 'protection',
-    ],
-  },
-  input: {
-    titleKey: 'cat.input.title',
-    descKey: 'cat.input.desc',
-    keywords: [
-      'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space', 'shift',
-      'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
-      'input', 'calculator', 'voice', 'microphone', 'speech',
-    ],
-  },
-  startup: {
-    titleKey: 'cat.startup.title',
-    descKey: 'cat.startup.desc',
-    keywords: [
-      'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
-      'startup', 'autostart', 'boot', 'launch',
-    ],
-  },
-  appearance: {
-    titleKey: 'cat.appearance.title',
-    descKey: 'cat.appearance.desc',
-    keywords: [
-      'кастомизация', 'цвет', 'цвета', 'фон', 'размер', 'размеры', 'ширина', 'высота', 'отступ', 'отступы',
-      'шрифт', 'шрифты', 'код', 'контраст', 'читаемость', 'тема', 'темы', 'оформление', 'dpi',
-      'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
-      'theme', 'themes', 'window',
-    ],
-  },
-  context: {
-    titleKey: 'cat.context.title',
-    descKey: 'cat.context.desc',
-    keywords: [
-      'автоматический', 'контекст', 'ак', 'скриншот', 'экран', 'выделенный', 'текст',
-      'активное', 'окно', 'приложение', 'процесс', 'белый', 'чёрный', 'черный', 'список',
-      'уровень', 'строгость', 'выкл', 'простой', 'строгий',
-      'automatic', 'context', 'screenshot', 'screen', 'selected', 'text', 'active', 'window',
-      'application', 'process', 'whitelist', 'blacklist', 'level', 'strict', 'simple',
-    ],
-  },
-  language: {
-    titleKey: 'cat.language.title',
-    descKey: 'cat.language.desc',
-    keywords: [
-      'локализация', 'язык', 'язык интерфейса', 'голосовой ввод', 'распознавание речи',
-      'диктовка', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
-      'voice', 'language', 'interface language', 'speech', 'locale', 'localization',
-      'file', 'folder', 'delete', 'translation',
-    ],
-  },
-  other: {
-    titleKey: 'cat.other.title',
-    descKey: 'cat.other.desc',
-    keywords: [
-      'прочее', 'другое', 'разное', 'мастер', 'настройка', 'первичная', 'заново', 'дополнительно',
-      'other', 'misc', 'more', 'wizard', 'setup', 'onboarding', 'restart',
-    ],
-  },
   providers: {
     titleKey: 'cat.providers.title',
     descKey: 'cat.providers.desc',
@@ -85,6 +19,58 @@ const CATEGORIES = {
       'providers', 'models', 'api key', 'protocol', 'custom', 'images', 'photo', 'video', 'audio', 'files',
       'reasoning', 'streaming', 'web search', 'context', 'auto-detect', 'catalog', 'alias', 'visible',
       'system prompt', 'prompt', 'instruction', 'message', 'role',
+    ],
+  },
+  input: {
+    titleKey: 'cat.input.title',
+    descKey: 'cat.input.desc',
+    keywords: [
+      'ввод', 'горячая', 'клавиша', 'клавиши', 'сочетание', 'hotkey', 'ctrl', 'space', 'shift',
+      'калькулятор', 'вычисление', 'арифметика', 'математика', 'голос', 'голосовой', 'микрофон', 'диктовка', 'речь',
+      'язык', 'распознавание', 'перевод', 'input', 'calculator', 'voice', 'microphone', 'speech',
+      'language', 'locale', 'keyboard', 'shortcut',
+    ],
+  },
+  window: {
+    titleKey: 'cat.window.title',
+    descKey: 'cat.window.desc',
+    keywords: [
+      'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
+      'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
+      'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
+      'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
+      'screen', 'monitor', 'display', 'position', 'close', 'protection', 'startup', 'autostart', 'boot', 'launch',
+    ],
+  },
+  appearance: {
+    titleKey: 'cat.appearance.title',
+    descKey: 'cat.appearance.desc',
+    keywords: [
+      'кастомизация', 'цвет', 'цвета', 'фон', 'размер', 'размеры', 'ширина', 'высота', 'отступ', 'отступы',
+      'шрифт', 'шрифты', 'код', 'контраст', 'читаемость', 'тема', 'темы', 'оформление', 'dpi',
+      'локализация', 'язык', 'язык интерфейса', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
+      'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
+      'theme', 'themes', 'window', 'language', 'interface language', 'locale', 'localization', 'file', 'folder',
+      'delete', 'translation',
+    ],
+  },
+  context: {
+    titleKey: 'cat.context.title',
+    descKey: 'cat.context.desc',
+    keywords: [
+      'автоматический', 'контекст', 'ак', 'скриншот', 'экран', 'выделенный', 'текст',
+      'активное', 'окно', 'приложение', 'процесс', 'белый', 'чёрный', 'черный', 'список',
+      'уровень', 'строгость', 'выкл', 'простой', 'строгий',
+      'automatic', 'context', 'screenshot', 'screen', 'selected', 'text', 'active', 'window',
+      'application', 'process', 'whitelist', 'blacklist', 'level', 'strict', 'simple',
+    ],
+  },
+  other: {
+    titleKey: 'cat.other.title',
+    descKey: 'cat.other.desc',
+    keywords: [
+      'прочее', 'другое', 'разное', 'мастер', 'настройка', 'первичная', 'заново', 'дополнительно',
+      'other', 'misc', 'more', 'wizard', 'setup', 'onboarding', 'restart',
     ],
   },
 };
@@ -354,6 +340,46 @@ const THEME_SPACING_FIELDS = [
 
 const buttons = [...document.querySelectorAll('.cat')];
 const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
+
+const SETTING_ICONS = {
+  screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  position: '<circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  close_protection: '<path d="M12 3l7 3v5c0 4.5-2.9 7.8-7 10-4.1-2.2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  autostart: '<path d="M12 4v8"/><path d="M7.5 6.5a7 7 0 1 0 9 0"/>',
+  hotkey: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+  voice_hotkey: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  screenshot_hotkeys: '<path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/><rect x="8" y="8" width="8" height="8" rx="1.5"/>',
+  screenshot_action: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  calculator: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
+  voice: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  voice_language: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  auto_context_level: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="2.5"/>',
+  auto_context_types: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  auto_context_screen: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M7 10l3 3 6-6"/>',
+  auto_context_lists: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1.5"/><circle cx="4" cy="12" r="1.5"/><circle cx="4" cy="18" r="1.5"/>',
+  providers_active: '<path d="M7 18h9a4 4 0 0 0 .7-7.94A5.5 5.5 0 0 0 6.1 9.4 3.5 3.5 0 0 0 7 18Z"/>',
+  providers_connection: '<path d="M9 2v6M15 2v6M8 8h8v4a4 4 0 0 1-8 0zM12 16v6"/>',
+  providers_catalog: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  providers_autodetect: '<path d="M4 20l10-10M13 5l1.5 3.5L18 10l-3.5 1.5L13 15l-1.5-3.5L8 10l3.5-1.5z"/>',
+  providers_search: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
+  onboarding: '<path d="M4.5 11.5A8 8 0 0 1 12.5 19.5"/><path d="M4.5 5.5A14 14 0 0 1 18.5 19.5"/><circle cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none"/>',
+};
+
+function decorateSettingIcons() {
+  settingGroups.forEach((group) => {
+    const title = group.querySelector('.setting-title');
+    const paths = SETTING_ICONS[group.dataset.setting];
+    if (!title || !paths || title.querySelector('.setting-icon')) return;
+    const icon = document.createElement('span');
+    icon.className = 'setting-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    title.prepend(icon);
+  });
+}
+
+decorateSettingIcons();
 const search = document.getElementById('search');
 const settingsLoadError = document.getElementById('settings-load-error');
 const settingsLoadErrorText = document.getElementById('settings-load-error-text');
@@ -486,7 +512,7 @@ const screenshotRegionHotkeyBtn = document.getElementById('screenshot-region-hot
 const screenshotRegionHotkeyValue = document.getElementById('screenshot-region-hotkey-value');
 const screenshotRegionHotkeyError = document.getElementById('screenshot-region-hotkey-error');
 const voiceHotkeyToggle = document.getElementById('voice-hotkey-toggle');
-const screenshotActionSelect = document.getElementById('screenshot-action-select');
+const screenshotActionButtons = [...document.querySelectorAll('.screenshot-action-btn')];
 const ctxTypeScreenshot = document.getElementById('ctx-type-screenshot');
 const ctxTypeSelection = document.getElementById('ctx-type-selection');
 const ctxTypeWindow = document.getElementById('ctx-type-window');
@@ -524,8 +550,9 @@ const ctxAppsStatus = document.getElementById('ctx-apps-status');
 const ctxAppsList = document.getElementById('ctx-apps-list');
 const ctxManualPath = document.getElementById('ctx-manual-path');
 const ctxManualAdd = document.getElementById('ctx-manual-add');
+const contextPreviewChips = [...document.querySelectorAll('#context-preview .context-chip')];
 
-let activeId = 'window';
+let activeId = 'providers';
 let state = {
   hotkey: 'Ctrl+Space',
   voiceHotkey: 'Ctrl+Shift+Space',
@@ -764,6 +791,23 @@ function hotkeyFieldEnabled(field) {
   return !field.enabledKey || state[field.enabledKey] !== false;
 }
 
+function setHotkeyLabel(el, value) {
+  el.replaceChildren();
+  formatHotkey(value)
+    .split(' + ')
+    .forEach((part, index) => {
+      if (index) {
+        const sep = document.createElement('span');
+        sep.className = 'hotkey-sep';
+        sep.textContent = '+';
+        el.append(sep);
+      }
+      const key = document.createElement('kbd');
+      key.textContent = part;
+      el.append(key);
+    });
+}
+
 function renderHotkeyField(target) {
   const field = HOTKEY_FIELDS[target];
   if (!field) return;
@@ -772,7 +816,15 @@ function renderHotkeyField(target) {
   if (recording && recordingTarget === target) return;
   field.btn.classList.remove('recording');
   field.btn.setAttribute('aria-pressed', 'false');
-  field.value.textContent = formatHotkey(state[field.stateKey]);
+  setHotkeyLabel(field.value, state[field.stateKey]);
+}
+
+function renderScreenshotAction() {
+  screenshotActionButtons.forEach((btn) => {
+    const on = btn.dataset.action === state.screenshotHotkeyAction;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
 }
 
 function renderHotkey() {
@@ -836,7 +888,7 @@ function renderControls() {
   screenshotHotkeyToggle.checked = state.screenshotHotkeyEnabled;
   screenshotRegionHotkeyToggle.checked = state.screenshotRegionHotkeyEnabled;
   voiceHotkeyToggle.checked = state.voiceHotkeyEnabled;
-  screenshotActionSelect.value = state.screenshotHotkeyAction;
+  renderScreenshotAction();
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? t('settings.on') : t('settings.off');
   langInput.disabled = !SPEECH_SUPPORTED;
@@ -1445,6 +1497,7 @@ async function reloadLanguage() {
     console.error('Не удалось загрузить язык интерфейса:', err);
   }
   I18n.apply();
+  decorateSettingIcons();
   updateVoiceLanguageLabels();
   if (!SPEECH_SUPPORTED) closeLangDropdown();
   if (document.activeElement !== langInput) syncVoiceLanguageInput();
@@ -1739,11 +1792,28 @@ function addThemeOption(entry) {
   const radio = document.createElement('span');
   radio.className = 'ui-lang-radio';
   radio.setAttribute('aria-hidden', 'true');
+  const swatch = document.createElement('span');
+  swatch.className = 'theme-swatch';
+  swatch.setAttribute('aria-hidden', 'true');
+  swatch.style.setProperty('--sw-bg', entry.colors?.bg_canvas || '#0d0c0b');
+  swatch.style.setProperty('--sw-surface', entry.colors?.bg_surface || '#161412');
+  swatch.style.setProperty('--sw-accent', entry.colors?.accent_solid || '#ff6214');
+  swatch.style.setProperty('--sw-text', entry.colors?.text_primary || '#f5f3f0');
+  const swSurface = document.createElement('span');
+  swSurface.className = 'theme-swatch-surface';
+  const swRow = document.createElement('span');
+  swRow.className = 'theme-swatch-row';
+  const swDot = document.createElement('span');
+  swDot.className = 'theme-swatch-dot';
+  const swLine = document.createElement('span');
+  swLine.className = 'theme-swatch-line';
+  swRow.append(swDot, swLine);
+  swatch.append(swSurface, swRow);
   const nameEl = document.createElement('span');
   nameEl.className = 'ui-lang-name';
   const displayName = themeDisplayName(entry);
   nameEl.textContent = displayName;
-  choice.append(radio, nameEl);
+  choice.append(radio, swatch, nameEl);
   if (!entry.builtin) {
     const idEl = document.createElement('span');
     idEl.className = 'ui-lang-code';
@@ -3758,6 +3828,18 @@ function setCtxSliderMarks(level) {
   });
 }
 
+function renderAutoContextPreview() {
+  const active = Number(state.autoContextLevel) > 0;
+  const on = {
+    screenshot: state.autoContextScreenshot !== false,
+    selection: state.autoContextSelection !== false,
+    window: state.autoContextWindow !== false,
+  };
+  contextPreviewChips.forEach((chip) => {
+    chip.classList.toggle('off', !active || !on[chip.dataset.ctxPart]);
+  });
+}
+
 function renderAutoContextLevel() {
   const level = Math.min(2, Math.max(0, Math.round(Number(state.autoContextLevel) || 0)));
   state.autoContextLevel = level;
@@ -3770,6 +3852,7 @@ function renderAutoContextLevel() {
   ctxTrack.setAttribute('aria-valuetext', t('settings.auto_context.valuetext', { level: level + 1, name }));
   setCtxSliderMarks(level);
   if (!ctxDragging) setCtxSliderPos(level);
+  renderAutoContextPreview();
 }
 
 function commitAutoContextLevel(level) {
@@ -3788,6 +3871,7 @@ function renderAutoContextTypes() {
   ctxTypeScreenshot.checked = state.autoContextScreenshot !== false;
   ctxTypeSelection.checked = state.autoContextSelection !== false;
   ctxTypeWindow.checked = state.autoContextWindow !== false;
+  renderAutoContextPreview();
 }
 
 function saveAutoContextTypes() {
@@ -4212,9 +4296,15 @@ function setupContextControls() {
     }
     renderControls();
   });
-  screenshotActionSelect.addEventListener('change', () => {
-    state.screenshotHotkeyAction = screenshotActionSelect.value;
-    saveScreenshotHotkeys();
+  screenshotActionButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.action;
+      if (!['add', 'replace', 'remove'].includes(action)) return;
+      if (state.screenshotHotkeyAction === action) return;
+      state.screenshotHotkeyAction = action;
+      renderScreenshotAction();
+      saveScreenshotHotkeys();
+    });
   });
   [
     ['screenshot', screenshotHotkeyBtn],

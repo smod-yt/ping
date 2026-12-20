@@ -44,11 +44,11 @@ Install a newer version over the existing one with the same installer type — y
 
 ## Configuration
 
-Everything is configured in **Settings** (tray icon → **Settings**, with search via `Ctrl+F`): providers and models, API keys, web search, system prompt, hotkeys, voice input, automatic context and its application lists, window and screen, startup, themes and localization.
+Everything is configured in **Settings** (tray icon → **Settings**, with search via `Ctrl+F`): providers and models, API keys, web search, system prompt, hotkeys, voice input, automatic context and its application lists, window and startup, interface (themes and languages).
 
 On first launch Ping creates `%APPDATA%\ping.desktop\config.json`; the file is re-read on every request, so most edits apply without a restart (hotkey edits in the file require one). API keys are kept only in secure storage, sent only to their own provider or search API, and redacted from errors; legacy plaintext keys are migrated automatically. The model catalog cache lives in `%APPDATA%\ping.desktop\models-cache.json`.
 
-Custom languages and themes are JSONC files in `%APPDATA%\ping.desktop\languages` and `%APPDATA%\ping.desktop\themes`. Use **Settings → Localization** or **Settings → Appearance** to drag-and-drop files, create templates, fork built-ins (built-in themes and languages are read-only), edit user files and see warnings. Accepted files are validated and rendered as plain text only.
+Custom languages and themes are JSONC files in `%APPDATA%\ping.desktop\languages` and `%APPDATA%\ping.desktop\themes`. Use **Settings → Interface** to drag-and-drop files, create templates, fork built-ins (built-in themes and languages are read-only), edit user files and see warnings. Accepted files are validated and rendered as plain text only.
 
 Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRouter key and active model; `PING_MOCK=1` streams a canned response for UI work without a key.
 
@@ -63,15 +63,15 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 | Close window | `Esc`, click outside, or the hotkey |
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Attach files, media or take a screenshot | `+` button in the input bar |
-| Screenshot screen / selected area (while Ping is focused) | `Ctrl+S` / `Ctrl+Shift+S` by default (configurable in **Settings → Input**) |
+| Screenshot screen / selected area (while Ping is focused) | `Ctrl+S` / `Ctrl+Shift+S` by default (configurable in **Settings → Input & shortcuts**) |
 | Paste attachment | `Ctrl+V` in the input field |
 | Quick settings (provider, model, reasoning, search, calculator, voice) | Sliders button in the input bar |
 | Open settings / search settings | Tray icon → **Settings** / `Ctrl+F` |
 | Run the setup wizard again | **Settings → Other → Setup wizard** |
-| Change hotkeys, screenshot hotkeys or voice input | **Settings → Input** |
+| Change hotkeys, screenshot hotkeys or voice input | **Settings → Input & shortcuts** |
 | Configure automatic context and app lists | **Settings → Automatic context** |
-| Change screen, position or close protection | **Settings → Window & screen** |
-| Toggle autostart | **Settings → Startup** or tray → **Autostart** |
+| Change screen, position or close protection | **Settings → Window & startup** |
+| Toggle autostart | **Settings → Window & startup** or tray → **Autostart** |
 
 ## Notes
 

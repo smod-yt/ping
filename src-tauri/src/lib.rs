@@ -29,8 +29,8 @@ mod search;
 mod secrets;
 
 const EDGE_MARGIN: f64 = 24.0;
-const TOAST_W: f64 = 340.0;
-const TOAST_H: f64 = 56.0;
+const TOAST_W: f64 = 360.0;
+const TOAST_H: f64 = 68.0;
 const SETTINGS_ICON_SIZE: u32 = 128;
 const SETTINGS_ICON: &[u8] = include_bytes!("../icons/settings-logo.rgba");
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
@@ -645,9 +645,9 @@ struct MenuAnchor {
 impl Default for MenuAnchor {
     fn default() -> Self {
         Self {
-            left: 14.0,
+            left: 12.0,
             top: 0.0,
-            bottom: 56.0,
+            bottom: 48.0,
         }
     }
 }
@@ -2297,12 +2297,12 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
         ui_size: data.ui_size.or(def.ui_size).unwrap_or(15.0).clamp(10.0, 32.0),
         code_size: data.code_size.or(def.code_size).unwrap_or(13.0).clamp(9.0, 28.0),
     };
-    let collapsed_min = num(&data.window, &def.window, "collapsed_min_width", 360.0).clamp(200.0, 3000.0);
+    let collapsed_min = num(&data.window, &def.window, "collapsed_min_width", 340.0).clamp(200.0, 3000.0);
     let collapsed_max = num(&data.window, &def.window, "collapsed_max_width", 960.0).clamp(collapsed_min, 3000.0);
-    let collapsed_width = num(&data.window, &def.window, "collapsed_width", 640.0).clamp(collapsed_min, collapsed_max);
-    let expanded_min = num(&data.window, &def.window, "expanded_min_width", 360.0).clamp(200.0, 3000.0);
+    let collapsed_width = num(&data.window, &def.window, "collapsed_width", 600.0).clamp(collapsed_min, collapsed_max);
+    let expanded_min = num(&data.window, &def.window, "expanded_min_width", 340.0).clamp(200.0, 3000.0);
     let expanded_max = num(&data.window, &def.window, "expanded_max_width", 960.0).clamp(expanded_min, 3000.0);
-    let expanded_width = num(&data.window, &def.window, "expanded_width", 640.0).clamp(expanded_min, expanded_max);
+    let expanded_width = num(&data.window, &def.window, "expanded_width", 600.0).clamp(expanded_min, expanded_max);
     let window = ThemeWindow {
         collapsed_width,
         collapsed_min_width: collapsed_min,
@@ -2310,15 +2310,15 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
         expanded_width,
         expanded_min_width: expanded_min,
         expanded_max_width: expanded_max,
-        min_height: num(&data.window, &def.window, "min_height", 56.0).clamp(48.0, 400.0),
+        min_height: num(&data.window, &def.window, "min_height", 48.0).clamp(48.0, 400.0),
         max_height_ratio: num(&data.window, &def.window, "max_height_ratio", 0.72).clamp(0.3, 1.0),
     };
     let spacing = ThemeSpacing {
         content_padding_x: num(&data.spacing, &def.spacing, "content_padding_x", 20.0).clamp(0.0, 64.0),
         content_padding_y: num(&data.spacing, &def.spacing, "content_padding_y", 18.0).clamp(0.0, 64.0),
         content_gap: num(&data.spacing, &def.spacing, "content_gap", 14.0).clamp(0.0, 48.0),
-        bar_padding_x: num(&data.spacing, &def.spacing, "bar_padding_x", 10.0).clamp(0.0, 40.0),
-        bar_padding_y: num(&data.spacing, &def.spacing, "bar_padding_y", 8.0).clamp(0.0, 32.0),
+        bar_padding_x: num(&data.spacing, &def.spacing, "bar_padding_x", 12.0).clamp(0.0, 40.0),
+        bar_padding_y: num(&data.spacing, &def.spacing, "bar_padding_y", 4.0).clamp(0.0, 32.0),
     };
     let warnings = theme_contrast_warnings(&colors);
     ResolvedTheme {
@@ -3984,7 +3984,9 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let Some(menu) = app.get_webview_window(label) else {
         return;
     };
-    let (Ok(mpos), Ok(menu_size)) = (main.outer_position(), menu.outer_size()) else {
+    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
+        (main.outer_position(), main.outer_size(), menu.outer_size())
+    else {
         return;
     };
     let anchor = app
@@ -3999,13 +4001,16 @@ fn position_menu_window(app: &AppHandle, label: &str) {
         .unwrap_or_default();
     let scale = main.scale_factor().unwrap_or(1.0);
     let gap = (6.0 * scale).round() as i32;
+    // Transparent padding inside the main window (10 px shadow margin) and the menu window (16 px).
+    let main_pad = (10.0 * scale).round() as i32;
+    let menu_pad = (16.0 * scale).round() as i32;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
-    let mut x = mpos.x + (anchor.left * scale).round() as i32;
+    let mut x = mpos.x + (anchor.left * scale).round() as i32 - menu_pad;
     // Menus overlay the chat next to the input bar instead of leaving the monitor.
     let mut y = if top_anchor {
-        mpos.y + (anchor.bottom * scale).round() as i32 + gap
+        mpos.y + msize.height as i32 - main_pad - menu_pad + gap
     } else {
-        mpos.y + (anchor.top * scale).round() as i32 - menu_size.height as i32 - gap
+        mpos.y + main_pad + menu_pad - menu_size.height as i32 - gap
     };
     if let Ok(Some(monitor)) = main.current_monitor() {
         let work = monitor.work_area();
@@ -5149,10 +5154,12 @@ fn place_toast(app: &AppHandle) {
     };
     let mut x = mp.x + (ms.width as i32 - ts.width as i32) / 2;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
+    // Account for the main window's transparent shadow padding (10) and the toast's own padding (14).
+    let offset = 16;
     let mut y = if top_anchor {
-        mp.y + ms.height as i32
+        mp.y + ms.height as i32 - offset
     } else {
-        mp.y - ts.height as i32
+        mp.y - ts.height as i32 + offset
     };
     if let Ok(Some(monitor)) = main.current_monitor() {
         let work = monitor.work_area();

@@ -26,20 +26,20 @@
     "code_size": 13
   },
   "window": {
-    "collapsed_width": 640,
-    "collapsed_min_width": 360,
+    "collapsed_width": 600,
+    "collapsed_min_width": 340,
     "collapsed_max_width": 960,
-    "expanded_width": 640,
-    "expanded_min_width": 360,
+    "expanded_width": 600,
+    "expanded_min_width": 340,
     "expanded_max_width": 960,
-    "min_height": 56,
+    "min_height": 48,
     "max_height_ratio": 0.72
   },
   "spacing": {
     "content_padding_x": 20,
     "content_padding_y": 18,
     "content_gap": 14,
-    "bar_padding_x": 10,
-    "bar_padding_y": 8
+    "bar_padding_x": 12,
+    "bar_padding_y": 4
   }
 }

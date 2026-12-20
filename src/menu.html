@@ -8,61 +8,108 @@
   <body>
     <div class="menu-card attach-card" id="attach-menu" hidden>
       <button class="menu-item" data-attach="file" type="button">
-        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
         <span data-i18n="main.attach_file">Файл</span>
       </button>
       <button class="menu-item" data-attach="photo" type="button">
-        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
         <span data-i18n="main.attach_photo">Фото</span>
       </button>
       <button class="menu-item" data-attach="video" type="button">
-        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
+        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg></span>
         <span data-i18n="main.attach_video">Видео</span>
       </button>
       <button class="menu-item" data-attach="audio" type="button">
-        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+        <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
         <span data-i18n="main.attach_audio">Аудио</span>
       </button>
       <div class="menu-group">
         <button class="menu-item" data-attach="screen" type="button">
-          <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+          <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
           <span data-i18n="main.attach_screenshot_screen">Скриншот экрана</span>
         </button>
         <button class="menu-item" data-attach="region" type="button">
-          <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/></svg></span>
+          <span class="menu-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M21 17v3a1 1 0 0 1-1 1h-3M7 21H4a1 1 0 0 1-1-1v-3"/></svg></span>
           <span data-i18n="main.attach_screenshot_region">Скриншот выбранной области</span>
         </button>
       </div>
     </div>
 
     <div class="menu-card quick-card" id="quick-menu" hidden>
-      <label class="quick-field">
-        <span data-i18n="main.quick_provider">Провайдер</span>
-        <select id="quick-provider"></select>
-      </label>
-      <label class="quick-field">
-        <span data-i18n="main.quick_model">Модель</span>
-        <select id="quick-model"></select>
-      </label>
-      <label class="quick-field">
-        <span data-i18n="main.quick_reasoning">Размышления</span>
-        <select id="quick-reasoning"></select>
-      </label>
-      <label class="switch quick-switch">
-        <input type="checkbox" id="quick-web-search" />
-        <span class="switch-track" aria-hidden="true"></span>
-        <span class="switch-text" data-i18n="main.quick_web_search">Поиск в интернете</span>
-      </label>
-      <label class="switch quick-switch">
-        <input type="checkbox" id="quick-calculator" />
-        <span class="switch-track" aria-hidden="true"></span>
-        <span class="switch-text" data-i18n="main.quick_calculator">Калькулятор</span>
-      </label>
-      <label class="switch quick-switch">
-        <input type="checkbox" id="quick-voice" />
-        <span class="switch-track" aria-hidden="true"></span>
-        <span class="switch-text" data-i18n="main.quick_voice">Голосовой ввод</span>
-      </label>
+      <div class="quick-head">
+        <span class="quick-brand" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+            <path d="M4.5 11.5A8 8 0 0 1 12.5 19.5" />
+            <path d="M4.5 5.5A14 14 0 0 1 18.5 19.5" />
+            <circle cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <span class="quick-title" data-i18n="main.quick_settings">Быстрые настройки</span>
+      </div>
+      <div class="quick-section">
+        <label class="quick-field">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h9a4 4 0 0 0 .7-7.94A5.5 5.5 0 0 0 6.1 9.4 3.5 3.5 0 0 0 7 18Z"/></svg>
+          </span>
+          <span class="quick-field-body">
+            <span class="quick-field-label" data-i18n="main.quick_provider">Провайдер</span>
+            <span class="quick-select-wrap">
+              <select id="quick-provider"></select>
+              <svg class="quick-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </span>
+        </label>
+        <label class="quick-field">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7Z"/></svg>
+          </span>
+          <span class="quick-field-body">
+            <span class="quick-field-label" data-i18n="main.quick_model">Модель</span>
+            <span class="quick-select-wrap">
+              <select id="quick-model"></select>
+              <svg class="quick-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </span>
+        </label>
+        <label class="quick-field">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.5 1 2.5h6c0-1 .4-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+          </span>
+          <span class="quick-field-body">
+            <span class="quick-field-label" data-i18n="main.quick_reasoning">Размышления</span>
+            <span class="quick-select-wrap">
+              <select id="quick-reasoning"></select>
+              <svg class="quick-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </span>
+          </span>
+        </label>
+      </div>
+      <div class="quick-section">
+        <label class="switch quick-switch">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          </span>
+          <span class="switch-text" data-i18n="main.quick_web_search">Поиск в интернете</span>
+          <input type="checkbox" id="quick-web-search" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+        <label class="switch quick-switch">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg>
+          </span>
+          <span class="switch-text" data-i18n="main.quick_calculator">Калькулятор</span>
+          <input type="checkbox" id="quick-calculator" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+        <label class="switch quick-switch">
+          <span class="quick-field-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
+          </span>
+          <span class="switch-text" data-i18n="main.quick_voice">Голосовой ввод</span>
+          <input type="checkbox" id="quick-voice" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
       <p id="quick-error" class="quick-error" role="alert" hidden></p>
     </div>
 
