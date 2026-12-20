@@ -64,6 +64,8 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(180);
 struct SearchSource {
     url: String,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snippet: Option<String>,
 }
 
 #[derive(Default)]
@@ -116,7 +118,7 @@ impl SearchState {
         self.log_line(app, &line);
     }
 
-    fn add(&mut self, url: &str, title: Option<&str>) -> bool {
+    fn add(&mut self, url: &str, title: Option<&str>, snippet: Option<&str>) -> bool {
         if self.items.len() >= MAX_SOURCES {
             return false;
         }
@@ -138,10 +140,15 @@ impl SearchState {
             .chars()
             .take(200)
             .collect::<String>();
+        let snippet = snippet
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| value.chars().take(400).collect::<String>());
         self.seen.insert(url.to_string());
         self.items.push(SearchSource {
             url: url.to_string(),
             title,
+            snippet,
         });
         true
     }
@@ -149,7 +156,18 @@ impl SearchState {
     fn add_all(&mut self, app: &AppHandle, items: &[(String, String)]) {
         let mut changed = false;
         for (url, title) in items {
-            changed |= self.add(url, Some(title));
+            changed |= self.add(url, Some(title), None);
+        }
+        if changed {
+            let _ = app.emit("ping:sources", &self.items);
+            self.log_found(app);
+        }
+    }
+
+    fn add_results(&mut self, app: &AppHandle, results: &[crate::search::SearchResult]) {
+        let mut changed = false;
+        for result in results {
+            changed |= self.add(&result.url, Some(&result.title), Some(&result.snippet));
         }
         if changed {
             let _ = app.emit("ping:sources", &self.items);
@@ -1867,11 +1885,7 @@ async fn run_external_search(
     if current_gen(app) != generation {
         return Ok(false);
     }
-    let items: Vec<(String, String)> = results
-        .iter()
-        .map(|result| (result.url.clone(), result.title.clone()))
-        .collect();
-    search.add_all(app, &items);
+    search.add_results(app, &results);
     for (index, result) in results.iter().take(MAX_SOURCES).enumerate() {
         let title = if result.title.trim().is_empty() {
             result.url.as_str()

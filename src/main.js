@@ -14,9 +14,14 @@ const attachBtn = document.getElementById('attach');
 const quickBtn = document.getElementById('quick');
 const attachmentsEl = document.getElementById('attachments');
 const attachErrorEl = document.getElementById('attach-error');
+const sourcePopover = document.getElementById('source-popover');
 const MIC_ICON = micBtn.innerHTML;
 const X_ICON =
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const CONTEXT_WINDOW_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>';
+const CONTEXT_SELECTED_ICON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 9h8M8 13h5"/></svg>';
 const CLOSE_ANIM_MS = 150;
 const CONFIRM_MS = 2500;
 const ATTACH_MAX_FILES = 8;
@@ -217,14 +222,14 @@ function renderAttachments() {
           ? t('main.context_selected_text')
           : t('main.context_active_window');
       el = document.createElement('div');
-      el.className = 'attachment-chip auto-context';
-      const dot = document.createElement('span');
-      dot.className = 'attachment-dot';
-      dot.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.className = 'attachment-name';
-      name.textContent = label;
-      el.append(dot, name);
+      el.className = 'attachment-chip auto-context context-only';
+      el.title = label;
+      el.setAttribute('aria-label', label);
+      const icon = document.createElement('span');
+      icon.className = 'context-chip-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = att.contextType === 'selected' ? CONTEXT_SELECTED_ICON : CONTEXT_WINDOW_ICON;
+      el.append(icon);
     } else if (att.kind === 'image' || att.kind === 'video') {
       el = createMediaThumb(att);
     } else {
@@ -681,6 +686,7 @@ function markCitationLinks(root) {
     } catch {}
     if (href === source.url || decoded === source.url || a.href === source.url) {
       a.classList.add('citation-link');
+      a.dataset.sourceIndex = String(Number(label) - 1);
     }
   });
 }
@@ -858,6 +864,7 @@ function scheduleHeight() {
 }
 
 function clearAnswerState() {
+  hideSourcePopover();
   answerEl = null;
   answerBody = null;
   answerActions = null;
@@ -897,7 +904,11 @@ function normalizeSources(payload) {
     const url = item.url.trim();
     if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
     seen.add(url);
-    out.push({ url, title: typeof item.title === 'string' ? item.title.trim() : '' });
+    out.push({
+      url,
+      title: typeof item.title === 'string' ? item.title.trim() : '',
+      snippet: typeof item.snippet === 'string' ? item.snippet.trim() : '',
+    });
     if (out.length >= 20) break;
   }
   return out;
@@ -992,10 +1003,11 @@ function renderWebSearch() {
   webSearchHeadTitle.textContent = t('main.web_search_sources');
   webSearchCountEl.textContent = String(sources.length);
   sourceChipsEl.replaceChildren();
-  sources.forEach((source) => {
+  sources.forEach((source, index) => {
     const domain = sourceDomain(source.url);
     const chip = document.createElement('a');
     chip.className = 'source-chip';
+    chip.dataset.sourceIndex = String(index);
     chip.href = source.url;
     chip.rel = 'noreferrer';
     chip.title = source.title ? `${source.title} — ${source.url}` : source.url;
@@ -1099,6 +1111,9 @@ function renderAnswer() {
       markCitationLinks(answerBody);
       enhanceCode(answerBody);
     }
+    if (sourcePopover && !sourcePopover.hidden && !answerBody.querySelector(SOURCE_POPOVER_SELECTOR)) {
+      hideSourcePopover();
+    }
     answerEl._raw = answerText;
     if (answerActions) answerActions.hidden = busy || !answerText;
     if (busy) {
@@ -1199,12 +1214,19 @@ async function send() {
     const namesEl = document.createElement('div');
     namesEl.className = 'prompt-files';
     contextAttachments.forEach((att) => {
-      const chip = document.createElement('span');
-      chip.className = 'prompt-file auto-context';
-      chip.textContent =
+      const label =
         att.contextType === 'selected'
           ? t('main.context_selected_text')
           : t('main.context_active_window');
+      const chip = document.createElement('span');
+      chip.className = 'prompt-file auto-context context-file';
+      chip.title = label;
+      chip.setAttribute('aria-label', label);
+      const icon = document.createElement('span');
+      icon.className = 'prompt-context-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.innerHTML = att.contextType === 'selected' ? CONTEXT_SELECTED_ICON : CONTEXT_WINDOW_ICON;
+      chip.append(icon);
       namesEl.append(chip);
     });
     files.forEach((file) => {
@@ -1297,6 +1319,91 @@ function reset(epoch) {
   syncHeight();
   input.focus();
 }
+
+function hideSourcePopover() {
+  if (!sourcePopover) return;
+  sourcePopover.hidden = true;
+  sourcePopover.replaceChildren();
+}
+
+function showSourcePopover(anchor) {
+  if (!sourcePopover) return;
+  const index = Number(anchor.dataset.sourceIndex);
+  const source = Number.isInteger(index) ? sources[index] : null;
+  if (!source) {
+    hideSourcePopover();
+    return;
+  }
+  const domain = sourceDomain(source.url);
+  sourcePopover.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'source-popover-head';
+  const icon = document.createElement('span');
+  icon.className = 'source-popover-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = SOURCE_ICON;
+  const title = document.createElement('span');
+  title.className = 'source-popover-title';
+  title.textContent = source.title || domain || source.url;
+  head.append(icon, title);
+  sourcePopover.append(head);
+  if (domain) {
+    const host = document.createElement('div');
+    host.className = 'source-popover-domain';
+    host.textContent = domain;
+    sourcePopover.append(host);
+  }
+  if (source.snippet) {
+    const snippet = document.createElement('p');
+    snippet.className = 'source-popover-snippet';
+    snippet.textContent = source.snippet;
+    sourcePopover.append(snippet);
+  }
+  const url = document.createElement('div');
+  url.className = 'source-popover-url';
+  url.textContent = source.url;
+  sourcePopover.append(url);
+  sourcePopover.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const pop = sourcePopover.getBoundingClientRect();
+  const margin = 8;
+  let left = rect.left + rect.width / 2 - pop.width / 2;
+  left = Math.max(margin, Math.min(left, innerWidth - pop.width - margin));
+  let top = rect.bottom + 6;
+  if (top + pop.height > innerHeight - margin) top = rect.top - pop.height - 6;
+  top = Math.max(margin, top);
+  sourcePopover.style.left = `${Math.round(left)}px`;
+  sourcePopover.style.top = `${Math.round(top)}px`;
+}
+
+const SOURCE_POPOVER_SELECTOR = '.source-chip[data-source-index], .citation-link[data-source-index]';
+function sourceAnchorFromEvent(e) {
+  return e.target instanceof Element ? e.target.closest(SOURCE_POPOVER_SELECTOR) : null;
+}
+
+content.addEventListener('mouseover', (e) => {
+  const anchor = sourceAnchorFromEvent(e);
+  if (anchor) showSourcePopover(anchor);
+});
+content.addEventListener('mouseout', (e) => {
+  const anchor = sourceAnchorFromEvent(e);
+  if (!anchor) return;
+  const next = e.relatedTarget;
+  if (next instanceof Element && next.closest(SOURCE_POPOVER_SELECTOR)) return;
+  hideSourcePopover();
+});
+content.addEventListener('focusin', (e) => {
+  const anchor = sourceAnchorFromEvent(e);
+  if (anchor) showSourcePopover(anchor);
+});
+content.addEventListener('focusout', (e) => {
+  const anchor = sourceAnchorFromEvent(e);
+  if (!anchor) return;
+  const next = e.relatedTarget;
+  if (next instanceof Element && next.closest(SOURCE_POPOVER_SELECTOR)) return;
+  hideSourcePopover();
+});
+content.addEventListener('scroll', hideSourcePopover, { passive: true });
 
 function openLink(e) {
   const link = e.target.closest('a');

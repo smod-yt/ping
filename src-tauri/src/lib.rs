@@ -3984,9 +3984,7 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let Some(menu) = app.get_webview_window(label) else {
         return;
     };
-    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
-        (main.outer_position(), main.outer_size(), menu.outer_size())
-    else {
+    let (Ok(mpos), Ok(menu_size)) = (main.outer_position(), menu.outer_size()) else {
         return;
     };
     let anchor = app
@@ -4001,16 +3999,15 @@ fn position_menu_window(app: &AppHandle, label: &str) {
         .unwrap_or_default();
     let scale = main.scale_factor().unwrap_or(1.0);
     let gap = (6.0 * scale).round() as i32;
-    // Transparent padding inside the main window (10 px shadow margin) and the menu window (16 px).
-    let main_pad = (10.0 * scale).round() as i32;
+    // Transparent padding inside the menu window (16 px).
     let menu_pad = (16.0 * scale).round() as i32;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     let mut x = mpos.x + (anchor.left * scale).round() as i32 - menu_pad;
     // Menus overlay the chat next to the input bar instead of leaving the monitor.
     let mut y = if top_anchor {
-        mpos.y + msize.height as i32 - main_pad - menu_pad + gap
+        mpos.y + (anchor.bottom * scale).round() as i32 + gap - menu_pad
     } else {
-        mpos.y + main_pad + menu_pad - menu_size.height as i32 - gap
+        mpos.y + (anchor.top * scale).round() as i32 - menu_size.height as i32 - gap + menu_pad
     };
     if let Ok(Some(monitor)) = main.current_monitor() {
         let work = monitor.work_area();
