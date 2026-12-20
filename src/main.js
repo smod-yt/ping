@@ -573,6 +573,7 @@ let searchStick = true;
 let webSearchEl = null;
 let searchToggleEl = null;
 let searchLabelEl = null;
+let searchBodyEl = null;
 let searchLogEl = null;
 let searchLogTextEl = null;
 let webSearchResultsEl = null;
@@ -856,6 +857,7 @@ function clearAnswerState() {
   webSearchEl = null;
   searchToggleEl = null;
   searchLabelEl = null;
+  searchBodyEl = null;
   searchLogEl = null;
   searchLogTextEl = null;
   webSearchResultsEl = null;
@@ -898,6 +900,7 @@ function ensureWebSearch() {
     `<div class="thoughts-body web-search-log" hidden><div class="thoughts-text web-search-log-text"></div><div class="web-search-results" hidden><div class="web-search-head"><span class="web-search-head-icon" aria-hidden="true">${SEARCH_ICON}</span><span class="web-search-head-title"></span><span class="web-search-count"></span></div><div class="web-search-chips"></div></div></div>`;
   const toggle = el.querySelector('.web-search-toggle');
   const body = el.querySelector('.web-search-log');
+  const log = el.querySelector('.web-search-log-text');
   toggle.addEventListener('click', () => {
     const open = !el.classList.contains('open');
     el.classList.toggle('open', open);
@@ -907,26 +910,26 @@ function ensureWebSearch() {
       searchOpen = open;
       if (open && busy) {
         searchStick = true;
-        body.scrollTop = body.scrollHeight;
+        log.scrollTop = log.scrollHeight;
       }
     }
     scheduleHeight();
   });
   let lastTop = 0;
-  body.addEventListener('scroll', () => {
-    if (body !== searchLogEl) return;
-    const gap = body.scrollHeight - body.scrollTop - body.clientHeight;
-    if (body.scrollTop < lastTop - 0.5) {
+  log.addEventListener('scroll', () => {
+    if (log !== searchLogEl) return;
+    const gap = log.scrollHeight - log.scrollTop - log.clientHeight;
+    if (log.scrollTop < lastTop - 0.5) {
       searchStick = gap <= 1;
     } else if (gap <= 1) {
       searchStick = true;
     } else if (searchStick) {
-      body.scrollTop = body.scrollHeight;
+      log.scrollTop = log.scrollHeight;
     }
-    lastTop = body.scrollTop;
+    lastTop = log.scrollTop;
   });
-  body.addEventListener('wheel', (e) => {
-    if (body === searchLogEl && e.deltaY < 0 && body.scrollHeight > body.clientHeight) {
+  log.addEventListener('wheel', (e) => {
+    if (log === searchLogEl && e.deltaY < 0 && log.scrollHeight > log.clientHeight) {
       searchStick = false;
     }
   });
@@ -934,8 +937,9 @@ function ensureWebSearch() {
   webSearchEl = el;
   searchToggleEl = toggle;
   searchLabelEl = el.querySelector('.web-search-label');
-  searchLogEl = body;
-  searchLogTextEl = el.querySelector('.web-search-log-text');
+  searchBodyEl = body;
+  searchLogEl = log;
+  searchLogTextEl = log;
   webSearchResultsEl = el.querySelector('.web-search-results');
   webSearchHeadTitle = el.querySelector('.web-search-head-title');
   webSearchCountEl = el.querySelector('.web-search-count');
@@ -957,7 +961,7 @@ function renderWebSearch() {
     ? t('main.web_search_searching')
     : t('main.web_search_log_label');
   searchLabelEl.classList.toggle('shimmer', searchActive);
-  searchLogEl.hidden = !searchOpen;
+  searchBodyEl.hidden = !searchOpen;
   searchLogTextEl.textContent = searchLogText;
   if (searchOpen && busy && searchStick) searchLogEl.scrollTop = searchLogEl.scrollHeight;
   const showSources = sources.length > 0;

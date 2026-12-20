@@ -129,6 +129,16 @@ body {
   padding-top: 8px;
 }
 
+.ob-slide[data-step="language"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ob-slide[data-step="language"] .ob-inner {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
 .ob-title {
   margin: 0;
   color: var(--text-primary);
@@ -161,10 +171,9 @@ body {
 .ob-brand {
   margin-top: -2px;
   color: var(--text-secondary);
-  font-size: calc(12px * var(--ui-scale, 1));
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .ob-slogan {
@@ -178,40 +187,46 @@ body {
 
 .ob-subtitle {
   margin-top: -4px;
-  color: var(--accent-solid);
-  font-size: calc(13.5px * var(--ui-scale, 1));
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 500;
 }
 
 .ob-points {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  width: 100%;
-  margin-top: 6px;
-  text-align: left;
-}
-
-.ob-point {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 12px;
+  width: 100%;
+  margin-top: 6px;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--bg-surface);
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+
+.ob-point {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ob-point:first-child {
+  border-top: 0;
 }
 
 .ob-point-icon {
   display: inline-flex;
+  grid-row: 1 / span 2;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 2px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent-solid) 14%, transparent);
   color: var(--accent-solid);
@@ -219,14 +234,14 @@ body {
 
 .ob-point-title {
   color: var(--text-primary);
-  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-size: calc(13px * var(--ui-scale, 1));
   font-weight: 600;
   line-height: 1.35;
 }
 
 .ob-point-desc {
   color: var(--text-secondary);
-  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-size: calc(12px * var(--ui-scale, 1));
   line-height: 1.45;
 }
 
@@ -604,11 +619,10 @@ body {
 
 .option input:checked + span {
   border-color: var(--accent-solid);
-  background: var(--bg-surface-elevated);
+  background: color-mix(in srgb, var(--accent-solid) 8%, var(--bg-surface-elevated));
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
-    0 0 12px var(--accent-glow);
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
 }
 
@@ -618,14 +632,15 @@ body {
 }
 
 .screen-grid {
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .screen-option > .screen-card {
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  padding: 8px;
+  gap: 6px;
+  padding: 7px;
   border-radius: 12px;
   transition:
     color 0.15s ease,
@@ -1433,7 +1448,7 @@ body {
   align-items: baseline;
 }
 
-#cp-level,
+#ob-cp-level,
 #ob-ctx-level {
   color: var(--accent-solid);
   font-size: calc(12px * var(--ui-scale, 1));
@@ -1442,14 +1457,14 @@ body {
   white-space: nowrap;
 }
 
-#cp-name,
+#ob-cp-name,
 #ob-ctx-name {
   color: var(--text-primary);
   font-size: calc(13.5px * var(--ui-scale, 1));
   font-weight: 600;
 }
 
-#cp-desc,
+#ob-cp-desc,
 #ob-ctx-desc {
   margin: 4px 0 0;
   color: var(--text-secondary);
@@ -1643,11 +1658,10 @@ body {
 
 .ob-lang-choice.selected {
   border-color: var(--accent-solid);
-  background: var(--bg-surface-elevated);
+  background: color-mix(in srgb, var(--accent-solid) 8%, var(--bg-surface-elevated));
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
-    0 0 12px var(--accent-glow);
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
 }
 
@@ -1670,7 +1684,6 @@ body {
   inset: 3px;
   border-radius: 50%;
   background: var(--accent-solid);
-  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .ob-lang-name {
@@ -1737,11 +1750,10 @@ body {
 
 .ob-theme-card.selected {
   border-color: var(--accent-solid);
-  background: var(--bg-surface-elevated);
+  background: color-mix(in srgb, var(--accent-solid) 8%, var(--bg-surface-elevated));
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
-    0 0 12px var(--accent-glow);
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
 }
 

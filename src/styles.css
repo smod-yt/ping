@@ -131,11 +131,11 @@ body {
 
 ::-webkit-scrollbar-thumb {
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
 }
 
 .prompt {
@@ -549,7 +549,14 @@ body {
 }
 
 .thoughts-label.shimmer {
-  background: linear-gradient(90deg, #69645e 0%, #69645e 35%, #f5f3f0 50%, #69645e 65%, #69645e 100%);
+  background: linear-gradient(
+    90deg,
+    var(--text-muted) 0%,
+    var(--text-muted) 35%,
+    var(--text-primary) 50%,
+    var(--text-muted) 65%,
+    var(--text-muted) 100%
+  );
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -572,18 +579,31 @@ body {
   padding-left: 12px;
   overflow-y: auto;
   border-left: 2px solid var(--border-subtle);
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   color: var(--text-muted);
   font-size: calc(13px * var(--ui-scale, 1));
   line-height: 1.55;
 }
 
 .thoughts-body::-webkit-scrollbar {
-  width: 4px;
+  width: 0;
+  height: 0;
 }
 
-.thoughts-body::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.07);
+.thoughts-body.web-search-log {
+  max-height: none;
+  overflow: visible;
+}
+
+.web-search-log-text {
+  max-height: 150px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.web-search-log-text::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .thoughts-text {
@@ -1083,18 +1103,17 @@ body {
 .web-search-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   color: var(--text-muted);
-  font-size: calc(11px * var(--ui-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
-  text-transform: uppercase;
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .web-search-head-icon {
   display: inline-flex;
-  color: var(--text-secondary);
+  margin-right: 2px;
+  color: var(--text-muted);
 }
 
 .web-search-head-title {
@@ -1102,15 +1121,13 @@ body {
 }
 
 .web-search-count {
-  padding: 0 5px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: var(--bg-surface);
   color: var(--text-muted);
-  font-size: calc(10.5px * var(--ui-scale, 1));
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  line-height: 1.5;
+}
+
+.web-search-count::before {
+  content: "·";
+  margin-right: 4px;
 }
 
 .web-search-chips {
