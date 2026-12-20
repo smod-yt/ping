@@ -218,13 +218,13 @@ function renderAttachments() {
           : t('main.context_active_window');
       el = document.createElement('div');
       el.className = 'attachment-chip auto-context';
-      const badge = document.createElement('span');
-      badge.className = 'attachment-badge';
-      badge.textContent = t('main.context_badge');
+      const dot = document.createElement('span');
+      dot.className = 'attachment-dot';
+      dot.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span');
       name.className = 'attachment-name';
       name.textContent = label;
-      el.append(badge, name);
+      el.append(dot, name);
     } else if (att.kind === 'image' || att.kind === 'video') {
       el = createMediaThumb(att);
     } else {
@@ -544,7 +544,7 @@ const pingEl = document.createElement('span');
 pingEl.className = 'ping-signal';
 pingEl.setAttribute('aria-hidden', 'true');
 pingEl.innerHTML =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path class="ping-arc ping-arc-inner" d="M4.5 11.5A8 8 0 0 1 12.5 19.5"/><path class="ping-arc ping-arc-outer" d="M4.5 5.5A14 14 0 0 1 18.5 19.5"/><circle class="ping-dot" cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none"/></svg>';
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5.53" stroke-linecap="round"><path class="ping-arc ping-arc-inner" d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path class="ping-arc ping-arc-outer" d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/><circle class="ping-dot" cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/></svg>';
 
 const THOUGHTS_CHEVRON =
   '<svg class="thoughts-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
@@ -665,6 +665,24 @@ function detectLanguage(s) {
   if (/^\s*(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\b/i.test(t)) return 'sql';
   if (/^---\s*$/m.test(t) || (/^[\w.-]+:\s+\S.*$/m.test(t) && !/[{};]/.test(t))) return 'yaml';
   return '';
+}
+
+function markCitationLinks(root) {
+  if (!sources.length) return;
+  root.querySelectorAll('a[href]').forEach((a) => {
+    const label = a.textContent.trim();
+    if (!/^\d{1,2}$/.test(label)) return;
+    const source = sources[Number(label) - 1];
+    if (!source) return;
+    const href = a.getAttribute('href') || '';
+    let decoded = href;
+    try {
+      decoded = decodeURIComponent(href);
+    } catch {}
+    if (href === source.url || decoded === source.url || a.href === source.url) {
+      a.classList.add('citation-link');
+    }
+  });
 }
 
 function enhanceCode(root) {
@@ -1077,7 +1095,10 @@ function renderAnswer() {
     renderWebSearch();
     answerBody.innerHTML = answerText ? md(answerText) : '';
     answerBody.hidden = !answerText;
-    if (answerText) enhanceCode(answerBody);
+    if (answerText) {
+      markCitationLinks(answerBody);
+      enhanceCode(answerBody);
+    }
     answerEl._raw = answerText;
     if (answerActions) answerActions.hidden = busy || !answerText;
     if (busy) {

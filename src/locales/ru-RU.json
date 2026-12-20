@@ -330,7 +330,7 @@
         "manual_placeholder": "C:\\Program Files\\App\\app.exe",
         "no_apps": "Ничего не найдено.",
         "no_results": "По запросу ничего не найдено.",
-        "preview_label": "Попадёт в запрос:",
+        "preview_label": "Состав контекста:",
         "picker_title_black": "Добавить в чёрный список",
         "picker_title_white": "Добавить в белый список",
         "remove_app": "Убрать из списка",

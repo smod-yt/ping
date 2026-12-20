@@ -330,7 +330,7 @@
         "manual_placeholder": "C:\\Program Files\\App\\app.exe",
         "no_apps": "Nothing found.",
         "no_results": "Nothing matches the search.",
-        "preview_label": "Added to the request:",
+        "preview_label": "Context contents:",
         "picker_title_black": "Add to blacklist",
         "picker_title_white": "Add to whitelist",
         "remove_app": "Remove from list",

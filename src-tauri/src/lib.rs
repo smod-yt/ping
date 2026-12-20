@@ -645,9 +645,9 @@ struct MenuAnchor {
 impl Default for MenuAnchor {
     fn default() -> Self {
         Self {
-            left: 12.0,
+            left: 18.0,
             top: 0.0,
-            bottom: 48.0,
+            bottom: 52.0,
         }
     }
 }
@@ -2310,15 +2310,15 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
         expanded_width,
         expanded_min_width: expanded_min,
         expanded_max_width: expanded_max,
-        min_height: num(&data.window, &def.window, "min_height", 48.0).clamp(48.0, 400.0),
+        min_height: num(&data.window, &def.window, "min_height", 52.0).clamp(48.0, 400.0),
         max_height_ratio: num(&data.window, &def.window, "max_height_ratio", 0.72).clamp(0.3, 1.0),
     };
     let spacing = ThemeSpacing {
         content_padding_x: num(&data.spacing, &def.spacing, "content_padding_x", 20.0).clamp(0.0, 64.0),
         content_padding_y: num(&data.spacing, &def.spacing, "content_padding_y", 18.0).clamp(0.0, 64.0),
         content_gap: num(&data.spacing, &def.spacing, "content_gap", 14.0).clamp(0.0, 48.0),
-        bar_padding_x: num(&data.spacing, &def.spacing, "bar_padding_x", 12.0).clamp(0.0, 40.0),
-        bar_padding_y: num(&data.spacing, &def.spacing, "bar_padding_y", 4.0).clamp(0.0, 32.0),
+        bar_padding_x: num(&data.spacing, &def.spacing, "bar_padding_x", 7.0).clamp(0.0, 40.0),
+        bar_padding_y: num(&data.spacing, &def.spacing, "bar_padding_y", 7.0).clamp(0.0, 32.0),
     };
     let warnings = theme_contrast_warnings(&colors);
     ResolvedTheme {

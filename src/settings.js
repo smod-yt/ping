@@ -363,7 +363,7 @@ const SETTING_ICONS = {
   providers_autodetect: '<path d="M4 20l10-10M13 5l1.5 3.5L18 10l-3.5 1.5L13 15l-1.5-3.5L8 10l3.5-1.5z"/>',
   providers_search: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
-  onboarding: '<path d="M4.5 11.5A8 8 0 0 1 12.5 19.5"/><path d="M4.5 5.5A14 14 0 0 1 18.5 19.5"/><circle cx="4.5" cy="19.5" r="2.4" fill="currentColor" stroke="none"/>',
+  onboarding: '<g stroke-width="3.4"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
 };
 
 function decorateSettingIcons() {
@@ -512,7 +512,7 @@ const screenshotRegionHotkeyBtn = document.getElementById('screenshot-region-hot
 const screenshotRegionHotkeyValue = document.getElementById('screenshot-region-hotkey-value');
 const screenshotRegionHotkeyError = document.getElementById('screenshot-region-hotkey-error');
 const voiceHotkeyToggle = document.getElementById('voice-hotkey-toggle');
-const screenshotActionButtons = [...document.querySelectorAll('.screenshot-action-btn')];
+const screenshotActionButtons = [...document.querySelectorAll('.screenshot-actions .seg-btn')];
 const ctxTypeScreenshot = document.getElementById('ctx-type-screenshot');
 const ctxTypeSelection = document.getElementById('ctx-type-selection');
 const ctxTypeWindow = document.getElementById('ctx-type-window');
@@ -3829,14 +3829,13 @@ function setCtxSliderMarks(level) {
 }
 
 function renderAutoContextPreview() {
-  const active = Number(state.autoContextLevel) > 0;
   const on = {
     screenshot: state.autoContextScreenshot !== false,
     selection: state.autoContextSelection !== false,
     window: state.autoContextWindow !== false,
   };
   contextPreviewChips.forEach((chip) => {
-    chip.classList.toggle('off', !active || !on[chip.dataset.ctxPart]);
+    chip.classList.toggle('off', !on[chip.dataset.ctxPart]);
   });
 }
 
@@ -4252,6 +4251,7 @@ function setupContextControls() {
       state.autoContextScreenshot = ctxTypeScreenshot.checked;
       state.autoContextSelection = ctxTypeSelection.checked;
       state.autoContextWindow = ctxTypeWindow.checked;
+      renderAutoContextPreview();
       saveAutoContextTypes();
     });
   });

@@ -32,14 +32,14 @@
     "expanded_width": 600,
     "expanded_min_width": 340,
     "expanded_max_width": 960,
-    "min_height": 48,
+    "min_height": 52,
     "max_height_ratio": 0.72
   },
   "spacing": {
     "content_padding_x": 20,
     "content_padding_y": 18,
     "content_gap": 14,
-    "bar_padding_x": 12,
-    "bar_padding_y": 4
+    "bar_padding_x": 7,
+    "bar_padding_y": 7
   }
 }
