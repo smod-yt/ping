@@ -233,7 +233,7 @@
       "attach_audio": "Audio",
       "attach_screenshot_screen": "Screenshot screen",
       "attach_screenshot_region": "Screenshot selected area",
-      "attach_open": "Open in system viewer",
+      "attach_open": "Open preview",
       "context_active_window": "Active window",
       "context_badge": "AC",
       "context_selected_text": "Selected text",
@@ -283,6 +283,15 @@
       "top_center": "Top center",
       "top_left": "Top-left corner",
       "top_right": "Top-right corner"
+    },
+    // Attachment preview window
+    "preview": {
+      "exit_fullscreen": "Exit fullscreen",
+      "fullscreen": "Fullscreen",
+      "window_title": "Ping — Preview",
+      "zoom_in": "Zoom in",
+      "zoom_out": "Zoom out",
+      "zoom_reset": "Reset zoom"
     },
     // Invocation screen
     "screen": {

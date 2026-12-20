@@ -505,6 +505,16 @@ struct ThemeCache(Mutex<Option<ResolvedTheme>>);
 #[derive(Default)]
 struct ThemePreview(Mutex<Option<ResolvedTheme>>);
 
+#[derive(Clone, Serialize)]
+struct PreviewPayload {
+    data: String,
+    name: String,
+    mime: String,
+}
+
+#[derive(Default)]
+struct PreviewState(Mutex<Option<PreviewPayload>>);
+
 #[derive(Default)]
 struct LangStoreLock(Mutex<()>);
 
@@ -4983,68 +4993,100 @@ fn cancel_screenshot(app: AppHandle) {
     close_screenshot_overlay(&app);
 }
 
-static PREVIEW_COUNTER: AtomicU64 = AtomicU64::new(0);
+fn valid_preview_data(mime: &str, data: &str) -> bool {
+    let mime = mime.trim().to_ascii_lowercase();
+    if !mime.starts_with("image/") && !mime.starts_with("video/") && !mime.starts_with("audio/") {
+        return false;
+    }
+    let Some(rest) = data.strip_prefix("data:") else {
+        return false;
+    };
+    let Some((meta, b64)) = rest.split_once(',') else {
+        return false;
+    };
+    meta.contains(";base64")
+        && b64.len() <= 20 * 1024 * 1024
+        && b64
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_'))
+}
 
 #[tauri::command]
-fn open_attachment_preview(
+async fn open_attachment_preview(
     app: AppHandle,
     data: String,
     name: String,
     mime: String,
 ) -> Result<(), String> {
-    let mime = mime.trim().to_ascii_lowercase();
-    if !mime.starts_with("image/") && !mime.starts_with("video/") && !mime.starts_with("audio/") {
+    if !valid_preview_data(&mime, &data) {
         return Err(tr(&app, "error.preview", &[]));
     }
-    let rest = data
-        .strip_prefix("data:")
-        .ok_or_else(|| tr(&app, "error.preview", &[]))?;
-    let (meta, b64) = rest.split_once(',').ok_or_else(|| tr(&app, "error.preview", &[]))?;
-    if !meta.contains(";base64") || b64.len() > 20 * 1024 * 1024 {
-        return Err(tr(&app, "error.preview", &[]));
-    }
-    if !b64
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_'))
-    {
-        return Err(tr(&app, "error.preview", &[]));
-    }
-    use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(b64)
-        .map_err(|_| tr(&app, "error.preview", &[]))?;
-    let ext: String = match mime.as_str() {
-        "image/png" => "png".into(),
-        "image/jpeg" | "image/jpg" => "jpg".into(),
-        "image/gif" => "gif".into(),
-        "image/webp" => "webp".into(),
-        "image/bmp" => "bmp".into(),
-        "video/mp4" => "mp4".into(),
-        "video/webm" => "webm".into(),
-        "video/quicktime" => "mov".into(),
-        "audio/mpeg" | "audio/mp3" => "mp3".into(),
-        "audio/wav" | "audio/x-wav" => "wav".into(),
-        "audio/ogg" => "ogg".into(),
-        "audio/webm" => "webm".into(),
-        "audio/flac" => "flac".into(),
-        _ => name
-            .rsplit_once('.')
-            .map(|(_, e)| e.to_string())
-            .filter(|e| {
-                !e.is_empty()
-                    && e.len() <= 5
-                    && e.chars().all(|c| c.is_ascii_alphanumeric())
-            })
-            .unwrap_or_else(|| "bin".into()),
+    let payload = PreviewPayload {
+        data,
+        name: name.chars().take(200).collect(),
+        mime: mime.trim().to_ascii_lowercase(),
     };
-    let dir = std::env::temp_dir().join("ping-preview");
-    fs::create_dir_all(&dir).map_err(|_| tr(&app, "error.preview", &[]))?;
-    let seq = PREVIEW_COUNTER.fetch_add(1, Ordering::SeqCst) + 1;
-    let path = dir.join(format!("preview-{}-{seq}.{ext}", std::process::id()));
-    fs::write(&path, bytes).map_err(|_| tr(&app, "error.preview", &[]))?;
-    app.opener()
-        .open_path(path.to_string_lossy().to_string(), None::<&str>)
-        .map_err(|_| tr(&app, "error.preview", &[]))
+    if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
+        *guard = Some(payload);
+    } else {
+        return Err(tr(&app, "error.preview", &[]));
+    }
+    app.state::<DialogOpen>().set(true);
+    if let Some(window) = app.get_webview_window("preview") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.emit("ping:preview-updated", ());
+        return Ok(());
+    }
+    let builder = tauri::WebviewWindowBuilder::new(
+        &app,
+        "preview",
+        tauri::WebviewUrl::App("preview.html".into()),
+    )
+    .title(tr(&app, "preview.window_title", &[]))
+    .inner_size(820.0, 560.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .disable_drag_drop_handler()
+    .center();
+    let result = builder
+        .icon(tauri::image::Image::new(
+            SETTINGS_ICON,
+            SETTINGS_ICON_SIZE,
+            SETTINGS_ICON_SIZE,
+        ))
+        .and_then(|builder| builder.build());
+    if result.is_err() {
+        if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
+            *guard = None;
+        }
+        app.state::<DialogOpen>().set(false);
+        return Err(tr(&app, "error.preview", &[]));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_attachment_preview(app: AppHandle) -> Result<PreviewPayload, String> {
+    app.state::<PreviewState>()
+        .0
+        .lock()
+        .map_err(|_| tr(&app, "error.preview", &[]))?
+        .clone()
+        .ok_or_else(|| tr(&app, "error.preview", &[]))
+}
+
+#[tauri::command]
+fn set_preview_fullscreen(window: WebviewWindow, fullscreen: bool) -> Result<(), String> {
+    if window.label() != "preview" {
+        return Ok(());
+    }
+    window
+        .set_fullscreen(fullscreen)
+        .map_err(|err| err.to_string())
 }
 
 fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
@@ -5490,6 +5532,7 @@ pub fn run() {
         .manage(HorizontalAnchor::default())
         .manage(ThemeCache::default())
         .manage(ThemePreview::default())
+        .manage(PreviewState::default())
         .manage(TrayItems::default())
         .manage(LangStoreLock::default())
         .plugin(tauri_plugin_opener::init())
@@ -5697,6 +5740,18 @@ pub fn run() {
                     restore_main_after_overlay(app);
                     release_dialog_guard_later(app, epoch);
                 }
+                ("preview", tauri::WindowEvent::Destroyed) => {
+                    let app = window.app_handle();
+                    if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
+                        *guard = None;
+                    }
+                    app.state::<DialogOpen>().set(false);
+                    if let Some(main) = app.get_webview_window("main") {
+                        if main.is_visible().unwrap_or(false) {
+                            let _ = main.set_focus();
+                        }
+                    }
+                }
                 ("settings", tauri::WindowEvent::Destroyed) => {
                     restore_current_hotkey(window.app_handle());
                 }
@@ -5720,6 +5775,8 @@ pub fn run() {
             screenshot_ready,
             cancel_screenshot,
             open_attachment_preview,
+            get_attachment_preview,
+            set_preview_fullscreen,
             show_toast,
             hide_toast,
             set_height,
@@ -5816,6 +5873,17 @@ mod tests {
         assert_eq!(cfg.auto_context_screen, "primary");
         assert!(cfg.auto_context_monitor.is_empty());
         assert!(cfg.voice_hotkey_enabled);
+    }
+
+    #[test]
+    fn preview_validation_accepts_media_data_urls_only() {
+        assert!(valid_preview_data("image/png", "data:image/png;base64,AAAA"));
+        assert!(valid_preview_data("video/mp4", "data:video/mp4;base64,AA-B_="));
+        assert!(valid_preview_data("audio/mpeg", "data:audio/mpeg;base64,AAAA"));
+        assert!(!valid_preview_data("application/pdf", "data:application/pdf;base64,AAAA"));
+        assert!(!valid_preview_data("image/png", "data:image/png,AAAA"));
+        assert!(!valid_preview_data("image/png", "data:image/png;base64,AA\nAA"));
+        assert!(!valid_preview_data("image/png", "not-a-data-url"));
     }
 
     #[test]

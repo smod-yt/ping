@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ping — Preview</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <div class="preview">
+      <header class="preview-head" data-tauri-drag-region>
+        <div class="preview-head-title" data-tauri-drag-region>
+          <span class="preview-brand" data-tauri-drag-region>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="5.53" stroke-linecap="round" aria-hidden="true">
+              <path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02" />
+              <path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02" />
+              <circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none" />
+            </svg>
+            Ping
+          </span>
+          <span class="preview-sep" data-tauri-drag-region>•</span>
+          <span id="preview-name" class="preview-name" data-tauri-drag-region></span>
+        </div>
+        <div class="preview-actions">
+          <div class="preview-zoom" id="preview-zoom" hidden>
+            <button id="preview-zoom-out" class="preview-btn" type="button" data-i18n-title="preview.zoom_out" data-i18n-aria-label="preview.zoom_out">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+            </button>
+            <button id="preview-zoom-reset" class="preview-zoom-value" type="button" data-i18n-title="preview.zoom_reset" data-i18n-aria-label="preview.zoom_reset">100%</button>
+            <button id="preview-zoom-in" class="preview-btn" type="button" data-i18n-title="preview.zoom_in" data-i18n-aria-label="preview.zoom_in">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+          </div>
+          <button id="preview-fullscreen" class="preview-btn" type="button"></button>
+          <button id="preview-close" class="preview-btn" type="button" data-i18n-title="common.close" data-i18n-aria-label="common.close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+      </header>
+      <main class="preview-body">
+        <div class="preview-stage" id="preview-stage">
+          <img id="preview-image" class="preview-image" alt="" draggable="false" hidden />
+          <video id="preview-video" class="preview-video" controls playsinline hidden></video>
+          <div id="preview-audio" class="preview-audio" hidden>
+            <span class="preview-audio-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+            </span>
+            <span id="preview-audio-name" class="preview-audio-name"></span>
+            <audio id="preview-audio-el" controls></audio>
+          </div>
+          <p id="preview-error" class="preview-error" role="alert" hidden></p>
+        </div>
+      </main>
+    </div>
+    <script src="i18n.js"></script>
+    <script src="theme.js"></script>
+    <script src="preview.js"></script>
+  </body>
+</html>

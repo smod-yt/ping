@@ -363,7 +363,7 @@ const SETTING_ICONS = {
   providers_autodetect: '<path d="M4 20l10-10M13 5l1.5 3.5L18 10l-3.5 1.5L13 15l-1.5-3.5L8 10l3.5-1.5z"/>',
   providers_search: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
-  onboarding: '<g stroke-width="3.4"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
+  onboarding: '<g stroke-width="5.53"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
 };
 
 function decorateSettingIcons() {
@@ -372,7 +372,7 @@ function decorateSettingIcons() {
     const paths = SETTING_ICONS[group.dataset.setting];
     if (!title || !paths || title.querySelector('.setting-icon')) return;
     const icon = document.createElement('span');
-    icon.className = 'setting-icon';
+    icon.className = `setting-icon${group.dataset.setting === 'onboarding' ? ' signal' : ''}`;
     icon.setAttribute('aria-hidden', 'true');
     icon.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
     title.prepend(icon);

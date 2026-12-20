@@ -321,6 +321,18 @@ body {
   display: block;
 }
 
+.setting-icon.signal {
+  width: 22px;
+  height: 22px;
+  border-radius: 0;
+  background: none;
+}
+
+.setting-icon.signal svg {
+  width: 22px;
+  height: 22px;
+}
+
 .setting-hint {
   margin: 0;
   color: var(--text-secondary);

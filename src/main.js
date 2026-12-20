@@ -236,6 +236,21 @@ function renderAttachments() {
       el = document.createElement('div');
       el.className = 'attachment-chip';
       if (att.autoContext) el.classList.add('auto-context');
+      if (att.kind === 'audio') {
+        el.classList.add('previewable');
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.title = t('main.attach_open');
+        el.setAttribute('aria-label', `${t('main.attach_open')}: ${att.name}`);
+        const openPreview = () => openAttachmentPreview(att);
+        el.addEventListener('click', openPreview);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openPreview();
+          }
+        });
+      }
       const badge = document.createElement('span');
       badge.className = 'attachment-badge';
       badge.textContent = (String(att.name).split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
@@ -1237,6 +1252,21 @@ async function send() {
       const chip = document.createElement('span');
       chip.className = 'prompt-file';
       if (file.autoContext) chip.classList.add('auto-context');
+      if (file.kind === 'audio') {
+        chip.classList.add('previewable');
+        chip.tabIndex = 0;
+        chip.setAttribute('role', 'button');
+        chip.title = t('main.attach_open');
+        chip.setAttribute('aria-label', `${t('main.attach_open')}: ${file.name}`);
+        const openPreview = () => openAttachmentPreview(file);
+        chip.addEventListener('click', openPreview);
+        chip.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openPreview();
+          }
+        });
+      }
       chip.textContent = file.name;
       namesEl.append(chip);
     });

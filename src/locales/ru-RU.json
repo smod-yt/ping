@@ -233,7 +233,7 @@
       "attach_audio": "Аудио",
       "attach_screenshot_screen": "Скриншот экрана",
       "attach_screenshot_region": "Скриншот выбранной области",
-      "attach_open": "Открыть в системном просмотре",
+      "attach_open": "Открыть предпросмотр",
       "context_active_window": "Активное окно",
       "context_badge": "АК",
       "context_selected_text": "Выделенный текст",
@@ -283,6 +283,15 @@
       "top_center": "По центру вверху",
       "top_left": "Левый верхний угол",
       "top_right": "Правый верхний угол"
+    },
+    // Окно предпросмотра вложений
+    "preview": {
+      "exit_fullscreen": "Выйти из полноэкранного режима",
+      "fullscreen": "Полный экран",
+      "window_title": "Ping — Просмотр",
+      "zoom_in": "Приблизить",
+      "zoom_out": "Отдалить",
+      "zoom_reset": "Сбросить масштаб"
     },
     // Выбор экрана
     "screen": {

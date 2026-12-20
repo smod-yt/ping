@@ -844,6 +844,22 @@ body {
   font-size: calc(12.5px * var(--ui-scale, 1));
 }
 
+.attachment-chip.previewable,
+.prompt-file.previewable {
+  cursor: pointer;
+}
+
+.attachment-chip.previewable:hover,
+.prompt-file.previewable:hover {
+  border-color: color-mix(in srgb, var(--accent-solid) 40%, var(--border-subtle));
+}
+
+.attachment-chip.previewable:focus-visible,
+.prompt-file.previewable:focus-visible {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 1px;
+}
+
 .attachment-thumb.auto-context {
   width: 40px;
   height: 40px;
