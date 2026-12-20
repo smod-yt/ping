@@ -515,6 +515,15 @@ struct PreviewPayload {
 #[derive(Default)]
 struct PreviewState(Mutex<Option<PreviewPayload>>);
 
+#[derive(Clone, Copy)]
+struct PreviewBounds {
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+}
+
+#[derive(Default)]
+struct PreviewFullscreen(Mutex<Option<PreviewBounds>>);
+
 #[derive(Default)]
 struct LangStoreLock(Mutex<()>);
 
@@ -5079,14 +5088,64 @@ fn get_attachment_preview(app: AppHandle) -> Result<PreviewPayload, String> {
         .ok_or_else(|| tr(&app, "error.preview", &[]))
 }
 
+// Manual borderless fullscreen avoids Windows restoring a visible frame on transparent windows.
 #[tauri::command]
-fn set_preview_fullscreen(window: WebviewWindow, fullscreen: bool) -> Result<(), String> {
+fn set_preview_fullscreen(
+    app: AppHandle,
+    window: WebviewWindow,
+    fullscreen: bool,
+) -> Result<(), String> {
     if window.label() != "preview" {
         return Ok(());
     }
-    window
-        .set_fullscreen(fullscreen)
-        .map_err(|err| err.to_string())
+    if fullscreen {
+        let state = app.state::<PreviewFullscreen>();
+        let mut guard = state.0.lock().map_err(|err| err.to_string())?;
+        if guard.is_none() {
+            let monitor = window
+                .current_monitor()
+                .map_err(|err| err.to_string())?
+                .ok_or_else(|| "no monitor".to_string())?;
+            let position = window.outer_position().map_err(|err| err.to_string())?;
+            let size = window.outer_size().map_err(|err| err.to_string())?;
+            *guard = Some(PreviewBounds { position, size });
+            window
+                .set_always_on_top(true)
+                .map_err(|err| err.to_string())?;
+            window
+                .set_position(PhysicalPosition::new(
+                    monitor.position().x,
+                    monitor.position().y,
+                ))
+                .map_err(|err| err.to_string())?;
+            window
+                .set_size(PhysicalSize::new(
+                    monitor.size().width,
+                    monitor.size().height,
+                ))
+                .map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    } else {
+        let saved = app
+            .state::<PreviewFullscreen>()
+            .0
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take());
+        if let Some(bounds) = saved {
+            window
+                .set_always_on_top(false)
+                .map_err(|err| err.to_string())?;
+            window
+                .set_size(bounds.size)
+                .map_err(|err| err.to_string())?;
+            window
+                .set_position(bounds.position)
+                .map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
@@ -5533,6 +5592,7 @@ pub fn run() {
         .manage(ThemeCache::default())
         .manage(ThemePreview::default())
         .manage(PreviewState::default())
+        .manage(PreviewFullscreen::default())
         .manage(TrayItems::default())
         .manage(LangStoreLock::default())
         .plugin(tauri_plugin_opener::init())
@@ -5743,6 +5803,9 @@ pub fn run() {
                 ("preview", tauri::WindowEvent::Destroyed) => {
                     let app = window.app_handle();
                     if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
+                        *guard = None;
+                    }
+                    if let Ok(mut guard) = app.state::<PreviewFullscreen>().0.lock() {
                         *guard = None;
                     }
                     app.state::<DialogOpen>().set(false);
