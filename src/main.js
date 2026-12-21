@@ -308,7 +308,11 @@ function renderAttachments() {
     typeof attachmentsEl.animate === 'function' &&
     Math.abs(nextHeight - prevHeight) > 0.5;
   if (canAnimate) {
-    attachmentsEl.style.overflow = 'hidden';
+    // Clip only reveal/hide and multi-row changes; in a single row the taller
+    // thumbnail fits above/below the animated box and must not look half-clipped.
+    const singleRow =
+      prevHeight > 0 && nextHeight > 0 && Math.max(prevHeight, nextHeight) <= 51;
+    attachmentsEl.style.overflow = singleRow ? 'visible' : 'hidden';
     const anim = attachmentsEl.animate(
       [{ height: `${prevHeight}px` }, { height: `${nextHeight}px` }],
       {
@@ -680,14 +684,24 @@ let geometryReportInFlight = false;
 let geometryPendingReport = null;
 let geometryLastReportKey = '';
 let contentPaddingHeight = null;
+let inputHeight = 0;
+let inputTargetHeight = 0;
 const GEOMETRY_TAU = 0.06;
 let renderedAttachmentIds = new Set();
 let searchChipsKey = '';
 const MAX_INPUT_H = 120;
 
 function resizeInput() {
+  if (!inputHeight) inputHeight = input.offsetHeight;
+  const current = inputHeight;
   input.style.height = 'auto';
-  input.style.height = Math.min(input.scrollHeight, MAX_INPUT_H) + 'px';
+  const next = Math.max(1, Math.min(input.scrollHeight, MAX_INPUT_H));
+  input.style.height = `${current}px`;
+  inputTargetHeight = next;
+  if (!geometryArmed || !Motion.allows('geometry')) {
+    inputHeight = next;
+    input.style.height = `${inputHeight}px`;
+  }
 }
 
 function calcFor(value) {
@@ -1012,9 +1026,27 @@ function geometryFrame(now) {
   heightRaf = 0;
   const immediate = geometryImmediate;
   geometryImmediate = false;
-  const { expanded, outerW, outerH, minH } = measureGeometry();
   const allowAnimate = geometryArmed && Motion.allows('geometry');
   const shouldAnimate = allowAnimate && !immediate;
+  let alpha = 0;
+  if (!shouldAnimate) {
+    geometryLastFrame = 0;
+    if (inputTargetHeight && inputHeight !== inputTargetHeight) {
+      inputHeight = inputTargetHeight;
+      input.style.height = `${inputHeight}px`;
+    }
+  } else {
+    const elapsed = geometryLastFrame ? (now - geometryLastFrame) / 1000 : 0.016;
+    geometryLastFrame = now;
+    // A same-frame content update must only refresh target/scroll, not advance the spring twice.
+    alpha =
+      elapsed < 0.004 ? 0 : 1 - Math.exp(-Math.min(0.05, Math.max(0.008, elapsed)) / GEOMETRY_TAU);
+    if (alpha && inputTargetHeight && inputHeight !== inputTargetHeight) {
+      inputHeight = approachValue(inputHeight, inputTargetHeight, alpha, 0.5);
+      input.style.height = `${inputHeight.toFixed(2)}px`;
+    }
+  }
+  const { expanded, outerW, outerH, minH } = measureGeometry();
   if (!geometryWidth || !geometryHeight) {
     geometryWidth = outerW;
     geometryHeight = outerH;
@@ -1026,20 +1058,19 @@ function geometryFrame(now) {
   } else {
     // Attachments/footer growth must never be clipped by the panel edge.
     if (geometryHeight < minH) geometryHeight = minH;
-    const elapsed = geometryLastFrame ? (now - geometryLastFrame) / 1000 : 0.016;
-    geometryLastFrame = now;
-    // A same-frame content update must only refresh target/scroll, not advance the spring twice.
-    const alpha =
-      elapsed < 0.004 ? 0 : 1 - Math.exp(-Math.min(0.05, Math.max(0.008, elapsed)) / GEOMETRY_TAU);
     if (alpha) {
       geometryWidth = approachValue(geometryWidth, outerW, alpha, 0.25);
       geometryHeight = approachValue(geometryHeight, outerH, alpha, 0.5);
     }
     if (geometryHeight < minH) geometryHeight = minH;
   }
+  const inputPending =
+    inputTargetHeight > 0 && Math.abs(inputHeight - inputTargetHeight) > 0.25;
   const running =
     shouldAnimate &&
-    (Math.abs(geometryWidth - outerW) > 0.25 || Math.abs(geometryHeight - outerH) > 0.5);
+    (inputPending ||
+      Math.abs(geometryWidth - outerW) > 0.25 ||
+      Math.abs(geometryHeight - outerH) > 0.5);
   if (shouldAnimate && !running) {
     geometryWidth = outerW;
     geometryHeight = outerH;
