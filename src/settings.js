@@ -3817,8 +3817,8 @@ function commitCloseProtection(level) {
   }
 }
 
-function setAnimSliderPos(uiLevel) {
-  const pct = ((Math.min(4, Math.max(1, uiLevel)) - 1) / 3) * 100;
+function setAnimSliderPos(pos) {
+  const pct = (Math.min(3, Math.max(0, pos)) / 3) * 100;
   animThumb.style.left = `${pct}%`;
   animFill.style.width = `${pct}%`;
 }
@@ -3847,7 +3847,7 @@ function renderAnimations() {
   animTrack.setAttribute('aria-valuenow', String(uiLevel));
   animTrack.setAttribute('aria-valuetext', t('settings.animations.valuetext', { level: uiLevel, name }));
   setAnimSliderMarks(uiLevel);
-  if (!animDragging) setAnimSliderPos(uiLevel);
+  if (!animDragging) setAnimSliderPos(uiLevel - 1);
   animGeometryToggle.checked = state.animationsGeometry;
   animStreamToggle.checked = state.animationsStream;
   animControlsToggle.checked = state.animationsControls;
@@ -3908,7 +3908,7 @@ function animMagneticPos(raw) {
 
 function dragAnimSlider(clientX) {
   animRaw = animRawFromX(clientX);
-  setAnimSliderPos(Math.round(animMagneticPos(animRaw)) + 1);
+  setAnimSliderPos(animMagneticPos(animRaw));
   setAnimSliderMarks(Math.round(animRaw) + 1);
 }
 

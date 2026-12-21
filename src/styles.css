@@ -36,24 +36,27 @@ body {
 }
 
 body {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
   padding: 10px;
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
-body.top-anchor {
+body.main-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+body.main-page.top-anchor {
   justify-content: flex-start;
 }
 
-body.left-anchor {
+body.main-page.left-anchor {
   align-items: flex-start;
 }
 
-body.right-anchor {
+body.main-page.right-anchor {
   align-items: flex-end;
 }
 

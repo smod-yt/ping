@@ -4007,9 +4007,9 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
         .iter()
         .map(|app| app.exe.to_lowercase())
         .collect();
-    let _ = window.emit("ping:reset", epoch);
     let _ = window.show();
     let _ = window.set_focus();
+    let _ = window.emit("ping:reset", epoch);
     if capture.allowed {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -4096,12 +4096,33 @@ fn show_no_activate(window: &WebviewWindow) {
     use std::ffi::c_void;
     #[link(name = "user32")]
     extern "system" {
-        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
     }
-    const SW_SHOWNOACTIVATE: i32 = 4;
+    const HWND_TOPMOST: *mut c_void = -1isize as *mut c_void;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
     if let Ok(hwnd) = window.hwnd() {
+        // The main window is topmost too; reassert menu topmost so the chat doesn't cover it.
         unsafe {
-            ShowWindow(hwnd.0 as *mut c_void, SW_SHOWNOACTIVATE);
+            SetWindowPos(
+                hwnd.0 as *mut c_void,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
         }
     }
 }

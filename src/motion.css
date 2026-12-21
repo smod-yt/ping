@@ -111,6 +111,13 @@
   transition: none !important;
 }
 
+:root[data-motion-controls="off"] .switch-track,
+:root[data-motion-controls="off"] .switch-track::after,
+:root[data-motion-controls="off"] .ob-switch-track,
+:root[data-motion-controls="off"] .ob-switch-track::after {
+  transition: none !important;
+}
+
 :root[data-motion-controls="off"] :is(
     button,
     .ui-lang-choice,

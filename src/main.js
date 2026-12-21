@@ -1831,8 +1831,10 @@ function reset(epoch) {
   geometryAnimating = false;
   geometryLastFrame = 0;
   requestAnimationFrame(() => {
-    panel.classList.add('visible');
-    geometryArmed = true;
+    requestAnimationFrame(() => {
+      panel.classList.add('visible');
+      geometryArmed = true;
+    });
   });
 
   syncSettings();
