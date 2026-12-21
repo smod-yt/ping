@@ -36,14 +36,31 @@ body {
 }
 
 body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   padding: 10px;
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
+body.top-anchor {
+  justify-content: flex-start;
+}
+
+body.left-anchor {
+  align-items: flex-start;
+}
+
+body.right-anchor {
+  align-items: flex-end;
+}
+
 .panel {
   position: relative;
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   height: 100%;
   overflow: hidden;

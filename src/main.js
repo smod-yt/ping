@@ -123,7 +123,11 @@ function refreshTheme() {
 function syncSettings() {
   settingsReady = invoke('get_settings')
     .then((settings) => {
-      panel.classList.toggle('top-anchor', TOP_POSITIONS.has(settings.position));
+      const topAnchor = TOP_POSITIONS.has(settings.position);
+      panel.classList.toggle('top-anchor', topAnchor);
+      document.body.classList.toggle('top-anchor', topAnchor);
+      document.body.classList.toggle('left-anchor', /-(left)$/.test(settings.position || ''));
+      document.body.classList.toggle('right-anchor', /-(right)$/.test(settings.position || ''));
       calculatorOn = settings.calculator !== false;
       voiceInputOn = settings.voice_input !== false;
       voiceLanguage = settings.voice_language || '';
@@ -843,11 +847,38 @@ function scrollContentToBottom(immediate = false) {
   scrollRaf = requestAnimationFrame(step);
 }
 
-function syncHeight() {
+function themeWindowGeometry() {
+  const w = Theme.current && Theme.current.window;
+  const num = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+  return {
+    collapsed_width: num(w && w.collapsed_width, 600),
+    collapsed_min_width: num(w && w.collapsed_min_width, 340),
+    collapsed_max_width: num(w && w.collapsed_max_width, 960),
+    expanded_width: num(w && w.expanded_width, 600),
+    expanded_min_width: num(w && w.expanded_min_width, 340),
+    expanded_max_width: num(w && w.expanded_max_width, 960),
+    min_height: num(w && w.min_height, 52),
+  };
+}
+
+function syncHeight(immediate = false) {
   const expanded = !content.hidden;
   // Panel border (2) plus the transparent body padding used for the drop shadow.
   const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2 + 20;
-  const animate = geometryArmed && Motion.allows('geometry');
+  const geo = themeWindowGeometry();
+  const key = expanded ? 'expanded' : 'collapsed';
+  const canvasW = Math.max(1, window.innerWidth);
+  const canvasH = Math.max(1, window.innerHeight);
+  const wantedW = Math.min(
+    geo[`${key}_max_width`],
+    Math.max(geo[`${key}_min_width`], geo[`${key}_width`]),
+  );
+  const outerW = Math.min(canvasW, wantedW);
+  const outerH = Math.min(canvasH, Math.max(geo.min_height, height));
+  const animate = !immediate && geometryArmed && Motion.allows('geometry');
+  panel.classList.toggle('geometry-anim', animate);
+  panel.style.width = `${Math.max(1, outerW - 20)}px`;
+  panel.style.height = `${Math.max(1, outerH - 20)}px`;
   if (expanded !== lastExpanded) {
     lastExpanded = expanded;
     invoke('set_height', { height, expanded, animate })
@@ -858,6 +889,13 @@ function syncHeight() {
   }
   if (expanded && stickToBottom) scrollContentToBottom();
 }
+
+panel.addEventListener('transitionend', (event) => {
+  if (event.target !== panel) return;
+  if (event.propertyName !== 'height' && event.propertyName !== 'width') return;
+  syncHeight(true);
+});
+window.addEventListener('resize', () => syncHeight(true));
 
 let lastProtected = false;
 let closeArmed = false;
@@ -2098,5 +2136,4 @@ window.addEventListener('focus', () => {
 input.focus();
 Motion.load().catch(() => {});
 syncHeight();
-refreshLanguage();
-refreshTheme();
+syncSettings();

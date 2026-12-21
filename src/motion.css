@@ -258,6 +258,34 @@
   transition: opacity 0.22s ease;
 }
 
+:root[data-motion="balanced"][data-motion-geometry="on"] .panel.geometry-anim {
+  transition:
+    opacity 0.14s ease,
+    height 0.18s var(--motion-ease),
+    width 0.18s var(--motion-ease);
+}
+
+:root[data-motion="balanced"][data-motion-geometry="on"] .panel.visible.geometry-anim {
+  transition:
+    opacity 0.18s ease,
+    height 0.18s var(--motion-ease),
+    width 0.18s var(--motion-ease);
+}
+
+:root[data-motion="max"][data-motion-geometry="on"] .panel.geometry-anim {
+  transition:
+    opacity 0.14s ease,
+    height 0.24s var(--motion-ease),
+    width 0.24s var(--motion-ease);
+}
+
+:root[data-motion="max"][data-motion-geometry="on"] .panel.visible.geometry-anim {
+  transition:
+    opacity 0.22s ease,
+    height 0.24s var(--motion-ease),
+    width 0.24s var(--motion-ease);
+}
+
 .panel.no-anim,
 :root[data-motion] .panel.no-anim {
   transition: none !important;

@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         Mutex, MutexGuard, OnceLock,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
@@ -633,7 +633,7 @@ pub(crate) fn lock_config() -> ConfigLock {
     ConfigLock { _guard: Some(guard) }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResizeTarget {
     width: u32,
     height: u32,
@@ -642,21 +642,27 @@ struct ResizeTarget {
 }
 
 #[derive(Default)]
-struct ResizeAnimState {
-    current: Option<ResizeTarget>,
-    target: Option<ResizeTarget>,
-    running: bool,
+struct MainGeometryState {
+    canvas: Option<ResizeTarget>,
+    visual: Option<ResizeTarget>,
+    region: Option<ResizeTarget>,
+    anchor_top: Option<i32>,
+    anchor_bottom: Option<i32>,
 }
 
 #[derive(Default)]
-struct ResizeAnim(Mutex<ResizeAnimState>);
+struct MainGeometry(Mutex<MainGeometryState>);
 
-fn approach_i32(current: i32, target: i32, factor: f64) -> i32 {
-    let next = (current as f64 + (target - current) as f64 * factor).round() as i32;
-    if next == current && current != target {
-        current + (target - current).signum()
-    } else {
-        next
+fn union_region(a: ResizeTarget, b: ResizeTarget) -> ResizeTarget {
+    let left = a.x.min(b.x);
+    let top = a.y.min(b.y);
+    let right = (a.x + a.width as i32).max(b.x + b.width as i32);
+    let bottom = (a.y + a.height as i32).max(b.y + b.height as i32);
+    ResizeTarget {
+        width: (right - left).max(1) as u32,
+        height: (bottom - top).max(1) as u32,
+        x: left,
+        y: top,
     }
 }
 
@@ -4125,33 +4131,85 @@ fn hide_no_activate(window: &WebviewWindow) {
     let _ = window.hide();
 }
 
-#[cfg(windows)]
-fn apply_window_bounds(
-    window: &Window,
+trait BoundsWindow {
+    fn bounds_hwnd(&self) -> Option<*mut std::ffi::c_void>;
+    fn set_bounds_size(&self, width: u32, height: u32) -> Result<(), String>;
+    fn set_bounds_position(&self, x: i32, y: i32) -> Result<(), String>;
+}
+
+impl BoundsWindow for Window {
+    fn bounds_hwnd(&self) -> Option<*mut std::ffi::c_void> {
+        #[cfg(windows)]
+        {
+            return self.hwnd().ok().map(|hwnd| hwnd.0 as *mut std::ffi::c_void);
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+
+    fn set_bounds_size(&self, width: u32, height: u32) -> Result<(), String> {
+        self.set_size(PhysicalSize::new(width, height))
+            .map_err(|e| e.to_string())
+    }
+
+    fn set_bounds_position(&self, x: i32, y: i32) -> Result<(), String> {
+        self.set_position(PhysicalPosition::new(x, y))
+            .map_err(|e| e.to_string())
+    }
+}
+
+impl BoundsWindow for tauri::WebviewWindow {
+    fn bounds_hwnd(&self) -> Option<*mut std::ffi::c_void> {
+        #[cfg(windows)]
+        {
+            return self.hwnd().ok().map(|hwnd| hwnd.0 as *mut std::ffi::c_void);
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+
+    fn set_bounds_size(&self, width: u32, height: u32) -> Result<(), String> {
+        self.set_size(PhysicalSize::new(width, height))
+            .map_err(|e| e.to_string())
+    }
+
+    fn set_bounds_position(&self, x: i32, y: i32) -> Result<(), String> {
+        self.set_position(PhysicalPosition::new(x, y))
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn apply_window_bounds<W: BoundsWindow>(
+    window: &W,
     x: i32,
     y: i32,
     width: u32,
     height: u32,
 ) -> Result<(), String> {
-    use std::ffi::c_void;
-    #[link(name = "user32")]
-    extern "system" {
-        fn SetWindowPos(
-            hwnd: *mut c_void,
-            hwnd_after: *mut c_void,
-            x: i32,
-            y: i32,
-            cx: i32,
-            cy: i32,
-            flags: u32,
-        ) -> i32;
-    }
-    const SWP_NOZORDER: u32 = 0x0004;
-    const SWP_NOACTIVATE: u32 = 0x0010;
-    if let Ok(hwnd) = window.hwnd() {
+    #[cfg(windows)]
+    if let Some(hwnd) = window.bounds_hwnd() {
+        use std::ffi::c_void;
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowPos(
+                hwnd: *mut c_void,
+                hwnd_after: *mut c_void,
+                x: i32,
+                y: i32,
+                cx: i32,
+                cy: i32,
+                flags: u32,
+            ) -> i32;
+        }
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
         let ok = unsafe {
             SetWindowPos(
-                hwnd.0 as *mut c_void,
+                hwnd,
                 std::ptr::null_mut(),
                 x,
                 y,
@@ -4164,41 +4222,56 @@ fn apply_window_bounds(
             return Ok(());
         }
     }
-    window
-        .set_size(PhysicalSize::new(width, height))
-        .map_err(|e| e.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x, y))
-        .map_err(|e| e.to_string())
+    window.set_bounds_size(width, height)?;
+    window.set_bounds_position(x, y)
+}
+
+#[cfg(windows)]
+fn set_window_region<W: BoundsWindow>(window: &W, x: i32, y: i32, width: u32, height: u32) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowRgn(hwnd: *mut c_void, rgn: *mut c_void, redraw: i32) -> i32;
+    }
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateRectRgn(left: i32, top: i32, right: i32, bottom: i32) -> *mut c_void;
+        fn DeleteObject(obj: *mut c_void) -> i32;
+    }
+    let Some(hwnd) = window.bounds_hwnd() else {
+        return;
+    };
+    let rgn = unsafe {
+        CreateRectRgn(
+            x,
+            y,
+            x + width.max(1) as i32,
+            y + height.max(1) as i32,
+        )
+    };
+    if rgn.is_null() {
+        return;
+    }
+    let ok = unsafe { SetWindowRgn(hwnd, rgn, 1) };
+    if ok == 0 {
+        unsafe {
+            DeleteObject(rgn);
+        }
+    }
 }
 
 #[cfg(not(windows))]
-fn apply_window_bounds(
-    window: &Window,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> Result<(), String> {
-    window
-        .set_size(PhysicalSize::new(width, height))
-        .map_err(|e| e.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x, y))
-        .map_err(|e| e.to_string())
-}
+fn set_window_region<W: BoundsWindow>(_window: &W, _x: i32, _y: i32, _width: u32, _height: u32) {}
 
-fn position_menu_window(app: &AppHandle, label: &str) {
-    let Some(main) = app.get_webview_window("main") else {
-        return;
-    };
-    let Some(menu) = app.get_webview_window(label) else {
-        return;
-    };
-    let (Ok(mpos), Ok(msize), Ok(menu_size)) =
-        (main.outer_position(), main.outer_size(), menu.outer_size())
-    else {
-        return;
+fn menu_bounds(
+    app: &AppHandle,
+    label: &str,
+    menu_width: u32,
+    menu_height: u32,
+) -> Option<ResizeTarget> {
+    let main = app.get_webview_window("main")?;
+    let (Ok(mpos), Ok(msize)) = (main.outer_position(), main.outer_size()) else {
+        return None;
     };
     let anchor = app
         .state::<MenuState>()
@@ -4226,7 +4299,7 @@ fn position_menu_window(app: &AppHandle, label: &str) {
     let mut y = if top_anchor {
         mpos.y + (anchor.bottom * scale).round() as i32 + gap - menu_pad
     } else {
-        mpos.y + ((anchor.top + height_delta) * scale).round() as i32 - menu_size.height as i32
+        mpos.y + ((anchor.top + height_delta) * scale).round() as i32 - menu_height as i32
             - gap
             + menu_pad
     };
@@ -4234,15 +4307,32 @@ fn position_menu_window(app: &AppHandle, label: &str) {
         let work = monitor.work_area();
         let margin = (8.0 * scale).round() as i32;
         let min_x = work.position.x + margin;
-        let max_x = (work.position.x + work.size.width as i32 - menu_size.width as i32 - margin)
-            .max(min_x);
+        let max_x =
+            (work.position.x + work.size.width as i32 - menu_width as i32 - margin).max(min_x);
         let min_y = work.position.y + margin;
-        let max_y = (work.position.y + work.size.height as i32 - menu_size.height as i32 - margin)
-            .max(min_y);
+        let max_y =
+            (work.position.y + work.size.height as i32 - menu_height as i32 - margin).max(min_y);
         x = x.clamp(min_x, max_x);
         y = y.clamp(min_y, max_y);
     }
-    let _ = menu.set_position(PhysicalPosition::new(x, y));
+    Some(ResizeTarget {
+        width: menu_width,
+        height: menu_height,
+        x,
+        y,
+    })
+}
+
+fn position_menu_window(app: &AppHandle, label: &str) {
+    let Some(menu) = app.get_webview_window(label) else {
+        return;
+    };
+    let Ok(menu_size) = menu.outer_size() else {
+        return;
+    };
+    if let Some(bounds) = menu_bounds(app, label, menu_size.width, menu_size.height) {
+        let _ = apply_window_bounds(&menu, bounds.x, bounds.y, bounds.width, bounds.height);
+    }
 }
 
 #[cfg(windows)]
@@ -4419,10 +4509,16 @@ fn menu_ready(app: AppHandle, window: WebviewWindow, width: f64, height: f64) ->
     }
     let w = if width.is_finite() { width.clamp(120.0, 600.0) } else { 320.0 };
     let h = if height.is_finite() { height.clamp(40.0, 800.0) } else { 200.0 };
-    window
-        .set_size(tauri::Size::Logical(LogicalSize::new(w, h)))
-        .map_err(|e| e.to_string())?;
-    position_menu_window(&app, window.label());
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let w_px = (w * scale).round().max(1.0) as u32;
+    let h_px = (h * scale).round().max(1.0) as u32;
+    if let Some(bounds) = menu_bounds(&app, window.label(), w_px, h_px) {
+        apply_window_bounds(&window, bounds.x, bounds.y, bounds.width, bounds.height)?;
+    } else {
+        window
+            .set_size(tauri::Size::Logical(LogicalSize::new(w, h)))
+            .map_err(|e| e.to_string())?;
+    }
     show_no_activate(&window);
     Ok(())
 }
@@ -4557,6 +4653,7 @@ mod wcap {
         fn PrintWindow(hwnd: *mut c_void, hdc: *mut c_void, flags: u32) -> i32;
         fn GetClassNameW(hwnd: *mut c_void, buf: *mut u16, max: i32) -> i32;
         fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn GetWindowRgnBox(hwnd: *mut c_void, rect: *mut Rect) -> i32;
     }
     #[link(name = "gdi32")]
     extern "system" {
@@ -4704,6 +4801,26 @@ mod wcap {
         (ok != 0 && rect.width() > 0 && rect.height() > 0).then_some(rect)
     }
 
+    fn visible_window_rect(hwnd: *mut c_void) -> Option<Rect> {
+        let base = window_rect(hwnd)?;
+        let mut boxed = Rect {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let kind = unsafe { GetWindowRgnBox(hwnd, &mut boxed) };
+        if (kind == 2 || kind == 3) && boxed.width() > 0 && boxed.height() > 0 {
+            return Some(Rect {
+                left: base.left + boxed.left,
+                top: base.top + boxed.top,
+                right: base.left + boxed.right,
+                bottom: base.top + boxed.bottom,
+            });
+        }
+        Some(base)
+    }
+
     fn window_pid(hwnd: *mut c_void) -> u32 {
         let mut pid = 0u32;
         unsafe {
@@ -4847,7 +4964,7 @@ mod wcap {
             if !visible || !is_excluded(hwnd) {
                 continue;
             }
-            if let Some(rect) = window_rect(hwnd) {
+            if let Some(rect) = visible_window_rect(hwnd) {
                 if rect.intersect(origin).is_some() {
                     mark_rect(&mut need, w, origin, rect);
                     any_hidden = true;
@@ -5166,8 +5283,7 @@ async fn open_screenshot_overlay(app: AppHandle, via_hotkey: Option<bool>) -> Re
     .build();
     match built {
         Ok(overlay) => {
-            let _ = overlay.set_position(PhysicalPosition::new(pos.x, pos.y));
-            let _ = overlay.set_size(PhysicalSize::new(size.width, size.height));
+            let _ = apply_window_bounds(&overlay, pos.x, pos.y, size.width, size.height);
             Ok(())
         }
         Err(err) => {
@@ -5331,18 +5447,13 @@ fn set_preview_fullscreen(
             window
                 .set_always_on_top(true)
                 .map_err(|err| err.to_string())?;
-            window
-                .set_position(PhysicalPosition::new(
-                    monitor.position().x,
-                    monitor.position().y,
-                ))
-                .map_err(|err| err.to_string())?;
-            window
-                .set_size(PhysicalSize::new(
-                    monitor.size().width,
-                    monitor.size().height,
-                ))
-                .map_err(|err| err.to_string())?;
+            apply_window_bounds(
+                &window,
+                monitor.position().x,
+                monitor.position().y,
+                monitor.size().width,
+                monitor.size().height,
+            )?;
         }
         Ok(())
     } else {
@@ -5356,12 +5467,13 @@ fn set_preview_fullscreen(
             window
                 .set_always_on_top(false)
                 .map_err(|err| err.to_string())?;
-            window
-                .set_size(bounds.size)
-                .map_err(|err| err.to_string())?;
-            window
-                .set_position(bounds.position)
-                .map_err(|err| err.to_string())?;
+            apply_window_bounds(
+                &window,
+                bounds.position.x,
+                bounds.position.y,
+                bounds.size.width,
+                bounds.size.height,
+            )?;
         }
         Ok(())
     }
@@ -5389,6 +5501,71 @@ fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
     }
 }
 
+fn canvas_bounds_for(
+    monitor: &Monitor,
+    geo: &ThemeWindow,
+    top_anchor: bool,
+    h_anchor: u8,
+    anchor_top: i32,
+    anchor_bottom: i32,
+    scale: f64,
+) -> ResizeTarget {
+    let screen = monitor.size();
+    let origin = monitor.position();
+    let margin = (EDGE_MARGIN * scale).round();
+    let avail_w = (screen.width as f64 - margin * 2.0).max(1.0);
+    let width = theme_width_physical(geo, false, scale, avail_w)
+        .max(theme_width_physical(geo, true, scale, avail_w));
+    let x = aligned_x(h_anchor, monitor, width, margin as i32);
+    let min_h = (geo.min_height * scale).round().max(1.0);
+    let collapsed_h = ((geo.min_height + 20.0) * scale).round().max(min_h);
+    let ratio_h = (screen.height as f64 * geo.max_height_ratio).round().max(min_h);
+    let room = if top_anchor {
+        origin.y as f64 + screen.height as f64 - anchor_top as f64
+    } else {
+        anchor_bottom as f64 - origin.y as f64
+    };
+    let height = ratio_h.min(room.max(min_h)).max(collapsed_h).max(1.0) as u32;
+    let y = if top_anchor {
+        anchor_top
+    } else {
+        anchor_bottom - height as i32
+    };
+    ResizeTarget {
+        width,
+        height,
+        x,
+        y,
+    }
+}
+
+fn collapsed_visual_bounds(
+    monitor: &Monitor,
+    geo: &ThemeWindow,
+    top_anchor: bool,
+    h_anchor: u8,
+    anchor_top: i32,
+    anchor_bottom: i32,
+    scale: f64,
+) -> ResizeTarget {
+    let margin = (EDGE_MARGIN * scale).round();
+    let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
+    let width = theme_width_physical(geo, false, scale, avail_w);
+    let x = aligned_x(h_anchor, monitor, width, margin as i32);
+    let height = ((geo.min_height + 20.0) * scale).round().max(1.0) as u32;
+    let y = if top_anchor {
+        anchor_top
+    } else {
+        anchor_bottom - height as i32
+    };
+    ResizeTarget {
+        width,
+        height,
+        x,
+        y,
+    }
+}
+
 #[tauri::command]
 async fn set_height(
     window: Window,
@@ -5402,178 +5579,75 @@ async fn set_height(
     let app = window.app_handle();
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     let h_anchor = app.state::<HorizontalAnchor>().0.load(Ordering::SeqCst);
-    let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let size = window.outer_size().map_err(|e| e.to_string())?;
-    let monitor = window.current_monitor().ok().flatten();
+    let state = app.state::<MainGeometry>();
+    let (stored_canvas, stored_region, anchor_top, anchor_bottom) = {
+        let guard = state.0.lock().map_err(|e| e.to_string())?;
+        (
+            guard.canvas,
+            guard.region,
+            guard.anchor_top,
+            guard.anchor_bottom,
+        )
+    };
+    let (Some(stored_canvas), Some(anchor_top), Some(anchor_bottom)) =
+        (stored_canvas, anchor_top, anchor_bottom)
+    else {
+        return Ok(());
+    };
+    let Some(monitor) = window.current_monitor().ok().flatten() else {
+        return Ok(());
+    };
     let geo = cached_theme_window(app);
-    let scale = match &monitor {
-        Some(m) => m.scale_factor(),
-        None => window.scale_factor().map_err(|e| e.to_string())?,
-    };
-    let (width_px, x) = if let Some(monitor) = &monitor {
-        let margin = (EDGE_MARGIN * scale).round();
-        let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
-        let width = theme_width_physical(&geo, expanded, scale, avail_w);
-        (width, aligned_x(h_anchor, monitor, width, margin as i32))
-    } else {
-        (size.width, pos.x)
-    };
-    let min = (geo.min_height * scale).round().max(1.0);
-    let max = monitor
-        .as_ref()
-        .map(|monitor| monitor.size().height as f64 * geo.max_height_ratio)
-        .unwrap_or(1080.0 * geo.max_height_ratio)
-        .max(min);
-    let mut height = (height * scale).round().clamp(min, max);
-    // Keep growth inside the monitor when anchored to the top or bottom edge.
-    if let Some(monitor) = &monitor {
-        let room = if top_anchor {
-            monitor.position().y as f64 + monitor.size().height as f64 - pos.y as f64
-        } else {
-            pos.y as f64 + size.height as f64 - monitor.position().y as f64
-        };
-        height = height.min(room).max(min);
+    let scale = monitor.scale_factor();
+    let canvas =
+        canvas_bounds_for(&monitor, &geo, top_anchor, h_anchor, anchor_top, anchor_bottom, scale);
+    let canvas_changed = canvas != stored_canvas;
+    if canvas_changed {
+        apply_window_bounds(&window, canvas.x, canvas.y, canvas.width, canvas.height)?;
     }
-    let height = height as u32;
+    let margin = (EDGE_MARGIN * scale).round();
+    let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
+    let width = theme_width_physical(&geo, expanded, scale, avail_w);
+    let x = aligned_x(h_anchor, &monitor, width, margin as i32);
+    let min_h = (geo.min_height * scale).round().max(1.0);
+    let height_px = (height * scale)
+        .round()
+        .clamp(min_h, canvas.height as f64)
+        .max(1.0) as u32;
     let y = if top_anchor {
-        pos.y
+        anchor_top
     } else {
-        pos.y + size.height as i32 - height as i32
+        anchor_bottom - height_px as i32
     };
     let target = ResizeTarget {
-        width: width_px,
-        height,
+        width,
+        height: height_px,
         x,
         y,
     };
-
-    let should_animate = animate.unwrap_or(false)
-        && (size.width != target.width
-            || size.height != target.height
-            || pos.x != target.x
-            || pos.y != target.y);
-    if !should_animate {
-        {
-            let state = app.state::<ResizeAnim>();
-            let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-            guard.target = None;
-            guard.current = None;
-            apply_window_bounds(&window, target.x, target.y, target.width, target.height)?;
-        }
-        place_toast(app);
-        reposition_menu_windows(app);
-        return Ok(());
-    }
-
-    let spawn = {
-        let state = app.state::<ResizeAnim>();
-        let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-        let was_running = guard.running;
-        let target = if was_running {
-            if let Some(current) = guard.current {
-                ResizeTarget {
-                    width: target.width,
-                    height: target.height,
-                    x: target.x,
-                    y: if top_anchor {
-                        current.y
-                    } else {
-                        current.y + current.height as i32 - target.height as i32
-                    },
-                }
-            } else {
-                target
-            }
-        } else {
-            guard.current = Some(ResizeTarget {
-                width: size.width,
-                height: size.height,
-                x: pos.x,
-                y: pos.y,
-            });
-            guard.running = true;
-            target
-        };
-        guard.target = Some(target);
-        !was_running
+    let rect = ResizeTarget {
+        x: target.x - canvas.x,
+        y: target.y - canvas.y,
+        width: target.width,
+        height: target.height,
     };
-    if spawn {
-        let handle = app.clone();
-        let resize_window = window.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut last = Instant::now();
-            loop {
-                let state = handle.state::<ResizeAnim>();
-                let finished = {
-                    let mut guard = match state.0.lock() {
-                        Ok(guard) => guard,
-                        Err(_) => return,
-                    };
-                    let Some(target) = guard.target else {
-                        guard.current = None;
-                        guard.running = false;
-                        return;
-                    };
-                    let Some(mut current) = guard.current else {
-                        guard.target = None;
-                        guard.running = false;
-                        return;
-                    };
-                    let now = Instant::now();
-                    let dt = now.duration_since(last).as_secs_f64().clamp(0.016, 0.05);
-                    last = now;
-                    let alpha = 1.0 - (-dt / 0.07).exp();
-                    let dw = target.width as i32 - current.width as i32;
-                    let dh = target.height as i32 - current.height as i32;
-                    let dx = target.x - current.x;
-                    let dy = target.y - current.y;
-                    if dw.abs() <= 1 && dh.abs() <= 1 && dx.abs() <= 1 && dy.abs() <= 1 {
-                        let _ = apply_window_bounds(
-                            &resize_window,
-                            target.x,
-                            target.y,
-                            target.width,
-                            target.height,
-                        );
-                        guard.target = None;
-                        guard.current = None;
-                        guard.running = false;
-                        true
-                    } else {
-                        current.width = approach_i32(
-                            current.width as i32,
-                            target.width as i32,
-                            alpha,
-                        )
-                        .max(1) as u32;
-                        current.height = approach_i32(
-                            current.height as i32,
-                            target.height as i32,
-                            alpha,
-                        )
-                        .max(1) as u32;
-                        current.x = approach_i32(current.x, target.x, alpha);
-                        current.y = approach_i32(current.y, target.y, alpha);
-                        guard.current = Some(current);
-                        let _ = apply_window_bounds(
-                            &resize_window,
-                            current.x,
-                            current.y,
-                            current.width,
-                            current.height,
-                        );
-                        false
-                    }
-                };
-                if finished {
-                    place_toast(&handle);
-                    reposition_menu_windows(&handle);
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(16)).await;
-            }
-        });
+    let region =
+        if animate.unwrap_or(false) && !canvas_changed {
+            stored_region.map(|old| union_region(old, rect)).unwrap_or(rect)
+        } else {
+            rect
+        };
+    {
+        let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+        guard.canvas = Some(canvas);
+        guard.visual = Some(target);
+        guard.region = Some(region);
     }
+    if canvas_changed || stored_region != Some(region) {
+        set_window_region(&window, region.x, region.y, region.width, region.height);
+    }
+    place_toast(app);
+    reposition_menu_windows(app);
     Ok(())
 }
 
@@ -5610,21 +5684,36 @@ fn place_toast(app: &AppHandle) {
     ) else {
         return;
     };
-    let (Ok(mp), Ok(ms), Ok(ts)) = (
-        main.outer_position(),
-        main.outer_size(),
-        toast.outer_size(),
-    ) else {
+    let Ok(ts) = toast.outer_size() else {
         return;
     };
-    let mut x = mp.x + (ms.width as i32 - ts.width as i32) / 2;
+    let visual = app
+        .state::<MainGeometry>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.visual);
+    let (mx, my, mw, mh) = if let Some(visual) = visual {
+        (
+            visual.x,
+            visual.y,
+            visual.width as i32,
+            visual.height as i32,
+        )
+    } else {
+        let (Ok(mp), Ok(ms)) = (main.outer_position(), main.outer_size()) else {
+            return;
+        };
+        (mp.x, mp.y, ms.width as i32, ms.height as i32)
+    };
+    let mut x = mx + (mw - ts.width as i32) / 2;
     let top_anchor = app.state::<TopAnchor>().0.load(Ordering::SeqCst);
     // Account for the main window's transparent shadow padding (10) and the toast's own padding (14).
     let offset = 16;
     let mut y = if top_anchor {
-        mp.y + ms.height as i32 - offset
+        my + mh - offset
     } else {
-        mp.y - ts.height as i32 + offset
+        my - ts.height as i32 + offset
     };
     if let Ok(Some(monitor)) = main.current_monitor() {
         let work = monitor.work_area();
@@ -5673,11 +5762,6 @@ fn place_window(window: &tauri::WebviewWindow) {
     let origin = monitor.position();
     let work = monitor.work_area();
     let margin = (EDGE_MARGIN * scale).round();
-    let avail_w = (screen.width as f64 - margin * 2.0).max(1.0);
-    let width = theme_width_physical(&geo, false, scale, avail_w);
-    let min_h = (geo.min_height * scale).round().max(1.0);
-    let max_h = (screen.height as f64 * geo.max_height_ratio).round().max(min_h);
-    let height = min_h.min(max_h).max(1.0) as u32;
     let top_anchor = matches!(
         position.as_str(),
         "center-above" | "top-center" | "top-left" | "top-right"
@@ -5687,19 +5771,57 @@ fn place_window(window: &tauri::WebviewWindow) {
         "top-right" | "bottom-right" => 2,
         _ => 1,
     };
-    let x = aligned_x(h_anchor, &monitor, width, margin as i32);
-    let y = match position.as_str() {
-        "center-above" => origin.y + (screen.height as f64 * 0.22).round() as i32,
-        "top-center" | "top-left" | "top-right" => work.position.y + margin as i32,
-        "center-below" => {
-            origin.y + (screen.height as f64 * 0.78).round() as i32 - height as i32
-        }
-        _ => work.position.y + work.size.height as i32 - height as i32 - margin as i32,
+    let work_top = work.position.y + margin as i32;
+    let work_bottom = work.position.y + work.size.height as i32 - margin as i32;
+    let (anchor_top, anchor_bottom) = if top_anchor {
+        let top = match position.as_str() {
+            "center-above" => origin.y + (screen.height as f64 * 0.22).round() as i32,
+            _ => work_top,
+        };
+        (top, work_bottom)
+    } else {
+        let bottom = match position.as_str() {
+            "center-below" => origin.y + (screen.height as f64 * 0.78).round() as i32,
+            _ => work_bottom,
+        };
+        (work_top, bottom)
+    };
+    let canvas = canvas_bounds_for(
+        &monitor,
+        &geo,
+        top_anchor,
+        h_anchor,
+        anchor_top,
+        anchor_bottom,
+        scale,
+    );
+    let visual = collapsed_visual_bounds(
+        &monitor,
+        &geo,
+        top_anchor,
+        h_anchor,
+        anchor_top,
+        anchor_bottom,
+        scale,
+    );
+    let region = ResizeTarget {
+        x: visual.x - canvas.x,
+        y: visual.y - canvas.y,
+        width: visual.width,
+        height: visual.height,
     };
     app.state::<TopAnchor>().0.store(top_anchor, Ordering::SeqCst);
     app.state::<HorizontalAnchor>().0.store(h_anchor, Ordering::SeqCst);
-    let _ = window.set_size(PhysicalSize::new(width, height));
-    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let geometry = app.state::<MainGeometry>();
+    if let Ok(mut guard) = geometry.0.lock() {
+        guard.canvas = Some(canvas);
+        guard.visual = Some(visual);
+        guard.region = Some(region);
+        guard.anchor_top = Some(anchor_top);
+        guard.anchor_bottom = Some(anchor_bottom);
+    }
+    let _ = apply_window_bounds(window, canvas.x, canvas.y, canvas.width, canvas.height);
+    set_window_region(window, region.x, region.y, region.width, region.height);
 }
 
 fn toggle(app: &AppHandle) {
@@ -5944,7 +6066,7 @@ pub fn run() {
         .manage(PreviewFullscreen::default())
         .manage(TrayItems::default())
         .manage(LangStoreLock::default())
-        .manage(ResizeAnim::default())
+        .manage(MainGeometry::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -6293,6 +6415,46 @@ mod tests {
         assert!(cfg.animations_stream);
         assert!(cfg.animations_controls);
         assert!(cfg.animations_effects);
+    }
+
+    #[test]
+    fn region_union_keeps_both_rects() {
+        let old = ResizeTarget {
+            width: 600,
+            height: 72,
+            x: 0,
+            y: 706,
+        };
+        let next = ResizeTarget {
+            width: 600,
+            height: 128,
+            x: 0,
+            y: 650,
+        };
+        assert_eq!(
+            union_region(old, next),
+            ResizeTarget {
+                width: 600,
+                height: 128,
+                x: 0,
+                y: 650,
+            }
+        );
+        let shrunk = ResizeTarget {
+            width: 600,
+            height: 72,
+            x: 0,
+            y: 706,
+        };
+        assert_eq!(
+            union_region(next, shrunk),
+            ResizeTarget {
+                width: 600,
+                height: 128,
+                x: 0,
+                y: 650,
+            }
+        );
     }
 
     #[test]
