@@ -7,7 +7,7 @@
     // Settings categories
     "cat": {
       "appearance": {
-        "desc": "Theme, interface language and translation files.",
+        "desc": "Theme, animations, interface language and translation files.",
         "title": "Interface"
       },
       "context": {
@@ -358,6 +358,36 @@
         "warning": "Be careful: it is easy to forget that automatic context is on and send confidential data. Applications with such data can be added to the blacklist.",
         "whitelist_hint": "Used in strict mode: context is added only for these applications.",
         "whitelist_title": "Whitelist"
+      },
+      "animations": {
+        "controls": "Switches, buttons and hover/active",
+        "effects": "Liquid glass and glow: highlights, glow, shadows",
+        "geometry": "Smooth window geometry changes",
+        "hint": "How much animation and transitions the interface uses. Separate switches turn off whole groups of motion.",
+        "level": "Level {level}",
+        "level_1": {
+          "desc": "All animations and transitions are completely disabled.",
+          "name": "Off"
+        },
+        "level_2": {
+          "desc": "Only short contrast and state micro-transitions: opacity and border, without shifts, scaling or blur transitions.",
+          "name": "Minimal"
+        },
+        "level_3": {
+          "desc": "Smooth window geometry changes, answer text appearance, neat hover/press and moderate control response.",
+          "name": "Balanced"
+        },
+        "level_4": {
+          "desc": "All interface animations: message flow, liquid glass, glow and staggered element appearance.",
+          "name": "Maximum"
+        },
+        "short_1": "Off",
+        "short_2": "Min",
+        "short_3": "Balance",
+        "short_4": "Max",
+        "stream": "Smooth answer text appearance and scrolling",
+        "title": "Animations",
+        "valuetext": "Level {level} — {name}"
       },
       "calculator": {
         "hint": "Solve arithmetic right in the input field without sending it to the model.",

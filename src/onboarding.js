@@ -280,12 +280,17 @@ function renderFooter() {
 }
 
 function renderDots() {
-  dots.replaceChildren();
-  STEPS.forEach((_, index) => {
-    const dot = document.createElement('span');
+  if (dots.children.length !== STEPS.length) {
+    dots.replaceChildren();
+    STEPS.forEach(() => {
+      const dot = document.createElement('span');
+      dot.className = 'ob-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      dots.append(dot);
+    });
+  }
+  [...dots.children].forEach((dot, index) => {
     dot.className = `ob-dot${index < step ? ' done' : ''}${index === step ? ' current' : ''}`;
-    dot.setAttribute('aria-hidden', 'true');
-    dots.append(dot);
   });
   dots.setAttribute('aria-valuemax', String(STEPS.length));
   dots.setAttribute('aria-valuenow', String(step + 1));
@@ -1366,6 +1371,11 @@ async function loadTheme() {
     await Theme.load();
   } catch (err) {
     console.error('Failed to load interface theme:', err);
+  }
+  try {
+    await Motion.load();
+  } catch (err) {
+    console.error('Failed to load animation settings:', err);
   }
 }
 

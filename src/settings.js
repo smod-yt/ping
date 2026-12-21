@@ -51,7 +51,8 @@ const CATEGORIES = {
       'локализация', 'язык', 'язык интерфейса', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
       'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
       'theme', 'themes', 'window', 'language', 'interface language', 'locale', 'localization', 'file', 'folder',
-      'delete', 'translation',
+      'delete', 'translation', 'анимация', 'анимации', 'эффекты', 'свечение', 'блики', 'переходы', 'glass',
+      'animation', 'animations', 'motion', 'effects', 'glow', 'transition', 'liquid glass',
     ],
   },
   context: {
@@ -134,6 +135,13 @@ const SETTING_KEYWORDS = {
     'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'сохранить', 'отклонить', 'изменения',
     'theme', 'themes', 'color', 'background', 'font', 'size', 'width', 'height', 'spacing', 'window',
     'code', 'contrast', 'save', 'discard', 'changes',
+  ],
+  animations: [
+    'анимация', 'анимации', 'уровень', 'выкл', 'минимальные', 'минимум', 'баланс', 'максимум',
+    'геометрия', 'окно', 'текст', 'ответ', 'прокрутка', 'свитчи', 'кнопки', 'hover', 'active',
+    'эффекты', 'liquid glass', 'свечение', 'блики', 'glow', 'тени', 'переходы',
+    'animation', 'animations', 'level', 'off', 'minimal', 'balanced', 'max', 'maximum',
+    'geometry', 'window', 'stream', 'answer', 'scroll', 'controls', 'buttons', 'effects', 'glow',
   ],
   providers_active: [
     'провайдер', 'модель', 'активный', 'выбор', 'provider', 'model', 'active', 'select',
@@ -314,6 +322,13 @@ const AUTO_CONTEXT_LEVELS = {
   2: { nameKey: 'settings.auto_context.level_3.name', descKey: 'settings.auto_context.level_3.desc' },
 };
 
+const ANIMATION_LEVELS = {
+  1: { nameKey: 'settings.animations.level_1.name', descKey: 'settings.animations.level_1.desc' },
+  2: { nameKey: 'settings.animations.level_2.name', descKey: 'settings.animations.level_2.desc' },
+  3: { nameKey: 'settings.animations.level_3.name', descKey: 'settings.animations.level_3.desc' },
+  4: { nameKey: 'settings.animations.level_4.name', descKey: 'settings.animations.level_4.desc' },
+};
+
 const THEME_COLOR_KEYS = [
   'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
   'accent_solid', 'accent_end', 'accent_contrast', 'border_subtle',
@@ -364,6 +379,7 @@ const SETTING_ICONS = {
   providers_search: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
   onboarding: '<g stroke-width="5.53"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
+  animations: '<path d="M4 15c2.5-5 5-5 7.5 0s5 5 7.5 0"/><path d="M4 9c2.5-5 5-5 7.5 0s5 5 7.5 0" opacity=".45"/>',
 };
 
 function decorateSettingIcons() {
@@ -551,6 +567,19 @@ const ctxAppsList = document.getElementById('ctx-apps-list');
 const ctxManualPath = document.getElementById('ctx-manual-path');
 const ctxManualAdd = document.getElementById('ctx-manual-add');
 const contextPreviewChips = [...document.querySelectorAll('#context-preview .context-chip')];
+const animRoot = document.getElementById('animation-level');
+const animTrack = document.getElementById('anim-track');
+const animFill = document.getElementById('anim-fill');
+const animThumb = document.getElementById('anim-thumb');
+const animLevel = document.getElementById('anim-level');
+const animName = document.getElementById('anim-name');
+const animDesc = document.getElementById('anim-desc');
+const animDots = [...animTrack.querySelectorAll('.level-dot')];
+const animLabels = [...document.querySelectorAll('#anim-labels span')];
+const animGeometryToggle = document.getElementById('anim-geometry-toggle');
+const animStreamToggle = document.getElementById('anim-stream-toggle');
+const animControlsToggle = document.getElementById('anim-controls-toggle');
+const animEffectsToggle = document.getElementById('anim-effects-toggle');
 
 let activeId = 'providers';
 let state = {
@@ -581,6 +610,11 @@ let state = {
   uiLanguage: '',
   theme: 'builtin:dark',
   autostart: false,
+  animationsLevel: 2,
+  animationsGeometry: true,
+  animationsStream: true,
+  animationsControls: true,
+  animationsEffects: true,
 };
 let monitors = [];
 let languages = [];
@@ -610,6 +644,10 @@ let cpRaw = 2;
 let ctxDragging = false;
 let ctxPointerId = null;
 let ctxRaw = 0;
+let animDragging = false;
+let animPointerId = null;
+let animRaw = 2;
+let animateCategoryNext = false;
 let contextPickerList = 'white';
 let contextPickerTab = 'windows';
 let contextWindows = null;
@@ -626,6 +664,7 @@ let providersState = null;
 const providerUi = {
   selectedId: '',
   editingModelId: '',
+  animateEditorId: '',
   modelsHidden: true,
   filter: '',
   scope: 'all',
@@ -695,11 +734,13 @@ function syncProviderDisclosures(forceOpen = false) {
     if (!section || !body) return;
     const open = forceOpen || Boolean(providerUi.disclosures[section.dataset.setting]);
     btn.setAttribute('aria-expanded', String(open));
-    body.hidden = !open;
+    Motion.reveal(body, open);
   });
 }
 
 function render() {
+  const animateCategory = animateCategoryNext;
+  animateCategoryNext = false;
   const query = search.value.trim();
   const tokens = tokensOf(query);
   const matchedGroups = new Map();
@@ -742,6 +783,15 @@ function render() {
     settingGroupsContainer.hidden = !hasControls;
     catEmpty.hidden = hasControls;
     catEmpty.textContent = t('settings.empty');
+    if (animateCategory) {
+      const catHead = document.querySelector('.cat-head');
+      catHead?.classList.remove('cat-enter');
+      settingGroupsContainer.classList.remove('cat-enter');
+      if (catHead) void catHead.offsetWidth;
+      else void settingGroupsContainer.offsetWidth;
+      catHead?.classList.add('cat-enter');
+      if (hasControls) settingGroupsContainer.classList.add('cat-enter');
+    }
   } else {
     catTitle.textContent = t('settings.not_found_title');
     catDesc.textContent = t('settings.not_found_desc');
@@ -881,6 +931,7 @@ function renderControls() {
       : t('settings.off');
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
   renderCloseProtection();
+  renderAnimations();
   renderAutoContextLevel();
   renderAutoContextTypes();
   renderAutoContextScreen();
@@ -3337,7 +3388,7 @@ function renderCatalog() {
   toggleModelsBtn.textContent = t(providerUi.modelsHidden ? 'settings.providers.show_list' : 'settings.providers.hide_list');
   toggleModelsBtn.setAttribute('aria-expanded', String(!providerUi.modelsHidden));
   addModelToggle.textContent = t('settings.providers.add_model');
-  addModelForm.hidden = !providerUi.addOpen;
+  Motion.reveal(addModelForm, providerUi.addOpen);
   if (provider.catalog_updated_at) {
     const count = provider.models.filter((m) => m.in_catalog).length;
     let date = '';
@@ -3350,7 +3401,7 @@ function renderCatalog() {
   } else {
     catalogMeta.textContent = t('settings.providers.catalog_not_loaded');
   }
-  modelsPanel.hidden = providerUi.modelsHidden;
+  Motion.reveal(modelsPanel, !providerUi.modelsHidden);
   if (modelFilter.value !== providerUi.filter) modelFilter.value = providerUi.filter;
   if (modelScopeAll && modelScopeSelector) {
     const selectorOn = providerUi.scope === 'selector';
@@ -3577,6 +3628,7 @@ function buildModelRow(provider, model) {
   editBtn.innerHTML = PROVIDER_CHEVRON_ICON;
   editBtn.addEventListener('click', () => {
     providerUi.editingModelId = open ? '' : model.id;
+    providerUi.animateEditorId = open ? '' : model.id;
     renderModelList();
   });
   actions.append(eyeBtn, deleteBtn, editBtn);
@@ -3595,7 +3647,30 @@ function buildModelRow(provider, model) {
   }
   item.append(summary);
 
-  if (open) item.append(buildModelEditor(provider, model));
+  if (open) {
+    const editor = buildModelEditor(provider, model);
+    item.append(editor);
+    if (providerUi.animateEditorId === model.id) {
+      providerUi.animateEditorId = '';
+      if (Motion.allows('controls', 2) && typeof editor.animate === 'function') {
+        const height = editor.scrollHeight;
+        if (height) {
+          editor.style.overflow = 'hidden';
+          const anim = editor.animate(
+            [
+              { height: '0px', opacity: 0, transform: Motion.maxOnly('controls') ? 'translateY(-4px)' : 'none' },
+              { height: `${height}px`, opacity: 1, transform: 'none' },
+            ],
+            { duration: Motion.maxOnly('controls') ? 230 : 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          );
+          anim.onfinish = () => {
+            editor.style.height = '';
+            editor.style.overflow = '';
+          };
+        }
+      }
+    }
+  }
   return item;
 }
 
@@ -3740,6 +3815,161 @@ function commitCloseProtection(level) {
       console.error('Не удалось сохранить защиту от закрытия:', err),
     );
   }
+}
+
+function setAnimSliderPos(uiLevel) {
+  const pct = ((Math.min(4, Math.max(1, uiLevel)) - 1) / 3) * 100;
+  animThumb.style.left = `${pct}%`;
+  animFill.style.width = `${pct}%`;
+}
+
+function setAnimSliderMarks(uiLevel) {
+  animDots.forEach((dot) => {
+    const l = Number(dot.dataset.level);
+    dot.classList.toggle('on', l <= uiLevel);
+    dot.classList.toggle('current', l === uiLevel);
+  });
+  animLabels.forEach((label) => {
+    const l = Number(label.dataset.level);
+    label.classList.toggle('on', l <= uiLevel);
+    label.classList.toggle('current', l === uiLevel);
+  });
+}
+
+function renderAnimations() {
+  const uiLevel = Math.min(4, Math.max(1, Math.round(Number(state.animationsLevel) + 1)));
+  state.animationsLevel = uiLevel - 1;
+  const info = ANIMATION_LEVELS[uiLevel];
+  const name = t(info.nameKey);
+  animLevel.textContent = t('settings.animations.level', { level: uiLevel });
+  animName.textContent = name;
+  animDesc.textContent = t(info.descKey);
+  animTrack.setAttribute('aria-valuenow', String(uiLevel));
+  animTrack.setAttribute('aria-valuetext', t('settings.animations.valuetext', { level: uiLevel, name }));
+  setAnimSliderMarks(uiLevel);
+  if (!animDragging) setAnimSliderPos(uiLevel);
+  animGeometryToggle.checked = state.animationsGeometry;
+  animStreamToggle.checked = state.animationsStream;
+  animControlsToggle.checked = state.animationsControls;
+  animEffectsToggle.checked = state.animationsEffects;
+  animGeometryToggle.disabled = uiLevel <= 2;
+  animStreamToggle.disabled = uiLevel <= 2;
+  animEffectsToggle.disabled = uiLevel <= 2;
+  animControlsToggle.disabled = uiLevel <= 1;
+}
+
+function applyAnimationsState(next) {
+  if (!next || typeof next !== 'object') return;
+  state.animationsLevel = Math.min(3, Math.max(0, Number(next.level) || 0));
+  state.animationsGeometry = next.geometry !== false;
+  state.animationsStream = next.stream !== false;
+  state.animationsControls = next.controls !== false;
+  state.animationsEffects = next.effects !== false;
+}
+
+function saveAnimations() {
+  const payload = {
+    level: state.animationsLevel,
+    geometry: state.animationsGeometry,
+    stream: state.animationsStream,
+    controls: state.animationsControls,
+    effects: state.animationsEffects,
+  };
+  invoke('set_animations', payload)
+    .then((next) => {
+      applyAnimationsState(next);
+      Motion.apply(next);
+      renderAnimations();
+    })
+    .catch((err) => console.error('Failed to save animation settings:', err));
+}
+
+function commitAnimationsLevel(uiLevel) {
+  const next = Math.min(4, Math.max(1, Math.round(uiLevel)));
+  const changed = next - 1 !== state.animationsLevel;
+  state.animationsLevel = next - 1;
+  renderAnimations();
+  if (changed) saveAnimations();
+}
+
+function animRawFromX(clientX) {
+  const rect = animTrack.getBoundingClientRect();
+  const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return t * 3;
+}
+
+function animMagneticPos(raw) {
+  const nearest = Math.round(raw);
+  const dist = Math.abs(raw - nearest);
+  if (dist >= 0.5) return raw;
+  const pull = (1 - dist / 0.5) ** 1.6;
+  return raw + (nearest - raw) * pull;
+}
+
+function dragAnimSlider(clientX) {
+  animRaw = animRawFromX(clientX);
+  setAnimSliderPos(Math.round(animMagneticPos(animRaw)) + 1);
+  setAnimSliderMarks(Math.round(animRaw) + 1);
+}
+
+function endAnimDrag(cancelled) {
+  if (!animDragging) return;
+  animDragging = false;
+  animRoot.classList.remove('dragging');
+  try {
+    animTrack.releasePointerCapture(animPointerId);
+  } catch {}
+  animPointerId = null;
+  if (cancelled) renderAnimations();
+  else commitAnimationsLevel(Math.round(animRaw) + 1);
+}
+
+function setupAnimationsControls() {
+  animTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    animTrack.focus({ preventScroll: true });
+    try {
+      animTrack.setPointerCapture(e.pointerId);
+    } catch {}
+    animDragging = true;
+    animPointerId = e.pointerId;
+    animRoot.classList.add('dragging');
+    dragAnimSlider(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (animDragging && e.pointerId === animPointerId) dragAnimSlider(e.clientX);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!animDragging || e.pointerId !== animPointerId) return;
+    dragAnimSlider(e.clientX);
+    endAnimDrag(false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (animDragging && e.pointerId === animPointerId) endAnimDrag(true);
+  });
+  animTrack.addEventListener('keydown', (e) => {
+    let next = state.animationsLevel + 1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+    else if (e.key === 'Home') next = 1;
+    else if (e.key === 'End') next = 4;
+    else return;
+    e.preventDefault();
+    commitAnimationsLevel(next);
+  });
+  const toggles = [
+    [animGeometryToggle, 'animationsGeometry'],
+    [animStreamToggle, 'animationsStream'],
+    [animControlsToggle, 'animationsControls'],
+    [animEffectsToggle, 'animationsEffects'],
+  ];
+  toggles.forEach(([input, key]) => {
+    input.addEventListener('change', () => {
+      state[key] = input.checked;
+      saveAnimations();
+    });
+  });
 }
 
 function closeRawFromX(clientX) {
@@ -4423,6 +4653,7 @@ window.addEventListener(
 
 buttons.forEach((btn) => {
   btn.addEventListener('click', () => {
+    animateCategoryNext = btn.dataset.cat !== activeId;
     activeId = btn.dataset.cat;
     render();
   });
@@ -4640,6 +4871,13 @@ async function load() {
       uiLanguage: settings.ui_language || '',
       theme: settings.theme || 'builtin:dark',
       autostart: settings.autostart === true,
+      animationsLevel: Number.isFinite(Number(settings.animations_level))
+        ? Math.min(3, Math.max(0, Math.round(Number(settings.animations_level))))
+        : 2,
+      animationsGeometry: settings.animations_geometry !== false,
+      animationsStream: settings.animations_stream !== false,
+      animationsControls: settings.animations_controls !== false,
+      animationsEffects: settings.animations_effects !== false,
     };
     languages = Array.isArray(list) ? list : [];
     themes = Array.isArray(themeInfos) ? themeInfos : [];
@@ -4662,6 +4900,11 @@ async function load() {
   } catch (err) {
     console.error('Failed to load theme:', err);
   }
+  try {
+    await Motion.load();
+  } catch (err) {
+    console.error('Failed to load animation settings:', err);
+  }
   await reloadLanguage();
 }
 
@@ -4669,6 +4912,7 @@ buildVoiceLanguages();
 setupUiLanguageControls();
 setupThemeControls();
 setupContextControls();
+setupAnimationsControls();
 setupProviderControls();
 if (settingsRetry) {
   settingsRetry.addEventListener('click', () => {

@@ -69,7 +69,12 @@ function reportSize() {
     const card = activeCard();
     if (!card || card.hidden) return;
     const height = Math.ceil(card.getBoundingClientRect().height + 32);
-    invoke('menu_ready', { width: 320, height }).catch(() => {});
+    invoke('menu_ready', { width: 320, height })
+      .then(() => {
+        if (document.body.classList.contains('menu-ready')) return;
+        requestAnimationFrame(() => document.body.classList.add('menu-ready'));
+      })
+      .catch(() => {});
   });
 }
 
@@ -396,6 +401,9 @@ if (isQuick) {
 async function init() {
   try {
     await Theme.load();
+  } catch {}
+  try {
+    await Motion.load();
   } catch {}
   try {
     await I18n.load();

@@ -160,6 +160,14 @@ fn normalize_close_protection(level: u8) -> u8 {
     level.clamp(1, 4)
 }
 
+fn default_animations_level() -> u8 {
+    2
+}
+
+fn normalize_animations_level(level: u8) -> u8 {
+    level.min(3)
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
     #[serde(default, skip_serializing)]
@@ -232,6 +240,16 @@ struct Config {
     screenshot_region_hotkey: String,
     #[serde(default = "default_true")]
     voice_hotkey_enabled: bool,
+    #[serde(default = "default_animations_level")]
+    animations_level: u8,
+    #[serde(default = "default_true")]
+    animations_geometry: bool,
+    #[serde(default = "default_true")]
+    animations_stream: bool,
+    #[serde(default = "default_true")]
+    animations_controls: bool,
+    #[serde(default = "default_true")]
+    animations_effects: bool,
 }
 
 impl Default for Config {
@@ -273,7 +291,31 @@ impl Default for Config {
             screenshot_hotkey: default_screenshot_hotkey(),
             screenshot_region_hotkey: default_screenshot_region_hotkey(),
             voice_hotkey_enabled: true,
+            animations_level: default_animations_level(),
+            animations_geometry: true,
+            animations_stream: true,
+            animations_controls: true,
+            animations_effects: true,
         }
+    }
+}
+
+#[derive(Serialize, Clone, Debug)]
+struct AnimationSettings {
+    level: u8,
+    geometry: bool,
+    stream: bool,
+    controls: bool,
+    effects: bool,
+}
+
+fn animation_settings(cfg: &Config) -> AnimationSettings {
+    AnimationSettings {
+        level: normalize_animations_level(cfg.animations_level),
+        geometry: cfg.animations_geometry,
+        stream: cfg.animations_stream,
+        controls: cfg.animations_controls,
+        effects: cfg.animations_effects,
     }
 }
 
@@ -307,6 +349,11 @@ struct Settings {
     screenshot_hotkey: String,
     screenshot_region_hotkey: String,
     voice_hotkey_enabled: bool,
+    animations_level: u8,
+    animations_geometry: bool,
+    animations_stream: bool,
+    animations_controls: bool,
+    animations_effects: bool,
 }
 
 #[derive(Default)]
@@ -584,6 +631,32 @@ pub(crate) fn lock_config() -> ConfigLock {
     let guard = CONFIG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     CONFIG_LOCK_DEPTH.with(|cell| cell.set(1));
     ConfigLock { _guard: Some(guard) }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ResizeTarget {
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+}
+
+#[derive(Default)]
+struct ResizeAnimState {
+    target: Option<ResizeTarget>,
+    running: bool,
+}
+
+#[derive(Default)]
+struct ResizeAnim(Mutex<ResizeAnimState>);
+
+fn approach_i32(current: i32, target: i32, factor: f64) -> i32 {
+    let next = (current as f64 + (target - current) as f64 * factor).round() as i32;
+    if next == current && current != target {
+        current + (target - current).signum()
+    } else {
+        next
+    }
 }
 
 // Whether the window is anchored by its top edge (grows downward) or bottom edge (grows upward).
@@ -3234,7 +3307,40 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
             &default_screenshot_region_hotkey(),
         ),
         voice_hotkey_enabled: cfg.voice_hotkey_enabled,
+        animations_level: normalize_animations_level(cfg.animations_level),
+        animations_geometry: cfg.animations_geometry,
+        animations_stream: cfg.animations_stream,
+        animations_controls: cfg.animations_controls,
+        animations_effects: cfg.animations_effects,
     })
+}
+
+#[tauri::command]
+fn get_animations(app: AppHandle) -> Result<AnimationSettings, String> {
+    let cfg = read_config_file(&app)?;
+    Ok(animation_settings(&cfg))
+}
+
+#[tauri::command]
+fn set_animations(
+    app: AppHandle,
+    level: u8,
+    geometry: bool,
+    stream: bool,
+    controls: bool,
+    effects: bool,
+) -> Result<AnimationSettings, String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.animations_level = normalize_animations_level(level);
+    cfg.animations_geometry = geometry;
+    cfg.animations_stream = stream;
+    cfg.animations_controls = controls;
+    cfg.animations_effects = effects;
+    save_config_file(&app, &cfg)?;
+    let payload = animation_settings(&cfg);
+    let _ = app.emit("ping:animations", payload.clone());
+    Ok(payload)
 }
 
 fn autostart_label(app: &AppHandle, on: bool) -> String {
@@ -5171,7 +5277,12 @@ fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
 }
 
 #[tauri::command]
-fn set_height(window: Window, height: f64, expanded: bool) -> Result<(), String> {
+async fn set_height(
+    window: Window,
+    height: f64,
+    expanded: bool,
+    animate: Option<bool>,
+) -> Result<(), String> {
     if !height.is_finite() || height < 0.0 {
         return Err("invalid window height".into());
     }
@@ -5216,15 +5327,108 @@ fn set_height(window: Window, height: f64, expanded: bool) -> Result<(), String>
     } else {
         pos.y + size.height as i32 - height as i32
     };
+    let target = ResizeTarget {
+        width: width_px,
+        height,
+        x,
+        y,
+    };
 
-    window
-        .set_size(PhysicalSize::new(width_px, height))
-        .map_err(|e| e.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(x, y))
-        .map_err(|e| e.to_string())?;
-    place_toast(app);
-    reposition_menu_windows(app);
+    let should_animate = animate.unwrap_or(false)
+        && (size.width != target.width
+            || size.height != target.height
+            || pos.x != target.x
+            || pos.y != target.y);
+    if !should_animate {
+        {
+            let state = app.state::<ResizeAnim>();
+            let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+            guard.target = None;
+            window
+                .set_size(PhysicalSize::new(target.width, target.height))
+                .map_err(|e| e.to_string())?;
+            window
+                .set_position(PhysicalPosition::new(target.x, target.y))
+                .map_err(|e| e.to_string())?;
+        }
+        place_toast(app);
+        reposition_menu_windows(app);
+        return Ok(());
+    }
+
+    let spawn = {
+        let state = app.state::<ResizeAnim>();
+        let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+        guard.target = Some(target);
+        if guard.running {
+            false
+        } else {
+            guard.running = true;
+            true
+        }
+    };
+    if spawn {
+        let handle = app.clone();
+        let resize_window = window.clone();
+        tauri::async_runtime::spawn(async move {
+            const FACTOR: f64 = 0.32;
+            loop {
+                let state = handle.state::<ResizeAnim>();
+                let finished = {
+                    let mut guard = match state.0.lock() {
+                        Ok(guard) => guard,
+                        Err(_) => return,
+                    };
+                    let Some(target) = guard.target else {
+                        guard.running = false;
+                        return;
+                    };
+                    let (Ok(current_size), Ok(current_pos)) = (
+                        resize_window.outer_size(),
+                        resize_window.outer_position(),
+                    ) else {
+                        guard.running = false;
+                        guard.target = None;
+                        return;
+                    };
+                    let dx = target.width as i32 - current_size.width as i32;
+                    let dy = target.height as i32 - current_size.height as i32;
+                    let px = target.x - current_pos.x;
+                    let py = target.y - current_pos.y;
+                    if dx.abs() <= 1 && dy.abs() <= 1 && px.abs() <= 1 && py.abs() <= 1 {
+                        let _ = resize_window
+                            .set_size(PhysicalSize::new(target.width, target.height));
+                        let _ = resize_window
+                            .set_position(PhysicalPosition::new(target.x, target.y));
+                        guard.target = None;
+                        guard.running = false;
+                        true
+                    } else {
+                        let next_w =
+                            approach_i32(current_size.width as i32, target.width as i32, FACTOR)
+                                .max(1) as u32;
+                        let next_h =
+                            approach_i32(current_size.height as i32, target.height as i32, FACTOR)
+                                .max(1) as u32;
+                        let next_x = approach_i32(current_pos.x, target.x, FACTOR);
+                        let next_y = approach_i32(current_pos.y, target.y, FACTOR);
+                        let _ = resize_window.set_size(PhysicalSize::new(next_w, next_h));
+                        let _ = resize_window
+                            .set_position(PhysicalPosition::new(next_x, next_y));
+                        false
+                    }
+                };
+                if finished {
+                    place_toast(&handle);
+                    reposition_menu_windows(&handle);
+                    return;
+                }
+                place_toast(&handle);
+                reposition_menu_windows(&handle);
+                tokio::time::sleep(Duration::from_millis(16)).await;
+            }
+        });
+    }
     Ok(())
 }
 
@@ -5595,6 +5799,7 @@ pub fn run() {
         .manage(PreviewFullscreen::default())
         .manage(TrayItems::default())
         .manage(LangStoreLock::default())
+        .manage(ResizeAnim::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -5846,6 +6051,8 @@ pub fn run() {
             complete_onboarding,
             open_onboarding_window,
             get_settings,
+            get_animations,
+            set_animations,
             set_autostart,
             set_input,
             set_close_protection,
@@ -5936,6 +6143,18 @@ mod tests {
         assert_eq!(cfg.auto_context_screen, "primary");
         assert!(cfg.auto_context_monitor.is_empty());
         assert!(cfg.voice_hotkey_enabled);
+        assert_eq!(cfg.animations_level, 2);
+        assert!(cfg.animations_geometry);
+        assert!(cfg.animations_stream);
+        assert!(cfg.animations_controls);
+        assert!(cfg.animations_effects);
+    }
+
+    #[test]
+    fn animation_level_is_clamped() {
+        assert_eq!(normalize_animations_level(0), 0);
+        assert_eq!(normalize_animations_level(3), 3);
+        assert_eq!(normalize_animations_level(9), 3);
     }
 
     #[test]

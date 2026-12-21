@@ -3964,6 +3964,17 @@ body {
   }
 }
 
+.anim-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.anim-toggles .switch {
+  align-self: flex-start;
+}
+
 .context-preview {
   display: flex;
   flex-wrap: wrap;

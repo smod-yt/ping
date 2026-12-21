@@ -28,6 +28,9 @@ async function refreshTheme() {
   try {
     await Theme.load();
   } catch {}
+  try {
+    await Motion.load();
+  } catch {}
 }
 
 listen('ping:settings', () => {

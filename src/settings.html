@@ -6,6 +6,7 @@
     <title data-i18n="settings.window_title">Ping — Настройки</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="motion.css" />
   </head>
   <body>
     <div class="settings">
@@ -534,6 +535,68 @@
                   <p id="theme-editor-error" class="setting-error" role="alert" hidden></p>
                   <div id="theme-editor-warnings" class="ui-lang-missing" hidden></div>
                   <div id="theme-editor-form" class="theme-editor-form"></div>
+                </div>
+              </section>
+              <section class="setting-group" data-cat="appearance" data-setting="animations">
+                <h2 class="setting-title" data-i18n="settings.animations.title">Анимации</h2>
+                <p class="setting-hint" data-i18n="settings.animations.hint">Сколько анимаций и переходов использовать в интерфейсе. Отдельные переключатели позволяют отключить крупные группы анимаций.</p>
+                <div class="level-slider" id="animation-level">
+                  <div class="level-now">
+                    <div class="level-now-head">
+                      <span id="anim-level" class="level-now-level"></span>
+                      <strong id="anim-name" class="level-now-name"></strong>
+                    </div>
+                    <p id="anim-desc" class="level-now-desc"></p>
+                  </div>
+                  <div class="level-control">
+                    <div
+                      class="level-track"
+                      id="anim-track"
+                      role="slider"
+                      tabindex="0"
+                      aria-label="Уровень анимаций"
+                      data-i18n-aria-label="settings.animations.title"
+                      aria-valuemin="1"
+                      aria-valuemax="4"
+                      aria-valuenow="3"
+                    >
+                      <div class="level-rail" aria-hidden="true"></div>
+                      <div class="level-fill" id="anim-fill" aria-hidden="true"></div>
+                      <span class="level-dot" data-level="1" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="2" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="3" aria-hidden="true"></span>
+                      <span class="level-dot" data-level="4" aria-hidden="true"></span>
+                      <div class="level-thumb" id="anim-thumb" aria-hidden="true"></div>
+                    </div>
+                    <div class="level-labels" id="anim-labels" aria-hidden="true">
+                      <span data-level="1" style="--p: 0" data-i18n="settings.animations.short_1">Выкл</span>
+                      <span data-level="2" style="--p: 0.3333" data-i18n="settings.animations.short_2">Минимум</span>
+                      <span data-level="3" style="--p: 0.6667" data-i18n="settings.animations.short_3">Баланс</span>
+                      <span data-level="4" style="--p: 1" data-i18n="settings.animations.short_4">Максимум</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="anim-toggles">
+                  <label class="switch">
+                    <input type="checkbox" id="anim-geometry-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.animations.geometry">Плавное изменение геометрии окна</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="anim-stream-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.animations.stream">Плавное появление текста ответа и прокрутка</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="anim-controls-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.animations.controls">Свитчи, кнопки и hover/active</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="anim-effects-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.animations.effects">Liquid glass и свечение: блики, glow, тени</span>
+                  </label>
                 </div>
               </section>
               <section class="setting-group" data-cat="input" data-setting="voice_language">
@@ -1124,6 +1187,7 @@
     </div>
     <script src="i18n.js"></script>
     <script src="theme.js"></script>
+    <script src="motion.js"></script>
     <script src="pure.js"></script>
     <script src="settings.js"></script>
   </body>

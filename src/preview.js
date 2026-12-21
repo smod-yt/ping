@@ -33,6 +33,7 @@ let dragging = false;
 let pointerId = null;
 let dragStartX = 0;
 let dragStartY = 0;
+let zoomAnimTimer = 0;
 
 function syncFullscreenUi() {
   root.classList.toggle('fullscreen', fullscreen);
@@ -58,7 +59,16 @@ async function setFullscreen(next) {
   }
 }
 
-function applyTransform() {
+function applyTransform(animate = false) {
+  const smooth = animate && Motion.allows('controls', 2);
+  if (smooth) {
+    clearTimeout(zoomAnimTimer);
+    imageEl.classList.add('smooth-zoom');
+    zoomAnimTimer = setTimeout(() => imageEl.classList.remove('smooth-zoom'), 240);
+  } else if (!dragging) {
+    clearTimeout(zoomAnimTimer);
+    imageEl.classList.remove('smooth-zoom');
+  }
   imageEl.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
   zoomResetBtn.textContent = `${Math.round(zoom * 100)}%`;
 }
@@ -71,14 +81,14 @@ function clampPan() {
   panY = Math.max(-maxY, Math.min(maxY, panY));
 }
 
-function resetZoom() {
+function resetZoom(animate = false) {
   zoom = 1;
   panX = 0;
   panY = 0;
-  applyTransform();
+  applyTransform(animate);
 }
 
-function zoomAt(nextZoom, clientX, clientY) {
+function zoomAt(nextZoom, clientX, clientY, animate = false) {
   if (imageEl.hidden) return;
   const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
   const rect = stage.getBoundingClientRect();
@@ -90,12 +100,12 @@ function zoomAt(nextZoom, clientX, clientY) {
   panX = x - localX * zoom;
   panY = y - localY * zoom;
   clampPan();
-  applyTransform();
+  applyTransform(animate);
 }
 
 function zoomAtCenter(factor) {
   const rect = stage.getBoundingClientRect();
-  zoomAt(zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  zoomAt(zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
 }
 
 function showError(message) {
@@ -180,7 +190,7 @@ stage.addEventListener(
   (e) => {
     if (imageEl.hidden) return;
     e.preventDefault();
-    zoomAt(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    zoomAt(zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY, true);
   },
   { passive: false },
 );
@@ -188,6 +198,8 @@ stage.addEventListener(
 stage.addEventListener('pointerdown', (e) => {
   if (imageEl.hidden || e.button !== 0) return;
   dragging = true;
+  clearTimeout(zoomAnimTimer);
+  imageEl.classList.remove('smooth-zoom');
   pointerId = e.pointerId;
   dragStartX = e.clientX - panX;
   dragStartY = e.clientY - panY;
@@ -217,13 +229,13 @@ stage.addEventListener('pointercancel', endDrag);
 
 stage.addEventListener('dblclick', (e) => {
   if (imageEl.hidden) return;
-  if (zoom > 1.01) resetZoom();
-  else zoomAt(2, e.clientX, e.clientY);
+  if (zoom > 1.01) resetZoom(true);
+  else zoomAt(2, e.clientX, e.clientY, true);
 });
 
 document.getElementById('preview-zoom-in').addEventListener('click', () => zoomAtCenter(1.25));
 document.getElementById('preview-zoom-out').addEventListener('click', () => zoomAtCenter(0.8));
-zoomResetBtn.addEventListener('click', resetZoom);
+zoomResetBtn.addEventListener('click', () => resetZoom(true));
 fullscreenBtn.addEventListener('click', () => setFullscreen(!fullscreen));
 document.getElementById('preview-close').addEventListener('click', () => previewWindow.close());
 
@@ -254,7 +266,7 @@ window.addEventListener('keydown', (e) => {
     zoomAtCenter(0.8);
   } else if (e.key === '0') {
     e.preventDefault();
-    resetZoom();
+    resetZoom(true);
   }
 });
 
@@ -285,6 +297,9 @@ async function init() {
   syncFullscreenUi();
   try {
     await Theme.load();
+  } catch {}
+  try {
+    await Motion.load();
   } catch {}
   await loadPayload();
 }

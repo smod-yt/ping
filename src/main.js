@@ -177,6 +177,7 @@ function clearAttachments() {
     }
   });
   pendingAttachments = [];
+  renderedAttachmentIds = new Set();
   showAttachError('');
   renderAttachments();
 }
@@ -214,7 +215,10 @@ function renderAttachments() {
   if (!attachmentsEl) return;
   attachmentsEl.replaceChildren();
   attachmentsEl.hidden = pendingAttachments.length === 0;
+  const nextIds = new Set();
   pendingAttachments.forEach((att) => {
+    const isNew = !renderedAttachmentIds.has(att.id);
+    nextIds.add(att.id);
     let el;
     if (att.kind === 'context') {
       const label =
@@ -273,8 +277,10 @@ function renderAttachments() {
       removeAttachment(att.id);
     });
     el.append(removeBtn);
+    if (isNew) el.classList.add('is-new');
     attachmentsEl.append(el);
   });
+  renderedAttachmentIds = nextIds;
   scheduleHeight();
 }
 
@@ -608,6 +614,11 @@ let renderRaf = 0;
 let lastExpanded = null;
 let stickToBottom = true;
 let lastScrollTop = 0;
+let scrollRaf = 0;
+let lastAutoScrollAt = 0;
+let geometryArmed = false;
+let renderedAttachmentIds = new Set();
+let searchChipsKey = '';
 const MAX_INPUT_H = 120;
 
 function resizeInput() {
@@ -791,19 +802,61 @@ async function copyText(text, btn) {
   }, 1500);
 }
 
+function cancelSmoothScroll() {
+  if (!scrollRaf) return;
+  cancelAnimationFrame(scrollRaf);
+  scrollRaf = 0;
+}
+
+function scrollContentToBottom(immediate = false) {
+  if (content.hidden) return;
+  const target = Math.max(0, content.scrollHeight - content.clientHeight);
+  if (
+    immediate ||
+    !Motion.allows('stream') ||
+    Motion.reducedOS() ||
+    Math.abs(target - content.scrollTop) < 2
+  ) {
+    cancelSmoothScroll();
+    lastAutoScrollAt = performance.now();
+    content.scrollTop = target;
+    return;
+  }
+  if (scrollRaf) return;
+  const step = () => {
+    scrollRaf = 0;
+    if (!stickToBottom || content.hidden) return;
+    const end = Math.max(0, content.scrollHeight - content.clientHeight);
+    const gap = end - content.scrollTop;
+    lastAutoScrollAt = performance.now();
+    if (gap <= 0.6) {
+      content.scrollTop = end;
+      return;
+    }
+    content.scrollTop += Math.max(1, gap * 0.22);
+    if (content.scrollTop >= end - 0.5) {
+      content.scrollTop = end;
+      return;
+    }
+    scrollRaf = requestAnimationFrame(step);
+  };
+  scrollRaf = requestAnimationFrame(step);
+}
+
 function syncHeight() {
   const expanded = !content.hidden;
   // Panel border (2) plus the transparent body padding used for the drop shadow.
   const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2 + 20;
+  const animate = geometryArmed && Motion.allows('geometry');
   if (expanded !== lastExpanded) {
     lastExpanded = expanded;
-    invoke('set_height', { height, expanded })
+    invoke('set_height', { height, expanded, animate })
       .then(() => scheduleHeight())
       .catch(() => {});
   } else {
-    invoke('set_height', { height, expanded }).catch(() => {});
+    invoke('set_height', { height, expanded, animate }).catch(() => {});
   }
-  if (expanded && stickToBottom) content.scrollTop = content.scrollHeight;
+  if (expanded && stickToBottom) scrollContentToBottom();
 }
 
 let lastProtected = false;
@@ -908,6 +961,7 @@ function clearAnswerState() {
   webSearchHeadTitle = null;
   webSearchCountEl = null;
   sourceChipsEl = null;
+  searchChipsKey = '';
 }
 
 function normalizeSources(payload) {
@@ -994,6 +1048,33 @@ function ensureWebSearch() {
   sourceChipsEl = el.querySelector('.web-search-chips');
 }
 
+function setStreamText(el, text) {
+  if (!el) return;
+  const value = text || '';
+  const prev = typeof el._streamText === 'string' ? el._streamText : '';
+  if (prev === value) return;
+  el._streamText = value;
+  if (!prev || !value.startsWith(prev) || !Motion.allows('stream')) {
+    el.textContent = value;
+    el._baseNode = el.firstChild;
+    return;
+  }
+  if (!el._baseNode || el._baseNode.parentNode !== el) {
+    el.textContent = '';
+    el._baseNode = document.createTextNode('');
+    el.append(el._baseNode);
+  }
+  el._baseNode.data = prev;
+  const oldTail = el.querySelector(':scope > .stream-tail');
+  if (oldTail) oldTail.remove();
+  const delta = value.slice(prev.length);
+  if (!delta) return;
+  const tail = document.createElement('span');
+  tail.className = 'stream-tail';
+  tail.textContent = delta;
+  el.append(tail);
+}
+
 function renderWebSearch() {
   if (!answerEl) return;
   if (!searchActive && !searchLogText && !sources.length) {
@@ -1010,13 +1091,19 @@ function renderWebSearch() {
     : t('main.web_search_log_label');
   searchLabelEl.classList.toggle('shimmer', searchActive);
   searchBodyEl.hidden = !searchOpen;
-  searchLogTextEl.textContent = searchLogText;
+  setStreamText(searchLogTextEl, searchLogText);
   if (searchOpen && busy && searchStick) searchLogEl.scrollTop = searchLogEl.scrollHeight;
   const showSources = sources.length > 0;
   webSearchResultsEl.hidden = !showSources;
-  if (!showSources) return;
+  if (!showSources) {
+    searchChipsKey = '';
+    return;
+  }
   webSearchHeadTitle.textContent = t('main.web_search_sources');
   webSearchCountEl.textContent = String(sources.length);
+  const chipsKey = sources.map((source) => `${source.url}\n${source.title}\n${source.snippet}`).join('\n');
+  if (chipsKey === searchChipsKey) return;
+  searchChipsKey = chipsKey;
   sourceChipsEl.replaceChildren();
   sources.forEach((source, index) => {
     const domain = sourceDomain(source.url);
@@ -1026,6 +1113,7 @@ function renderWebSearch() {
     chip.href = source.url;
     chip.rel = 'noreferrer';
     chip.title = source.title ? `${source.title} — ${source.url}` : source.url;
+    chip.style.setProperty('--chip-i', String(index));
     const icon = document.createElement('span');
     icon.className = 'source-chip-icon';
     icon.setAttribute('aria-hidden', 'true');
@@ -1113,14 +1201,22 @@ function renderAnswer() {
         thoughtsLabel.classList.toggle('shimmer', thinking);
         thoughtsToggle.setAttribute('aria-expanded', String(thoughtsOpen));
         thoughtsEl.classList.toggle('open', thoughtsOpen);
-        thoughtsText.textContent = reasoningText || statusText;
+        setStreamText(thoughtsText, reasoningText || statusText);
         thoughtsBody.hidden = !thoughtsOpen;
         if (thoughtsOpen && busy && thoughtsStick) thoughtsBody.scrollTop = thoughtsBody.scrollHeight;
       }
     }
 
     renderWebSearch();
+    const previousBlocks = Number(answerBody.dataset.blocks || 0);
     answerBody.innerHTML = answerText ? md(answerText) : '';
+    const blocks = [...answerBody.children];
+    if (answerText && Motion.allows('stream')) {
+      blocks.forEach((el, index) => {
+        if (index >= previousBlocks) el.classList.add('stream-enter');
+      });
+    }
+    answerBody.dataset.blocks = String(blocks.length);
     answerBody.hidden = !answerText;
     if (answerText) {
       markCitationLinks(answerBody);
@@ -1156,6 +1252,35 @@ function showError(message) {
   content.hidden = false;
   content.append(el);
   scheduleHeight();
+}
+
+function flyPromptToCard(text, fromRect, card) {
+  if (!text || !Motion.maxOnly('stream') || typeof card.animate !== 'function') return;
+  const toRect = card.getBoundingClientRect();
+  if (!fromRect.width || !toRect.width) return;
+  const ghost = document.createElement('div');
+  ghost.className = 'prompt prompt-fly';
+  ghost.textContent = text;
+  const width = Math.max(1, Math.min(fromRect.width, toRect.width));
+  ghost.style.left = `${fromRect.left}px`;
+  ghost.style.top = `${fromRect.top}px`;
+  ghost.style.width = `${width}px`;
+  ghost.style.opacity = '0.9';
+  document.body.append(ghost);
+  const dx = toRect.left - fromRect.left;
+  const dy = toRect.top - fromRect.top;
+  const sx = Math.max(0.1, toRect.width / width);
+  const sy = Math.max(0.1, toRect.height / Math.max(fromRect.height, 1));
+  const anim = ghost.animate(
+    [
+      { transform: 'translate(0, 0) scale(1, 1)', opacity: 0.9 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.15 },
+    ],
+    { duration: 360, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+  );
+  const cleanup = () => ghost.remove();
+  anim.onfinish = cleanup;
+  anim.oncancel = cleanup;
 }
 
 async function send() {
@@ -1195,6 +1320,7 @@ async function send() {
   if (text && calcFor(text) !== null) return;
   disarmClose();
   stopListening();
+  const inputRect = input.getBoundingClientRect();
   const savedText = input.value;
   const savedAttachments = pendingAttachments.slice();
   input.value = '';
@@ -1274,6 +1400,7 @@ async function send() {
   }
   content.hidden = false;
   content.append(card);
+  flyPromptToCard(text, inputRect, card);
 
   clearAnswerState();
   answerEl = document.createElement('div');
@@ -1335,6 +1462,7 @@ function reset(epoch) {
   sendBtn.innerHTML = SEND_ICON;
   sendBtn.title = t('main.send');
   sendBtn.classList.remove('stop');
+  cancelSmoothScroll();
 
   // Jump to the hidden state without animating, then fade in on the next frame
   // (rAF also waits until the window is actually shown).
@@ -1342,11 +1470,18 @@ function reset(epoch) {
   panel.classList.remove('visible');
   void panel.offsetWidth;
   panel.classList.remove('no-anim');
-  requestAnimationFrame(() => panel.classList.add('visible'));
+  requestAnimationFrame(() => {
+    panel.classList.add('visible');
+    geometryArmed = true;
+  });
 
   syncSettings();
   syncProtected();
+  geometryArmed = false;
   syncHeight();
+  requestAnimationFrame(() => {
+    geometryArmed = true;
+  });
   input.focus();
 }
 
@@ -1404,6 +1539,7 @@ function showSourcePopover(anchor) {
   top = Math.max(margin, top);
   sourcePopover.style.left = `${Math.round(left)}px`;
   sourcePopover.style.top = `${Math.round(top)}px`;
+  sourcePopover.style.transformOrigin = `center ${top < rect.top ? 'bottom' : 'top'}`;
 }
 
 const SOURCE_POPOVER_SELECTOR = '.source-chip[data-source-index], .citation-link[data-source-index]';
@@ -1461,19 +1597,25 @@ content.addEventListener('click', (e) => {
 content.addEventListener('scroll', () => {
   const gap = content.scrollHeight - content.scrollTop - content.clientHeight;
   if (content.scrollTop < lastScrollTop - 0.5) {
-    stickToBottom = gap <= 1;
+    if (!scrollRaf && performance.now() - lastAutoScrollAt > 120) {
+      stickToBottom = gap <= 1;
+      cancelSmoothScroll();
+    }
   } else if (gap <= 1) {
     stickToBottom = true;
-  } else if (stickToBottom) {
+  } else if (stickToBottom && !scrollRaf) {
     content.scrollTop = content.scrollHeight;
   }
   lastScrollTop = content.scrollTop;
 });
 content.addEventListener('wheel', (e) => {
-  if (e.deltaY < 0 && content.scrollHeight > content.clientHeight) stickToBottom = false;
+  if (e.deltaY < 0 && content.scrollHeight > content.clientHeight) {
+    stickToBottom = false;
+    cancelSmoothScroll();
+  }
 });
 new ResizeObserver(() => {
-  if (stickToBottom && !content.hidden) content.scrollTop = content.scrollHeight;
+  if (stickToBottom && !content.hidden) scrollContentToBottom();
 }).observe(content);
 
 input.addEventListener('input', () => {
@@ -1811,6 +1953,7 @@ window.addEventListener('focus', () => {
 });
 
 input.focus();
+Motion.load().catch(() => {});
 syncHeight();
 refreshLanguage();
 refreshTheme();
