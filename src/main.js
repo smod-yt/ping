@@ -1853,12 +1853,11 @@ function reset(epoch) {
   sendBtn.classList.remove('stop');
   cancelSmoothScroll();
 
-  // Jump to the hidden state without animating, then fade in on the next frame
+  // Reset to the hidden state, then replay the entrance on the next frame
   // (rAF also waits until the window is actually shown).
-  panel.classList.add('no-anim');
+  panel.classList.remove('closing');
   panel.classList.remove('visible');
   void panel.offsetWidth;
-  panel.classList.remove('no-anim');
   geometryAnimating = false;
   geometryLastFrame = 0;
   requestAnimationFrame(() => {
@@ -2240,6 +2239,7 @@ listen('ping:closing', (event) => {
   disarmClose();
   clearTimeout(flashToastTimer);
   panel.classList.remove('visible');
+  panel.classList.add('closing');
   setTimeout(() => {
     invoke('finish_hide', { token: event.payload }).catch(() => {});
   }, CLOSE_ANIM_MS);

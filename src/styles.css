@@ -77,17 +77,38 @@ body.main-page.right-anchor {
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
   opacity: 0;
   transform: translateY(6px) scale(0.98);
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
 }
 
 .panel.visible {
   opacity: 1;
   transform: none;
-  transition:
-    opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: panel-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.panel.closing {
+  animation: panel-out 0.15s ease forwards;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes panel-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 :root[data-scheme="light"] .panel {
@@ -96,10 +117,6 @@ body.main-page.right-anchor {
     0 3px 8px rgba(0, 0, 0, 0.1),
     inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
-}
-
-.panel.no-anim {
-  transition: none;
 }
 
 :root.theme-switching,
@@ -125,9 +142,9 @@ body.main-page.right-anchor {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel,
-  .panel.visible {
-    transition: none;
+  .panel.visible,
+  .panel.closing {
+    animation: none;
   }
 }
 
