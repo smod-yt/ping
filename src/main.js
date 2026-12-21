@@ -114,6 +114,7 @@ function refreshLanguage() {
 function refreshTheme() {
   return Theme.load()
     .then(() => {
+      contentPaddingHeight = null;
       resizeInput();
       scheduleHeight();
     })
@@ -215,10 +216,24 @@ function createMediaThumb(att) {
   return el;
 }
 
+function stopAttachmentsAnim() {
+  const anim = attachmentsEl._attachAnim;
+  attachmentsEl._attachAnim = null;
+  if (anim) {
+    try {
+      anim.cancel();
+    } catch {}
+  }
+  attachmentsEl.style.height = '';
+  attachmentsEl.style.overflow = '';
+}
+
 function renderAttachments() {
   if (!attachmentsEl) return;
+  const prevHeight = attachmentsEl.hidden ? 0 : attachmentsEl.offsetHeight;
+  stopAttachmentsAnim();
   attachmentsEl.replaceChildren();
-  attachmentsEl.hidden = pendingAttachments.length === 0;
+  const nextEmpty = pendingAttachments.length === 0;
   const nextIds = new Set();
   pendingAttachments.forEach((att) => {
     const isNew = !renderedAttachmentIds.has(att.id);
@@ -285,6 +300,42 @@ function renderAttachments() {
     attachmentsEl.append(el);
   });
   renderedAttachmentIds = nextIds;
+  attachmentsEl.hidden = false;
+  const nextHeight = nextEmpty ? 0 : attachmentsEl.offsetHeight;
+  const canAnimate =
+    geometryArmed &&
+    Motion.allows('geometry') &&
+    typeof attachmentsEl.animate === 'function' &&
+    Math.abs(nextHeight - prevHeight) > 0.5;
+  if (canAnimate) {
+    attachmentsEl.style.overflow = 'hidden';
+    const anim = attachmentsEl.animate(
+      [{ height: `${prevHeight}px` }, { height: `${nextHeight}px` }],
+      {
+        duration: Motion.state.level >= 3 ? 220 : 160,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    );
+    attachmentsEl._attachAnim = anim;
+    const tick = () => {
+      if (attachmentsEl._attachAnim !== anim) return;
+      flushGeometryNow();
+      requestAnimationFrame(tick);
+    };
+    anim.finished
+      .catch(() => {})
+      .then(() => {
+        if (attachmentsEl._attachAnim !== anim) return;
+        attachmentsEl._attachAnim = null;
+        attachmentsEl.style.height = '';
+        attachmentsEl.style.overflow = '';
+        attachmentsEl.hidden = nextEmpty;
+        flushGeometryNow();
+      });
+    requestAnimationFrame(tick);
+    return;
+  }
+  attachmentsEl.hidden = nextEmpty;
   scheduleHeight();
 }
 
@@ -615,12 +666,21 @@ let webSearchCountEl = null;
 let sourceChipsEl = null;
 let heightRaf = 0;
 let renderRaf = 0;
-let lastExpanded = null;
 let stickToBottom = true;
 let lastScrollTop = 0;
 let scrollRaf = 0;
 let lastAutoScrollAt = 0;
 let geometryArmed = false;
+let geometryWidth = 0;
+let geometryHeight = 0;
+let geometryLastFrame = 0;
+let geometryAnimating = false;
+let geometryImmediate = false;
+let geometryReportInFlight = false;
+let geometryPendingReport = null;
+let geometryLastReportKey = '';
+let contentPaddingHeight = null;
+const GEOMETRY_TAU = 0.06;
 let renderedAttachmentIds = new Set();
 let searchChipsKey = '';
 const MAX_INPUT_H = 120;
@@ -812,18 +872,25 @@ function cancelSmoothScroll() {
   scrollRaf = 0;
 }
 
+function setScrollTop(value) {
+  content.scrollTop = value;
+  lastScrollTop = content.scrollTop;
+}
+
 function scrollContentToBottom(immediate = false) {
   if (content.hidden) return;
   const target = Math.max(0, content.scrollHeight - content.clientHeight);
+  const gap = Math.abs(target - content.scrollTop);
   if (
     immediate ||
     !Motion.allows('stream') ||
     Motion.reducedOS() ||
-    Math.abs(target - content.scrollTop) < 2
+    gap < 2 ||
+    gap > 24
   ) {
     cancelSmoothScroll();
     lastAutoScrollAt = performance.now();
-    content.scrollTop = target;
+    setScrollTop(target);
     return;
   }
   if (scrollRaf) return;
@@ -834,12 +901,16 @@ function scrollContentToBottom(immediate = false) {
     const gap = end - content.scrollTop;
     lastAutoScrollAt = performance.now();
     if (gap <= 0.6) {
-      content.scrollTop = end;
+      setScrollTop(end);
       return;
     }
-    content.scrollTop += Math.max(1, gap * 0.22);
+    if (gap > 24) {
+      setScrollTop(end);
+      return;
+    }
+    setScrollTop(content.scrollTop + Math.max(1, gap * 0.45));
     if (content.scrollTop >= end - 0.5) {
-      content.scrollTop = end;
+      setScrollTop(end);
       return;
     }
     scrollRaf = requestAnimationFrame(step);
@@ -861,10 +932,26 @@ function themeWindowGeometry() {
   };
 }
 
-function syncHeight(immediate = false) {
+function approachValue(current, target, alpha, epsilon) {
+  const next = current + (target - current) * alpha;
+  if (Math.abs(target - next) <= epsilon) return target;
+  return next;
+}
+
+function contentMinViewportHeight() {
+  if (contentPaddingHeight === null) {
+    const style = getComputedStyle(content);
+    contentPaddingHeight =
+      (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  }
+  return contentPaddingHeight;
+}
+
+function measureGeometry() {
   const expanded = !content.hidden;
+  const barHeight = bar.offsetHeight;
   // Panel border (2) plus the transparent body padding used for the drop shadow.
-  const height = (expanded ? content.scrollHeight : 0) + bar.offsetHeight + 2 + 20;
+  const desiredHeight = (expanded ? content.scrollHeight : 0) + barHeight + 2 + 20;
   const geo = themeWindowGeometry();
   const key = expanded ? 'expanded' : 'collapsed';
   const canvasW = Math.max(1, window.innerWidth);
@@ -874,27 +961,125 @@ function syncHeight(immediate = false) {
     Math.max(geo[`${key}_min_width`], geo[`${key}_width`]),
   );
   const outerW = Math.min(canvasW, wantedW);
-  const outerH = Math.min(canvasH, Math.max(geo.min_height, height));
-  const animate = !immediate && geometryArmed && Motion.allows('geometry');
-  panel.classList.toggle('geometry-anim', animate);
-  panel.style.width = `${Math.max(1, outerW - 20)}px`;
-  panel.style.height = `${Math.max(1, outerH - 20)}px`;
-  if (expanded !== lastExpanded) {
-    lastExpanded = expanded;
-    invoke('set_height', { height, expanded, animate })
-      .then(() => scheduleHeight())
-      .catch(() => {});
-  } else {
-    invoke('set_height', { height, expanded, animate }).catch(() => {});
-  }
-  if (expanded && stickToBottom) scrollContentToBottom();
+  // The toolbar/attachments and the chat padding always fit inside the panel,
+  // even while the height animates.
+  const contentMin = expanded ? contentMinViewportHeight() : 0;
+  const minH = Math.min(
+    canvasH,
+    Math.max(geo.min_height, barHeight + 2 + 20 + contentMin),
+  );
+  const outerH = Math.min(canvasH, Math.max(minH, desiredHeight));
+  return { expanded, outerW, outerH, minH };
 }
 
-panel.addEventListener('transitionend', (event) => {
-  if (event.target !== panel) return;
-  if (event.propertyName !== 'height' && event.propertyName !== 'width') return;
-  syncHeight(true);
-});
+function geometryReportKey(expanded, width, height, animate) {
+  return `${expanded ? 1 : 0}:${width.toFixed(2)}:${height.toFixed(2)}:${animate ? 1 : 0}`;
+}
+
+function sendGeometryReport(payload) {
+  if (payload.key === geometryLastReportKey) {
+    geometryPendingReport = null;
+    return;
+  }
+  geometryReportInFlight = true;
+  geometryLastReportKey = payload.key;
+  invoke('set_height', {
+    height: payload.height,
+    expanded: payload.expanded,
+    animate: payload.animate,
+  })
+    .catch(() => {})
+    .finally(() => {
+      geometryReportInFlight = false;
+      const next = geometryPendingReport;
+      geometryPendingReport = null;
+      if (next && next.key !== geometryLastReportKey) sendGeometryReport(next);
+    });
+}
+
+function reportGeometry(expanded, width, height, animate) {
+  const key = geometryReportKey(expanded, width, height, animate);
+  if (key === geometryLastReportKey && !geometryPendingReport) return;
+  const payload = { expanded, width, height, animate, key };
+  if (geometryReportInFlight) {
+    geometryPendingReport = payload;
+    return;
+  }
+  sendGeometryReport(payload);
+}
+
+function geometryFrame(now) {
+  heightRaf = 0;
+  const immediate = geometryImmediate;
+  geometryImmediate = false;
+  const { expanded, outerW, outerH, minH } = measureGeometry();
+  const allowAnimate = geometryArmed && Motion.allows('geometry');
+  const shouldAnimate = allowAnimate && !immediate;
+  if (!geometryWidth || !geometryHeight) {
+    geometryWidth = outerW;
+    geometryHeight = outerH;
+  }
+  if (!shouldAnimate) {
+    geometryWidth = outerW;
+    geometryHeight = outerH;
+    geometryLastFrame = 0;
+  } else {
+    // Attachments/footer growth must never be clipped by the panel edge.
+    if (geometryHeight < minH) geometryHeight = minH;
+    const elapsed = geometryLastFrame ? (now - geometryLastFrame) / 1000 : 0.016;
+    geometryLastFrame = now;
+    // A same-frame content update must only refresh target/scroll, not advance the spring twice.
+    const alpha =
+      elapsed < 0.004 ? 0 : 1 - Math.exp(-Math.min(0.05, Math.max(0.008, elapsed)) / GEOMETRY_TAU);
+    if (alpha) {
+      geometryWidth = approachValue(geometryWidth, outerW, alpha, 0.25);
+      geometryHeight = approachValue(geometryHeight, outerH, alpha, 0.5);
+    }
+    if (geometryHeight < minH) geometryHeight = minH;
+  }
+  const running =
+    shouldAnimate &&
+    (Math.abs(geometryWidth - outerW) > 0.25 || Math.abs(geometryHeight - outerH) > 0.5);
+  if (shouldAnimate && !running) {
+    geometryWidth = outerW;
+    geometryHeight = outerH;
+    geometryLastFrame = 0;
+  }
+  panel.style.width = `${Math.max(1, geometryWidth - 20).toFixed(2)}px`;
+  panel.style.height = `${Math.max(1, geometryHeight - 20).toFixed(2)}px`;
+  const wasAnimating = geometryAnimating;
+  geometryAnimating = running;
+  if (expanded && stickToBottom) {
+    scrollContentToBottom(running || wasAnimating || immediate);
+  }
+  reportGeometry(expanded, outerW, outerH, running);
+  if (running) {
+    heightRaf = requestAnimationFrame(geometryFrame);
+  }
+}
+
+function flushGeometryNow() {
+  if (heightRaf) {
+    cancelAnimationFrame(heightRaf);
+    heightRaf = 0;
+  }
+  geometryImmediate = false;
+  geometryFrame(performance.now());
+}
+
+function syncHeight(immediate = false) {
+  if (!immediate) {
+    scheduleHeight();
+    return;
+  }
+  if (heightRaf) {
+    cancelAnimationFrame(heightRaf);
+    heightRaf = 0;
+  }
+  geometryImmediate = true;
+  geometryFrame(performance.now());
+}
+
 window.addEventListener('resize', () => syncHeight(true));
 
 let lastProtected = false;
@@ -963,10 +1148,7 @@ function requestClose() {
 
 function scheduleHeight() {
   if (heightRaf) return;
-  heightRaf = requestAnimationFrame(() => {
-    heightRaf = 0;
-    syncHeight();
-  });
+  heightRaf = requestAnimationFrame(geometryFrame);
 }
 
 function clearAnswerState() {
@@ -1092,7 +1274,7 @@ function revealChatBlock(el, open) {
     return;
   }
   const tick = () => {
-    scheduleHeight();
+    flushGeometryNow();
     if (el._revealAnim) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -1413,7 +1595,7 @@ function renderAnswer() {
     } else {
       pingEl.remove();
     }
-    scheduleHeight();
+    flushGeometryNow();
   });
 }
 
@@ -1439,29 +1621,22 @@ function flyPromptToCard(text, fromRect, card) {
   if (!text || !Motion.maxOnly('stream') || typeof card.animate !== 'function') return;
   const toRect = card.getBoundingClientRect();
   if (!fromRect.width || !toRect.width) return;
-  const ghost = document.createElement('div');
-  ghost.className = 'prompt prompt-fly';
-  ghost.textContent = text;
-  const width = Math.max(1, Math.min(fromRect.width, toRect.width));
-  ghost.style.left = `${fromRect.left}px`;
-  ghost.style.top = `${fromRect.top}px`;
-  ghost.style.width = `${width}px`;
-  ghost.style.opacity = '0.9';
-  document.body.append(ghost);
-  const dx = toRect.left - fromRect.left;
-  const dy = toRect.top - fromRect.top;
-  const sx = Math.max(0.1, toRect.width / width);
-  const sy = Math.max(0.1, toRect.height / Math.max(fromRect.height, 1));
-  const anim = ghost.animate(
+  const dx = fromRect.left - toRect.left;
+  const dy = fromRect.top - toRect.top;
+  const sx = Math.max(0.25, Math.min(1, fromRect.width / toRect.width));
+  const sy = Math.max(0.25, Math.min(1, fromRect.height / Math.max(toRect.height, 1)));
+  // Animate the real card inside the clipped chat area instead of adding a duplicate
+  // ghost node over the input bar.
+  card.animate(
     [
-      { transform: 'translate(0, 0) scale(1, 1)', opacity: 0.9 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.15 },
+      {
+        transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+        transformOrigin: 'top left',
+      },
+      { transform: 'translate(0, 0) scale(1, 1)', transformOrigin: 'top left' },
     ],
     { duration: 360, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
   );
-  const cleanup = () => ghost.remove();
-  anim.onfinish = cleanup;
-  anim.oncancel = cleanup;
 }
 
 async function send() {
@@ -1626,6 +1801,7 @@ function reset(epoch) {
   stopListening();
   disarmClose();
   clearTimeout(flashToastTimer);
+  geometryArmed = false;
   messages = [];
   busy = false;
   clearAttachments();
@@ -1634,6 +1810,7 @@ function reset(epoch) {
   clearAnswerState();
   content.innerHTML = '';
   content.hidden = true;
+  content.scrollTop = 0;
   input.value = '';
   resizeInput();
   updateCalc();
@@ -1651,6 +1828,8 @@ function reset(epoch) {
   panel.classList.remove('visible');
   void panel.offsetWidth;
   panel.classList.remove('no-anim');
+  geometryAnimating = false;
+  geometryLastFrame = 0;
   requestAnimationFrame(() => {
     panel.classList.add('visible');
     geometryArmed = true;
@@ -1658,8 +1837,7 @@ function reset(epoch) {
 
   syncSettings();
   syncProtected();
-  geometryArmed = false;
-  syncHeight();
+  syncHeight(true);
   requestAnimationFrame(() => {
     geometryArmed = true;
   });
@@ -1776,18 +1954,19 @@ content.addEventListener('click', (e) => {
 
 // Follow the stream only while the user is at the bottom; scrolling up detaches.
 content.addEventListener('scroll', () => {
-  const gap = content.scrollHeight - content.scrollTop - content.clientHeight;
-  if (content.scrollTop < lastScrollTop - 0.5) {
-    if (!scrollRaf && performance.now() - lastAutoScrollAt > 120) {
-      stickToBottom = gap <= 1;
-      cancelSmoothScroll();
-    }
-  } else if (gap <= 1) {
+  const top = content.scrollTop;
+  const gap = content.scrollHeight - top - content.clientHeight;
+  const autoScroll =
+    geometryAnimating || scrollRaf || performance.now() - lastAutoScrollAt < 180;
+  if (gap <= 1) {
     stickToBottom = true;
-  } else if (stickToBottom && !scrollRaf) {
-    content.scrollTop = content.scrollHeight;
+  } else if (!autoScroll && top < lastScrollTop - 0.5) {
+    stickToBottom = false;
+    cancelSmoothScroll();
+  } else if (!autoScroll && stickToBottom) {
+    scrollContentToBottom();
   }
-  lastScrollTop = content.scrollTop;
+  lastScrollTop = top;
 });
 content.addEventListener('wheel', (e) => {
   if (e.deltaY < 0 && content.scrollHeight > content.clientHeight) {
@@ -1795,9 +1974,6 @@ content.addEventListener('wheel', (e) => {
     cancelSmoothScroll();
   }
 });
-new ResizeObserver(() => {
-  if (stickToBottom && !content.hidden) scrollContentToBottom();
-}).observe(content);
 
 input.addEventListener('input', () => {
   resizeInput();
@@ -2135,5 +2311,5 @@ window.addEventListener('focus', () => {
 
 input.focus();
 Motion.load().catch(() => {});
-syncHeight();
+syncHeight(true);
 syncSettings();
