@@ -284,20 +284,20 @@
   animation: fade-in 0.22s ease both;
 }
 
-:root[data-motion="balanced"][data-motion-stream="on"] .answer-body > .stream-enter {
-  animation: fade-in 0.16s ease both;
+:root[data-motion="balanced"][data-motion-stream="on"] .answer-body .stream-enter {
+  animation: fade-in 0.18s ease both;
 }
 
-:root[data-motion="max"][data-motion-stream="on"] .answer-body > .stream-enter {
-  animation: fade-in 0.22s ease both;
+:root[data-motion="max"][data-motion-stream="on"] .answer-body .stream-enter {
+  animation: fade-in 0.24s ease both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] .stream-tail {
-  animation: fade-in 0.16s ease-out both;
+  animation: fade-in 0.28s ease-out both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] .stream-tail {
-  animation: fade-in 0.22s ease-out both;
+  animation: fade-in 0.4s ease-out both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] :is(.thoughts:not([hidden]), .web-search:not([hidden])) {

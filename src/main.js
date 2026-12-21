@@ -585,7 +585,6 @@ let answerEl = null;
 let answerBody = null;
 let answerActions = null;
 let answerText = '';
-let lastAnswerTextLen = 0;
 let reasoningText = '';
 let statusText = '';
 let thoughtsEl = null;
@@ -938,7 +937,6 @@ function clearAnswerState() {
   answerBody = null;
   answerActions = null;
   answerText = '';
-  lastAnswerTextLen = 0;
   reasoningText = '';
   statusText = '';
   thoughtsEl = null;
@@ -1089,27 +1087,141 @@ function setStreamText(el, text) {
   el.append(tail);
 }
 
-function wrapAnswerTail() {
-  if (!answerBody) return;
-  const walker = document.createTreeWalker(answerBody, NodeFilter.SHOW_TEXT);
-  let target = null;
-  while (walker.nextNode()) {
-    if (walker.currentNode.data.trim()) target = walker.currentNode;
+function appendStreamText(parent, text, beforeNode = null) {
+  if (!text) return null;
+  let node;
+  if (Motion.allows('stream')) {
+    node = document.createElement('span');
+    node.className = 'stream-tail';
+    node.textContent = text;
+    node.addEventListener(
+      'animationend',
+      () => {
+        if (!node.isConnected) return;
+        const prev = node.previousSibling;
+        if (prev && prev.nodeType === 3) {
+          prev.data += node.textContent || '';
+          node.remove();
+        } else {
+          node.replaceWith(document.createTextNode(node.textContent || ''));
+        }
+      },
+      { once: true },
+    );
+  } else {
+    node = document.createTextNode(text);
   }
-  if (!target || !target.parentNode) return;
-  const data = target.data;
-  const end = data.replace(/\s+$/, '').length;
-  if (!end) return;
-  const trimmed = data.slice(0, end);
-  const cutAt = trimmed.lastIndexOf(' ');
-  let from = cutAt >= 0 ? cutAt + 1 : 0;
-  if (trimmed.length - from > 24) from = trimmed.length - 24;
-  if (from >= end) return;
-  const span = document.createElement('span');
-  span.className = 'stream-tail';
-  span.textContent = data.slice(from);
-  target.data = data.slice(0, from);
-  target.parentNode.insertBefore(span, target.nextSibling);
+  if (beforeNode) parent.insertBefore(node, beforeNode);
+  else parent.appendChild(node);
+  return node;
+}
+
+function tokenList(parent, old) {
+  const tokens = [];
+  for (const node of [...parent.childNodes]) {
+    const isText =
+      node.nodeType === 3 || (old && node.nodeType === 1 && node.classList.contains('stream-tail'));
+    if (isText) {
+      const last = tokens[tokens.length - 1];
+      if (last && last.type === 'text') {
+        last.nodes.push(node);
+        last.text += node.textContent || '';
+      } else {
+        tokens.push({ type: 'text', nodes: [node], text: node.textContent || '' });
+      }
+    } else {
+      tokens.push({ type: 'node', node });
+    }
+  }
+  return tokens;
+}
+
+function removeToken(token) {
+  if (token.type === 'text') token.nodes.forEach((node) => node.remove());
+  else token.node.remove();
+}
+
+function tokenNextSibling(token) {
+  const last = token.type === 'text' ? token.nodes[token.nodes.length - 1] : token.node;
+  return last.nextSibling;
+}
+
+function syncElementAttributes(oldEl, newEl) {
+  const keepEnter = oldEl.classList.contains('stream-enter');
+  for (const attr of [...oldEl.attributes]) {
+    if (!newEl.hasAttribute(attr.name)) oldEl.removeAttribute(attr.name);
+  }
+  for (const attr of [...newEl.attributes]) oldEl.setAttribute(attr.name, attr.value);
+  if (keepEnter) oldEl.classList.add('stream-enter');
+}
+
+function morphAnswerChildren(oldParent, newParent) {
+  const oldTokens = tokenList(oldParent, true);
+  const newTokens = tokenList(newParent, false);
+  const max = Math.max(oldTokens.length, newTokens.length);
+  for (let i = 0; i < max; i++) {
+    const oldToken = oldTokens[i];
+    const newToken = newTokens[i];
+    if (!oldToken && newToken) {
+      if (newToken.type === 'text') {
+        appendStreamText(oldParent, newToken.text);
+      } else {
+        const clone = newToken.node.cloneNode(true);
+        if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+        oldParent.appendChild(clone);
+      }
+      continue;
+    }
+    if (oldToken && !newToken) {
+      removeToken(oldToken);
+      continue;
+    }
+    if (oldToken.type === 'text' && newToken.type === 'text') {
+      if (oldToken.text === newToken.text) continue;
+      if (oldToken.text && newToken.text.startsWith(oldToken.text)) {
+        const delta = newToken.text.slice(oldToken.text.length);
+        const lastNode = oldToken.nodes[oldToken.nodes.length - 1];
+        appendStreamText(oldParent, delta, lastNode.nextSibling);
+      } else {
+        const ref = tokenNextSibling(oldToken);
+        removeToken(oldToken);
+        appendStreamText(oldParent, newToken.text, ref);
+      }
+      continue;
+    }
+    const ref = tokenNextSibling(oldToken);
+    if (oldToken.type === 'node' && newToken.type === 'node') {
+      const oldNode = oldToken.node;
+      const newNode = newToken.node;
+      if (
+        oldNode.nodeType === 1 &&
+        newNode.nodeType === 1 &&
+        oldNode.tagName === newNode.tagName
+      ) {
+        syncElementAttributes(oldNode, newNode);
+        morphAnswerChildren(oldNode, newNode);
+        continue;
+      }
+      if (oldNode.nodeType === newNode.nodeType && oldNode.nodeType !== 1) {
+        if (oldNode.data === newNode.data) continue;
+        oldNode.data = newNode.data;
+        continue;
+      }
+      const clone = newNode.cloneNode(true);
+      if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+      oldParent.insertBefore(clone, oldNode);
+      oldNode.remove();
+      continue;
+    }
+    removeToken(oldToken);
+    if (newToken.type === 'text') {
+      appendStreamText(oldParent, newToken.text, ref);
+    } else {
+      const clone = newToken.node.cloneNode(true);
+      if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+      oldParent.insertBefore(clone, ref);
+    }
+  }
 }
 
 function renderWebSearch() {
@@ -1244,27 +1356,15 @@ function renderAnswer() {
     }
 
     renderWebSearch();
-    const previousBlocks = Number(answerBody.dataset.blocks || 0);
-    const grew = answerText.length > lastAnswerTextLen;
-    lastAnswerTextLen = answerText.length;
-    answerBody.innerHTML = answerText ? md(answerText) : '';
-    const blocks = [...answerBody.children];
-    let addedBlocks = 0;
-    if (answerText && Motion.allows('stream')) {
-      blocks.forEach((el, index) => {
-        if (index >= previousBlocks) {
-          el.classList.add('stream-enter');
-          addedBlocks += 1;
-        }
-      });
-    }
-    answerBody.dataset.blocks = String(blocks.length);
-    answerBody.hidden = !answerText;
+    const template = document.createElement('template');
+    template.innerHTML = answerText ? md(answerText) : '';
+    const nextContent = template.content;
     if (answerText) {
-      markCitationLinks(answerBody);
-      enhanceCode(answerBody);
-      if (Motion.allows('stream') && grew && addedBlocks === 0) wrapAnswerTail();
+      markCitationLinks(nextContent);
+      enhanceCode(nextContent);
     }
+    morphAnswerChildren(answerBody, nextContent);
+    answerBody.hidden = !answerText;
     if (sourcePopover && !sourcePopover.hidden && !answerBody.querySelector(SOURCE_POPOVER_SELECTOR)) {
       hideSourcePopover();
     }

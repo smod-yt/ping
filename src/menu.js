@@ -427,6 +427,10 @@ async function init() {
     Theme.apply(event.payload);
     reportSize();
   }).catch(() => {});
+  listen('ping:menu-show', () => {
+    document.body.classList.remove('menu-ready');
+    reportSize();
+  }).catch(() => {});
 }
 
 init().catch((err) => console.error('Failed to initialize menu:', err));

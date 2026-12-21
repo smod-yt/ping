@@ -4105,6 +4105,89 @@ fn show_no_activate(window: &WebviewWindow) {
     let _ = window.show();
 }
 
+#[cfg(windows)]
+fn hide_no_activate(window: &WebviewWindow) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+    }
+    const SW_HIDE: i32 = 0;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            ShowWindow(hwnd.0 as *mut c_void, SW_HIDE);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_no_activate(window: &WebviewWindow) {
+    let _ = window.hide();
+}
+
+#[cfg(windows)]
+fn apply_window_bounds(
+    window: &Window,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    if let Ok(hwnd) = window.hwnd() {
+        let ok = unsafe {
+            SetWindowPos(
+                hwnd.0 as *mut c_void,
+                std::ptr::null_mut(),
+                x,
+                y,
+                width as i32,
+                height as i32,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+        if ok != 0 {
+            return Ok(());
+        }
+    }
+    window
+        .set_size(PhysicalSize::new(width, height))
+        .map_err(|e| e.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+fn apply_window_bounds(
+    window: &Window,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    window
+        .set_size(PhysicalSize::new(width, height))
+        .map_err(|e| e.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|e| e.to_string())
+}
+
 fn position_menu_window(app: &AppHandle, label: &str) {
     let Some(main) = app.get_webview_window("main") else {
         return;
@@ -4205,14 +4288,14 @@ fn close_menu_windows(app: &AppHandle) {
         .lock()
         .map(|mut guard| guard.take().is_some())
         .unwrap_or(false);
-    let mut closed = false;
+    let mut hidden = false;
     for label in ["attach_menu", "quick_menu"] {
         if let Some(window) = app.get_webview_window(label) {
-            let _ = window.close();
-            closed = true;
+            hide_no_activate(&window);
+            hidden = true;
         }
     }
-    if closed || had_current {
+    if hidden || had_current {
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.emit("ping:menu_state", Value::Null);
         }
@@ -4220,9 +4303,15 @@ fn close_menu_windows(app: &AppHandle) {
 }
 
 fn reposition_menu_windows(app: &AppHandle) {
-    for label in ["attach_menu", "quick_menu"] {
-        if app.get_webview_window(label).is_some() {
-            position_menu_window(app, label);
+    let active = app
+        .state::<MenuState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|(label, _)| label.clone()));
+    if let Some(label) = active {
+        if app.get_webview_window(&label).is_some() {
+            position_menu_window(app, &label);
         }
     }
 }
@@ -4274,6 +4363,17 @@ async fn toggle_menu(
         bottom: anchor_bottom.filter(|v| v.is_finite()).unwrap_or(default_anchor.bottom),
         height,
     };
+    if let Some(window) = app.get_webview_window(label) {
+        if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
+            *guard = Some((label.to_string(), anchor));
+        }
+        let _ = main.emit("ping:menu_state", kind);
+        let _ = window.emit("ping:menu-show", ());
+        return Ok(());
+    }
+    if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
+        *guard = Some((label.to_string(), anchor));
+    }
     let built = tauri::WebviewWindowBuilder::new(
         &app,
         label,
@@ -4293,18 +4393,30 @@ async fn toggle_menu(
     match built {
         Ok(window) => {
             make_no_activate(&window);
-            if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
-                *guard = Some((label.to_string(), anchor));
-            }
             let _ = main.emit("ping:menu_state", kind);
             Ok(())
         }
-        Err(err) => Err(format!("menu: {err}")),
+        Err(err) => {
+            if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
+                *guard = None;
+            }
+            Err(format!("menu: {err}"))
+        }
     }
 }
 
 #[tauri::command]
 fn menu_ready(app: AppHandle, window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let active = app
+        .state::<MenuState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|(label, _)| label == window.label()))
+        .unwrap_or(false);
+    if !active {
+        return Ok(());
+    }
     let w = if width.is_finite() { width.clamp(120.0, 600.0) } else { 320.0 };
     let h = if height.is_finite() { height.clamp(40.0, 800.0) } else { 200.0 };
     window
@@ -5346,12 +5458,7 @@ async fn set_height(
             let mut guard = state.0.lock().map_err(|e| e.to_string())?;
             guard.target = None;
             guard.current = None;
-            window
-                .set_size(PhysicalSize::new(target.width, target.height))
-                .map_err(|e| e.to_string())?;
-            window
-                .set_position(PhysicalPosition::new(target.x, target.y))
-                .map_err(|e| e.to_string())?;
+            apply_window_bounds(&window, target.x, target.y, target.width, target.height)?;
         }
         place_toast(app);
         reposition_menu_windows(app);
@@ -5361,9 +5468,22 @@ async fn set_height(
     let spawn = {
         let state = app.state::<ResizeAnim>();
         let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-        guard.target = Some(target);
-        if guard.running {
-            false
+        let was_running = guard.running;
+        let target = if was_running {
+            if let Some(current) = guard.current {
+                ResizeTarget {
+                    width: target.width,
+                    height: target.height,
+                    x: target.x,
+                    y: if top_anchor {
+                        current.y
+                    } else {
+                        current.y + current.height as i32 - target.height as i32
+                    },
+                }
+            } else {
+                target
+            }
         } else {
             guard.current = Some(ResizeTarget {
                 width: size.width,
@@ -5372,8 +5492,10 @@ async fn set_height(
                 y: pos.y,
             });
             guard.running = true;
-            true
-        }
+            target
+        };
+        guard.target = Some(target);
+        !was_running
     };
     if spawn {
         let handle = app.clone();
@@ -5406,10 +5528,13 @@ async fn set_height(
                     let dx = target.x - current.x;
                     let dy = target.y - current.y;
                     if dw.abs() <= 1 && dh.abs() <= 1 && dx.abs() <= 1 && dy.abs() <= 1 {
-                        let _ = resize_window
-                            .set_size(PhysicalSize::new(target.width, target.height));
-                        let _ = resize_window
-                            .set_position(PhysicalPosition::new(target.x, target.y));
+                        let _ = apply_window_bounds(
+                            &resize_window,
+                            target.x,
+                            target.y,
+                            target.width,
+                            target.height,
+                        );
                         guard.target = None;
                         guard.current = None;
                         guard.running = false;
@@ -5430,14 +5555,13 @@ async fn set_height(
                         current.x = approach_i32(current.x, target.x, alpha);
                         current.y = approach_i32(current.y, target.y, alpha);
                         guard.current = Some(current);
-                        let _ = resize_window.set_size(PhysicalSize::new(
-                            current.width,
-                            current.height,
-                        ));
-                        let _ = resize_window.set_position(PhysicalPosition::new(
+                        let _ = apply_window_bounds(
+                            &resize_window,
                             current.x,
                             current.y,
-                        ));
+                            current.width,
+                            current.height,
+                        );
                         false
                     }
                 };
