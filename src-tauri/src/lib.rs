@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         Mutex, MutexGuard, OnceLock,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -643,6 +643,7 @@ struct ResizeTarget {
 
 #[derive(Default)]
 struct ResizeAnimState {
+    current: Option<ResizeTarget>,
     target: Option<ResizeTarget>,
     running: bool,
 }
@@ -5344,6 +5345,7 @@ async fn set_height(
             let state = app.state::<ResizeAnim>();
             let mut guard = state.0.lock().map_err(|e| e.to_string())?;
             guard.target = None;
+            guard.current = None;
             window
                 .set_size(PhysicalSize::new(target.width, target.height))
                 .map_err(|e| e.to_string())?;
@@ -5363,6 +5365,12 @@ async fn set_height(
         if guard.running {
             false
         } else {
+            guard.current = Some(ResizeTarget {
+                width: size.width,
+                height: size.height,
+                x: pos.x,
+                y: pos.y,
+            });
             guard.running = true;
             true
         }
@@ -5371,7 +5379,7 @@ async fn set_height(
         let handle = app.clone();
         let resize_window = window.clone();
         tauri::async_runtime::spawn(async move {
-            const FACTOR: f64 = 0.32;
+            let mut last = Instant::now();
             loop {
                 let state = handle.state::<ResizeAnim>();
                 let finished = {
@@ -5380,41 +5388,56 @@ async fn set_height(
                         Err(_) => return,
                     };
                     let Some(target) = guard.target else {
+                        guard.current = None;
                         guard.running = false;
                         return;
                     };
-                    let (Ok(current_size), Ok(current_pos)) = (
-                        resize_window.outer_size(),
-                        resize_window.outer_position(),
-                    ) else {
-                        guard.running = false;
+                    let Some(mut current) = guard.current else {
                         guard.target = None;
+                        guard.running = false;
                         return;
                     };
-                    let dx = target.width as i32 - current_size.width as i32;
-                    let dy = target.height as i32 - current_size.height as i32;
-                    let px = target.x - current_pos.x;
-                    let py = target.y - current_pos.y;
-                    if dx.abs() <= 1 && dy.abs() <= 1 && px.abs() <= 1 && py.abs() <= 1 {
+                    let now = Instant::now();
+                    let dt = now.duration_since(last).as_secs_f64().clamp(0.016, 0.05);
+                    last = now;
+                    let alpha = 1.0 - (-dt / 0.07).exp();
+                    let dw = target.width as i32 - current.width as i32;
+                    let dh = target.height as i32 - current.height as i32;
+                    let dx = target.x - current.x;
+                    let dy = target.y - current.y;
+                    if dw.abs() <= 1 && dh.abs() <= 1 && dx.abs() <= 1 && dy.abs() <= 1 {
                         let _ = resize_window
                             .set_size(PhysicalSize::new(target.width, target.height));
                         let _ = resize_window
                             .set_position(PhysicalPosition::new(target.x, target.y));
                         guard.target = None;
+                        guard.current = None;
                         guard.running = false;
                         true
                     } else {
-                        let next_w =
-                            approach_i32(current_size.width as i32, target.width as i32, FACTOR)
-                                .max(1) as u32;
-                        let next_h =
-                            approach_i32(current_size.height as i32, target.height as i32, FACTOR)
-                                .max(1) as u32;
-                        let next_x = approach_i32(current_pos.x, target.x, FACTOR);
-                        let next_y = approach_i32(current_pos.y, target.y, FACTOR);
-                        let _ = resize_window.set_size(PhysicalSize::new(next_w, next_h));
-                        let _ = resize_window
-                            .set_position(PhysicalPosition::new(next_x, next_y));
+                        current.width = approach_i32(
+                            current.width as i32,
+                            target.width as i32,
+                            alpha,
+                        )
+                        .max(1) as u32;
+                        current.height = approach_i32(
+                            current.height as i32,
+                            target.height as i32,
+                            alpha,
+                        )
+                        .max(1) as u32;
+                        current.x = approach_i32(current.x, target.x, alpha);
+                        current.y = approach_i32(current.y, target.y, alpha);
+                        guard.current = Some(current);
+                        let _ = resize_window.set_size(PhysicalSize::new(
+                            current.width,
+                            current.height,
+                        ));
+                        let _ = resize_window.set_position(PhysicalPosition::new(
+                            current.x,
+                            current.y,
+                        ));
                         false
                     }
                 };
@@ -5423,8 +5446,6 @@ async fn set_height(
                     reposition_menu_windows(&handle);
                     return;
                 }
-                place_toast(&handle);
-                reposition_menu_windows(&handle);
                 tokio::time::sleep(Duration::from_millis(16)).await;
             }
         });

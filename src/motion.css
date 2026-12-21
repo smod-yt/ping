@@ -1,15 +1,7 @@
 :root {
   --motion-fast: 140ms;
   --motion-med: 220ms;
-  --motion-slow: 320ms;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-spring: cubic-bezier(0.2, 1.35, 0.4, 1);
-}
-
-.settings,
-.preview,
-.menu-card {
-  position: relative;
 }
 
 /* ---------- Off: no animation at all ---------- */
@@ -38,14 +30,12 @@
 :root[data-motion="off"] :is(
     .answer a.source-chip:hover,
     .pos input:checked + .pos-pill,
-    .ob-pos input:checked + .ob-pos-pill,
-    .ob-adjust input:checked + .ob-adjust-pill
+    .ob-pos input:checked + .ob-pos-pill
   ),
 :root[data-motion="minimal"] :is(
     .answer a.source-chip:hover,
     .pos input:checked + .pos-pill,
-    .ob-pos input:checked + .ob-pos-pill,
-    .ob-adjust input:checked + .ob-adjust-pill
+    .ob-pos input:checked + .ob-pos-pill
   ) {
   transform: none !important;
 }
@@ -79,14 +69,8 @@
 :root[data-motion="off"] .panel,
 :root[data-motion="off"] .panel.visible,
 :root[data-motion="minimal"] .panel,
-:root[data-motion="minimal"] .panel.visible,
-:root[data-motion-geometry="off"] .panel,
-:root[data-motion-geometry="off"] .panel.visible {
+:root[data-motion="minimal"] .panel.visible {
   transition: none !important;
-}
-
-:root[data-motion-geometry="off"] :is(.settings, .preview, .ob) {
-  animation: none !important;
 }
 
 :root[data-motion-controls="off"] :is(
@@ -121,7 +105,8 @@
     .prompt-file,
     .provider-disclosure,
     .model-use,
-    .model-icon-btn
+    .model-icon-btn,
+    .ob-dot
   ) {
   transition: none !important;
 }
@@ -136,8 +121,7 @@
     .quick-switch,
     .source-chip
   ):hover,
-:root[data-motion-controls="off"] button:active,
-:root[data-motion-controls="off"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card):active {
+:root[data-motion-controls="off"] button:active {
   transform: none !important;
 }
 
@@ -155,8 +139,36 @@
   animation: none !important;
 }
 
-:root[data-motion-effects="off"] :is(.panel, .settings, .preview, .ob, .menu-card)::before {
-  display: none !important;
+:root[data-motion-effects="off"] :is(
+    .panel,
+    .settings,
+    .preview,
+    .ob,
+    .menu-card,
+    .toast,
+    .provider-card,
+    .model-item,
+    .source-popover,
+    .modal-card,
+    .level-slider,
+    .hotkey,
+    .ui-lang-choice,
+    .switch-track,
+    .ob-switch-track,
+    .level-thumb,
+    .level-fill,
+    .pos-pill,
+    .ob-pos-pill,
+    .mic,
+    .send,
+    .danger-btn,
+    .icon-btn,
+    .ghost-btn,
+    .seg-btn,
+    .ob-btn,
+    .ob-dot
+  ) {
+  box-shadow: none !important;
 }
 
 :root[data-motion-effects="off"] :is(
@@ -197,64 +209,53 @@
     .quick-field,
     .quick-field-icon
   ) {
-  transition-property: color, background-color, border-color, opacity, transform !important;
+  transition-property: color, background-color, border-color, opacity !important;
+}
+
+/* ---------- Shared fades ---------- */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* ---------- Balanced / maximum: window appearance ---------- */
 
-@keyframes window-in-balanced {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.992);
-  }
-}
-
-@keyframes window-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.965);
-    filter: blur(8px);
-  }
-}
-
 :root[data-motion="balanced"] :is(.settings, .preview, .ob) {
-  animation: window-in-balanced 0.24s var(--motion-ease) both;
+  animation: fade-in 0.18s ease both;
 }
 
 :root[data-motion="max"] :is(.settings, .preview, .ob) {
-  animation: window-in-max 0.32s var(--motion-ease) both;
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="balanced"] .panel {
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
+  filter: none;
+  opacity: 0;
+  transform: none;
+  transition: opacity 0.14s ease;
 }
 
 :root[data-motion="balanced"] .panel.visible {
-  transition:
-    opacity 0.2s var(--motion-ease),
-    transform 0.2s var(--motion-ease);
+  filter: none;
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.18s ease;
 }
 
 :root[data-motion="max"] .panel {
-  filter: blur(8px);
+  filter: none;
   opacity: 0;
-  transform: translateY(10px) scale(0.96);
-  transition:
-    opacity 0.14s ease,
-    transform 0.14s ease,
-    filter 0.14s ease;
+  transform: none;
+  transition: opacity 0.14s ease;
 }
 
 :root[data-motion="max"] .panel.visible {
   filter: none;
   opacity: 1;
   transform: none;
-  transition:
-    opacity 0.26s var(--motion-ease),
-    transform 0.26s var(--motion-ease),
-    filter 0.26s var(--motion-ease);
+  transition: opacity 0.22s ease;
 }
 
 .panel.no-anim,
@@ -275,389 +276,158 @@
 
 /* ---------- Balanced / maximum: chat streaming ---------- */
 
-@keyframes msg-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes msg-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-@keyframes block-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes block-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-}
-
-@keyframes tail-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes tail-in-max {
-  from {
-    opacity: 0;
-    filter: blur(3px);
-  }
-}
-
-@keyframes chip-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes chip-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(5px) scale(0.97);
-  }
-}
-
 :root[data-motion="balanced"][data-motion-stream="on"] :is(.answer, .prompt) {
-  animation: msg-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] :is(.answer, .prompt) {
-  animation: msg-in-max 0.28s var(--motion-ease) both;
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] .answer-body > .stream-enter {
-  animation: block-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] .answer-body > .stream-enter {
-  animation: block-in-max 0.28s var(--motion-ease) both;
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] .stream-tail {
-  animation: tail-in-balanced 0.16s ease-out both;
+  animation: fade-in 0.16s ease-out both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] .stream-tail {
-  animation: tail-in-max 0.24s ease-out both;
+  animation: fade-in 0.22s ease-out both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] :is(.thoughts:not([hidden]), .web-search:not([hidden])) {
-  animation: block-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] :is(.thoughts:not([hidden]), .web-search:not([hidden])) {
-  animation: block-in-max 0.24s var(--motion-ease) both;
+  animation: fade-in 0.2s ease both;
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] .web-search-chips .source-chip {
-  animation: chip-in-balanced 0.2s ease both;
+  animation: fade-in 0.18s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] .web-search-chips .source-chip {
-  animation: chip-in-max 0.28s var(--motion-ease) both;
-  animation-delay: calc(var(--chip-i, 0) * 35ms);
+  animation: fade-in 0.22s ease both;
+  animation-delay: calc(var(--chip-i, 0) * 30ms);
 }
 
 :root[data-motion="balanced"][data-motion-stream="on"] .attachments .is-new {
-  animation: block-in-balanced 0.16s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] .attachments .is-new {
-  animation: chip-in-max 0.28s var(--motion-spring) both;
-}
-
-@keyframes pop-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes pop-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.97);
-    filter: blur(3px);
-  }
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="balanced"][data-motion-controls="on"] .source-popover:not([hidden]) {
-  animation: pop-in-balanced 0.15s ease both;
+  animation: fade-in 0.14s ease both;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] .source-popover:not([hidden]) {
-  animation: pop-in-max 0.2s var(--motion-ease) both;
+  animation: fade-in 0.18s ease both;
 }
 
-@keyframes menu-in-balanced {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.985);
-  }
+/* ---------- Balanced / maximum: popup menus ---------- */
+
+:root[data-motion="balanced"][data-motion-controls="on"] body:not(.menu-ready) .menu-card:not([hidden]),
+:root[data-motion="max"][data-motion-controls="on"] body:not(.menu-ready) .menu-card:not([hidden]) {
+  opacity: 0;
 }
 
-@keyframes menu-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(9px) scale(0.93);
-    filter: blur(5px);
-  }
+:root[data-motion="balanced"][data-motion-controls="on"] body.menu-ready .menu-card:not([hidden]) {
+  animation: fade-in 0.16s ease both;
 }
 
-:root[data-motion="balanced"] body.menu-ready .menu-card:not([hidden]) {
-  animation: menu-in-balanced 0.18s var(--motion-ease) both;
-}
-
-:root[data-motion="max"] body.menu-ready .menu-card:not([hidden]) {
-  animation: menu-in-max 0.26s var(--motion-spring) both;
+:root[data-motion="max"][data-motion-controls="on"] body.menu-ready .menu-card:not([hidden]) {
+  animation: fade-in 0.2s ease both;
 }
 
 /* ---------- Balanced / maximum: settings switching ---------- */
 
-@keyframes cat-head-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes cat-head-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-}
-
-@keyframes group-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes group-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 :root[data-motion="balanced"] .cat-head.cat-enter {
-  animation: cat-head-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"] .cat-head.cat-enter {
-  animation: cat-head-in-max 0.24s var(--motion-ease) both;
+  animation: fade-in 0.2s ease both;
 }
 
 :root[data-motion="balanced"] #setting-groups.cat-enter > .setting-group:not([hidden]) {
-  animation: group-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"] #setting-groups.cat-enter > .setting-group:not([hidden]) {
-  animation: group-in-max 0.28s var(--motion-ease) both;
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="max"] #setting-groups.cat-enter > .setting-group:not([hidden]) ~ .setting-group:not([hidden]) {
-  animation-delay: 0.035s;
+  animation-delay: 0.03s;
 }
 
 :root[data-motion="balanced"][data-motion-controls="on"] :is(.modal:not([hidden]), .lang-menu:not([hidden]), .lang-dropdown:not([hidden])) {
-  animation: pop-in-balanced 0.15s ease both;
+  animation: fade-in 0.14s ease both;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] :is(.modal:not([hidden]), .lang-menu:not([hidden]), .lang-dropdown:not([hidden])) {
-  animation: pop-in-max 0.2s var(--motion-ease) both;
+  animation: fade-in 0.18s ease both;
 }
 
 /* ---------- Balanced / maximum: preview media ---------- */
 
-@keyframes media-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes media-in-max {
-  from {
-    opacity: 0;
-    filter: blur(6px);
-  }
-}
-
 :root[data-motion="balanced"][data-motion-stream="on"] :is(.preview-image:not([hidden]), .preview-video:not([hidden]), .preview-audio:not([hidden])) {
-  animation: media-in-balanced 0.18s ease both;
+  animation: fade-in 0.16s ease both;
 }
 
 :root[data-motion="max"][data-motion-stream="on"] :is(.preview-image:not([hidden]), .preview-video:not([hidden]), .preview-audio:not([hidden])) {
-  animation: media-in-max 0.26s var(--motion-ease) both;
+  animation: fade-in 0.2s ease both;
 }
 
 .preview-image.smooth-zoom {
   transition: transform 0.2s var(--motion-ease);
 }
 
-/* ---------- Maximum: onboarding slide and dots ---------- */
-
-@keyframes ob-slide-in-balanced {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ob-slide-in-max {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.99);
-  }
-}
+/* ---------- Balanced / maximum: onboarding slide and dots ---------- */
 
 :root[data-motion="balanced"] .ob-slide[aria-hidden="false"] .ob-inner {
-  animation: ob-slide-in-balanced 0.2s ease both;
+  animation: fade-in 0.18s ease both;
 }
 
 :root[data-motion="max"] .ob-slide[aria-hidden="false"] .ob-inner {
-  animation: ob-slide-in-max 0.3s var(--motion-ease) both;
+  animation: fade-in 0.22s ease both;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] .ob-dot {
   transition:
-    width 0.28s var(--motion-ease),
-    height 0.28s var(--motion-ease),
-    transform 0.28s var(--motion-spring),
+    width 0.25s ease,
     background 0.2s ease,
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 
-:root[data-motion="max"][data-motion-controls="on"] .ob-dot.current {
-  transform: scaleY(1.12);
-}
-
-/* ---------- Balanced / maximum: liquid glass, glow, controls ---------- */
-
-@keyframes glass-sweep {
-  0%,
-  100% {
-    background-position: 135% 0;
-  }
-  50% {
-    background-position: -35% 0;
-  }
-}
-
-@keyframes accent-glow {
-  0%,
-  100% {
-    filter: brightness(1);
-  }
-  50% {
-    filter: brightness(1.08) drop-shadow(0 0 6px var(--accent-glow));
-  }
-}
-
-:root[data-motion="balanced"][data-motion-effects="on"] :is(.panel, .settings, .preview, .ob, .menu-card)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  border-radius: inherit;
-  background: linear-gradient(
-    115deg,
-    transparent 40%,
-    rgba(255, 255, 255, 0.045) 50%,
-    transparent 60%
-  );
-  background-size: 220% 100%;
-  pointer-events: none;
-  animation: glass-sweep 9s ease-in-out infinite;
-}
-
-:root[data-motion="max"][data-motion-effects="on"] :is(.panel, .settings, .preview, .ob, .menu-card)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  border-radius: inherit;
-  background: linear-gradient(
-    115deg,
-    transparent 38%,
-    rgba(255, 255, 255, 0.075) 50%,
-    transparent 62%
-  );
-  background-size: 220% 100%;
-  pointer-events: none;
-  animation: glass-sweep 6.5s ease-in-out infinite;
-}
-
-:root[data-motion="max"][data-motion-effects="on"] :is(
-    .mic:not(.listening),
-    .danger-btn,
-    .ob-btn.primary,
-    .switch input:checked + .switch-track,
-    .ob-switch input:checked + .ob-switch-track,
-    .level-thumb,
-    .ob-dot.done,
-    .ob-dot.current
-  ) {
-  animation: accent-glow 3.6s ease-in-out infinite;
-}
+/* ---------- Balanced / maximum: controls ---------- */
 
 :root[data-motion="balanced"][data-motion-controls="on"] button,
-:root[data-motion="balanced"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card, .option > span, .hotkey, .menu-item, .quick-field, .quick-switch, .model-item, .provider-card, .context-app-row, .pos-pill, .ob-pos-pill) {
+:root[data-motion="balanced"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card, .option > span, .screen-option > .screen-card, .hotkey, .menu-item, .quick-field, .quick-switch, .model-item, .provider-card, .context-app-row, .pos-pill, .ob-pos-pill) {
   transition:
     color 0.14s ease,
     background-color 0.14s ease,
     border-color 0.14s ease,
-    opacity 0.14s ease,
-    box-shadow 0.14s ease,
-    filter 0.14s ease,
-    transform 0.12s ease;
+    opacity 0.14s ease;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] button,
-:root[data-motion="max"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card, .option > span, .hotkey, .menu-item, .quick-field, .quick-switch, .model-item, .provider-card, .context-app-row, .pos-pill, .ob-pos-pill) {
+:root[data-motion="max"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card, .option > span, .screen-option > .screen-card, .hotkey, .menu-item, .quick-field, .quick-switch, .model-item, .provider-card, .context-app-row, .pos-pill, .ob-pos-pill) {
   transition:
     color 0.16s ease,
     background-color 0.16s ease,
     border-color 0.16s ease,
-    opacity 0.16s ease,
-    box-shadow 0.18s ease,
-    filter 0.16s ease,
-    transform 0.18s var(--motion-ease);
-}
-
-:root[data-motion="balanced"][data-motion-controls="on"] button:active:not(:disabled),
-:root[data-motion="balanced"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card):active {
-  transform: scale(0.985);
-}
-
-:root[data-motion="max"][data-motion-controls="on"] button:active:not(:disabled),
-:root[data-motion="max"][data-motion-controls="on"] :is(.ui-lang-choice, .ob-lang-choice, .ob-theme-card, .menu-item):active {
-  transform: scale(0.97);
-}
-
-:root[data-motion="max"][data-motion-controls="on"] :is(
-    .ghost-btn,
-    .danger-btn,
-    .seg-btn,
-    .ui-lang-choice,
-    .ob-lang-choice,
-    .ob-theme-card,
-    .ob-btn,
-    .menu-item,
-    .quick-field,
-    .quick-switch,
-    .provider-disclosure
-  ):hover:not(:disabled) {
-  transform: translateY(-1px);
+    opacity 0.16s ease;
 }
 
 /* ---------- OS reduced motion ---------- */

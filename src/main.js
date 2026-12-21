@@ -585,6 +585,7 @@ let answerEl = null;
 let answerBody = null;
 let answerActions = null;
 let answerText = '';
+let lastAnswerTextLen = 0;
 let reasoningText = '';
 let statusText = '';
 let thoughtsEl = null;
@@ -937,6 +938,7 @@ function clearAnswerState() {
   answerBody = null;
   answerActions = null;
   answerText = '';
+  lastAnswerTextLen = 0;
   reasoningText = '';
   statusText = '';
   thoughtsEl = null;
@@ -1007,7 +1009,7 @@ function ensureWebSearch() {
     const open = !el.classList.contains('open');
     el.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
-    body.hidden = !open;
+    revealChatBlock(body, open);
     if (answerEl === el.parentElement) {
       searchOpen = open;
       if (open && busy) {
@@ -1015,7 +1017,6 @@ function ensureWebSearch() {
         log.scrollTop = log.scrollHeight;
       }
     }
-    scheduleHeight();
   });
   let lastTop = 0;
   log.addEventListener('scroll', () => {
@@ -1048,6 +1049,19 @@ function ensureWebSearch() {
   sourceChipsEl = el.querySelector('.web-search-chips');
 }
 
+function revealChatBlock(el, open) {
+  Motion.reveal(el, open, { feature: 'stream' });
+  if (!el || !el._revealAnim) {
+    scheduleHeight();
+    return;
+  }
+  const tick = () => {
+    scheduleHeight();
+    if (el._revealAnim) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function setStreamText(el, text) {
   if (!el) return;
   const value = text || '';
@@ -1075,6 +1089,29 @@ function setStreamText(el, text) {
   el.append(tail);
 }
 
+function wrapAnswerTail() {
+  if (!answerBody) return;
+  const walker = document.createTreeWalker(answerBody, NodeFilter.SHOW_TEXT);
+  let target = null;
+  while (walker.nextNode()) {
+    if (walker.currentNode.data.trim()) target = walker.currentNode;
+  }
+  if (!target || !target.parentNode) return;
+  const data = target.data;
+  const end = data.replace(/\s+$/, '').length;
+  if (!end) return;
+  const trimmed = data.slice(0, end);
+  const cutAt = trimmed.lastIndexOf(' ');
+  let from = cutAt >= 0 ? cutAt + 1 : 0;
+  if (trimmed.length - from > 24) from = trimmed.length - 24;
+  if (from >= end) return;
+  const span = document.createElement('span');
+  span.className = 'stream-tail';
+  span.textContent = data.slice(from);
+  target.data = data.slice(0, from);
+  target.parentNode.insertBefore(span, target.nextSibling);
+}
+
 function renderWebSearch() {
   if (!answerEl) return;
   if (!searchActive && !searchLogText && !sources.length) {
@@ -1090,7 +1127,7 @@ function renderWebSearch() {
     ? t('main.web_search_searching')
     : t('main.web_search_log_label');
   searchLabelEl.classList.toggle('shimmer', searchActive);
-  searchBodyEl.hidden = !searchOpen;
+  Motion.reveal(searchBodyEl, searchOpen, { feature: 'stream' });
   setStreamText(searchLogTextEl, searchLogText);
   if (searchOpen && busy && searchStick) searchLogEl.scrollTop = searchLogEl.scrollHeight;
   const showSources = sources.length > 0;
@@ -1147,7 +1184,7 @@ function ensureThoughts() {
     const open = !el.classList.contains('open');
     el.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
-    body.hidden = !open;
+    revealChatBlock(body, open);
     if (answerEl === el.parentElement) {
       thoughtsOpen = open;
       if (open && busy) {
@@ -1155,7 +1192,6 @@ function ensureThoughts() {
         body.scrollTop = body.scrollHeight;
       }
     }
-    scheduleHeight();
   });
   let lastTop = 0;
   body.addEventListener('scroll', () => {
@@ -1202,18 +1238,24 @@ function renderAnswer() {
         thoughtsToggle.setAttribute('aria-expanded', String(thoughtsOpen));
         thoughtsEl.classList.toggle('open', thoughtsOpen);
         setStreamText(thoughtsText, reasoningText || statusText);
-        thoughtsBody.hidden = !thoughtsOpen;
+        Motion.reveal(thoughtsBody, thoughtsOpen, { feature: 'stream' });
         if (thoughtsOpen && busy && thoughtsStick) thoughtsBody.scrollTop = thoughtsBody.scrollHeight;
       }
     }
 
     renderWebSearch();
     const previousBlocks = Number(answerBody.dataset.blocks || 0);
+    const grew = answerText.length > lastAnswerTextLen;
+    lastAnswerTextLen = answerText.length;
     answerBody.innerHTML = answerText ? md(answerText) : '';
     const blocks = [...answerBody.children];
+    let addedBlocks = 0;
     if (answerText && Motion.allows('stream')) {
       blocks.forEach((el, index) => {
-        if (index >= previousBlocks) el.classList.add('stream-enter');
+        if (index >= previousBlocks) {
+          el.classList.add('stream-enter');
+          addedBlocks += 1;
+        }
       });
     }
     answerBody.dataset.blocks = String(blocks.length);
@@ -1221,6 +1263,7 @@ function renderAnswer() {
     if (answerText) {
       markCitationLinks(answerBody);
       enhanceCode(answerBody);
+      if (Motion.allows('stream') && grew && addedBlocks === 0) wrapAnswerTail();
     }
     if (sourcePopover && !sourcePopover.hidden && !answerBody.querySelector(SOURCE_POPOVER_SELECTOR)) {
       hideSourcePopover();

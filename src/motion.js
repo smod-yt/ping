@@ -79,29 +79,29 @@ const Motion = (() => {
   }
 
   // Smoothly shows or hides a block that uses the hidden attribute.
-  function reveal(el, open, { duration = null } = {}) {
+  function reveal(el, open, opts = {}) {
     if (!el) return;
     open = Boolean(open);
-    if (el._revealAnim) {
-      clearReveal(el);
-    } else if (open === !el.hidden) {
-      return;
-    }
-    const fancy = maxOnly('controls');
-    const canAnimate = allows('controls', 2) && typeof el.animate === 'function';
+    if (el._revealOpen === open) return;
+    if (el._revealAnim) clearReveal(el);
+    el._revealOpen = open;
+    const feature = opts.feature || 'controls';
+    const minLevel = opts.minLevel == null ? 2 : opts.minLevel;
+    const fancy = state.level >= 3;
+    const canAnimate = allows(feature, minLevel) && typeof el.animate === 'function';
     if (open) {
       if (!el.hidden) return;
       el.hidden = false;
       if (!canAnimate) return;
       const height = el.scrollHeight;
       if (!height) return;
-      const ms = duration || (fancy ? 230 : 160);
+      const ms = opts.duration || (fancy ? 220 : 160);
       el.style.overflow = 'hidden';
       el.style.height = '0px';
       const anim = el.animate(
         [
-          { height: '0px', opacity: 0, transform: fancy ? 'translateY(-4px)' : 'none' },
-          { height: `${height}px`, opacity: 1, transform: 'none' },
+          { height: '0px', opacity: 0 },
+          { height: `${height}px`, opacity: 1 },
         ],
         { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       );
@@ -123,7 +123,7 @@ const Motion = (() => {
         el.hidden = true;
         return;
       }
-      const ms = duration || (fancy ? 170 : 120);
+      const ms = opts.duration || (fancy ? 180 : 120);
       el.style.overflow = 'hidden';
       const anim = el.animate(
         [
