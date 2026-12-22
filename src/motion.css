@@ -304,6 +304,13 @@
   animation: fade-in 0.2s ease both;
 }
 
+/* Code tokens update in place; never fade them on streaming snapshots. */
+:root[data-motion][data-motion-stream] .answer .answer-body .code-block pre code,
+:root[data-motion][data-motion-stream] .answer .answer-body .code-block pre code * {
+  animation: none !important;
+  transition: none !important;
+}
+
 :root[data-motion="balanced"][data-motion-stream="on"] .web-search-chips .source-chip {
   animation: fade-in 0.18s ease both;
 }

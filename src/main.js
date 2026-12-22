@@ -690,8 +690,8 @@ let geometryTarget = { expanded: false, outerW: 0, outerH: 0, minH: 0, barHeight
 let geometryLastPanelW = '';
 let geometryLastPanelH = '';
 let geometryLastInputH = '';
-let lastStreamInputAt = 0;
 let highlightRefreshTimer = 0;
+let highlightLastRunAt = 0;
 let promptFlight = null;
 let contentPaddingHeight = null;
 let inputHeight = 0;
@@ -809,6 +809,7 @@ function markCitationLinks(root) {
 // Highlighting is memoized by language + source so unchanged blocks are never
 // re-highlighted while the answer streams.
 const highlightCache = new Map();
+const HIGHLIGHT_THROTTLE_MS = 120;
 
 function highlightCode(raw, fence) {
   const key = `${fence}\u0000${raw}`;
@@ -841,37 +842,145 @@ function highlightCode(raw, fence) {
   return result;
 }
 
-function enhanceCode(root, defer = false) {
-  let deferred = false;
+function codeLabel(raw, fence) {
+  const lang = fence && !PLAIN_LANGS.has(fence) ? hljs.getLanguage(fence) : null;
+  if (lang) return lang.name;
+  if (fence && !PLAIN_LANGS.has(fence)) return fence;
+  if (!fence) {
+    const guess = detectLanguage(raw);
+    const guessLang = guess && hljs.getLanguage(guess);
+    if (guessLang) return guessLang.name;
+  }
+  return t('main.text_lang');
+}
+
+function ensureCodeState(codeEl) {
+  let state = codeEl._codeState;
+  if (state) return state;
+  const cls = [...codeEl.classList].find((c) => c.startsWith('language-'));
+  const fence = cls ? cls.slice('language-'.length).toLowerCase() : '';
+  const raw = codeEl.textContent.replace(/\n$/, '');
+  state = {
+    fence,
+    displayRaw: raw,
+    tokenRaw: null,
+    tailNode: null,
+    langName: '',
+    dirty: true,
+  };
+  codeEl._codeState = state;
+  return state;
+}
+
+function updateCodeContent(codeEl, state, raw) {
+  if (state.displayRaw === raw) return;
+  if (raw.startsWith(state.displayRaw)) {
+    const delta = raw.slice(state.displayRaw.length);
+    if (state.tokenRaw !== null) {
+      // Keep existing highlighted tokens intact and append only the new tail
+      // until the next throttled highlight snapshot is ready.
+      if (
+        state.tailNode &&
+        state.tailNode.parentNode === codeEl &&
+        state.tailNode.nextSibling === null
+      ) {
+        state.tailNode.data += delta;
+      } else {
+        state.tailNode = document.createTextNode(delta);
+        codeEl.append(state.tailNode);
+      }
+    } else if (codeEl.childNodes.length === 1 && codeEl.firstChild.nodeType === 3) {
+      codeEl.firstChild.data = raw;
+    } else {
+      codeEl.textContent = raw;
+    }
+  } else {
+    codeEl.textContent = raw;
+    codeEl.classList.remove('hljs');
+    state.tokenRaw = null;
+    state.tailNode = null;
+  }
+  state.displayRaw = raw;
+  state.dirty = true;
+}
+
+function syncCodeBlock(oldBlock, newBlock) {
+  const oldCode = oldBlock.querySelector('pre > code');
+  const newCode = newBlock.querySelector('pre > code');
+  if (!oldCode || !newCode) return;
+  const state = ensureCodeState(oldCode);
+  const oldLabel = oldBlock.querySelector('.code-lang');
+  const newLabel = newBlock.querySelector('.code-lang');
+  if (oldLabel && newLabel) {
+    const label = state.langName || newLabel.textContent;
+    if (oldLabel.textContent !== label) oldLabel.textContent = label;
+  }
+  const cls = [...newCode.classList].find((c) => c.startsWith('language-'));
+  const fence = cls ? cls.slice('language-'.length).toLowerCase() : '';
+  if (state.fence !== fence) {
+    state.fence = fence;
+    state.dirty = true;
+  }
+  updateCodeContent(oldCode, state, newCode.textContent.replace(/\n$/, ''));
+}
+
+function applyCodeHighlight(codeEl, state) {
+  const raw = state.displayRaw;
+  const result = highlightCode(raw, state.fence);
+  let fragment;
+  if (result.html !== null) {
+    const template = document.createElement('template');
+    template.innerHTML = DOMPurify.sanitize(result.html, SANITIZE_OPTS);
+    fragment = template.content;
+    codeEl.classList.add('hljs');
+  } else {
+    fragment = document.createDocumentFragment();
+    fragment.append(document.createTextNode(raw));
+    codeEl.classList.remove('hljs');
+  }
+  // Swap in the finished snapshot in one operation; never clear the container
+  // before the replacement is ready.
+  codeEl.replaceChildren(fragment);
+  state.tokenRaw = raw;
+  state.tailNode = null;
+  state.langName = result.langName;
+  state.dirty = false;
+  const label = codeEl.closest('.code-block')?.querySelector('.code-lang');
+  if (label && label.textContent !== result.langName) label.textContent = result.langName;
+}
+
+function runCodeHighlight() {
+  if (highlightRefreshTimer) {
+    clearTimeout(highlightRefreshTimer);
+    highlightRefreshTimer = 0;
+  }
+  highlightLastRunAt = performance.now();
+  if (!answerBody) return;
+  answerBody.querySelectorAll('.code-block pre > code').forEach((codeEl) => {
+    const state = ensureCodeState(codeEl);
+    if (state.dirty) applyCodeHighlight(codeEl, state);
+  });
+}
+
+function scheduleHighlight() {
+  if (highlightRefreshTimer) return;
+  const wait = Math.max(
+    16,
+    HIGHLIGHT_THROTTLE_MS - (performance.now() - highlightLastRunAt),
+  );
+  highlightRefreshTimer = setTimeout(() => {
+    highlightRefreshTimer = 0;
+    runCodeHighlight();
+  }, wait);
+}
+
+function enhanceCode(root) {
   root.querySelectorAll('pre > code').forEach((codeEl) => {
     const pre = codeEl.parentElement;
     const raw = codeEl.textContent.replace(/\n$/, '');
     const cls = [...codeEl.classList].find((c) => c.startsWith('language-'));
     const fence = cls ? cls.slice('language-'.length).toLowerCase() : '';
-    const key = `${fence}\u0000${raw}`;
-    let result;
-    if (defer && !highlightCache.has(key)) {
-      // While tokens arrive quickly, skip highlighting the growing block; the
-      // trailing render after the stream pauses (or ping:done) highlights it once.
-      const lang = fence && !PLAIN_LANGS.has(fence) ? hljs.getLanguage(fence) : null;
-      result = {
-        html: null,
-        langName: lang
-          ? lang.name
-          : fence && !PLAIN_LANGS.has(fence)
-            ? fence
-            : t('main.text_lang'),
-      };
-      deferred = true;
-    } else {
-      result = highlightCode(raw, fence);
-    }
-    const { html, langName } = result;
     codeEl.textContent = raw;
-    if (html !== null) {
-      codeEl.innerHTML = DOMPurify.sanitize(html, SANITIZE_OPTS);
-      codeEl.classList.add('hljs');
-    }
 
     const block = document.createElement('div');
     block.className = 'code-block';
@@ -879,7 +988,7 @@ function enhanceCode(root, defer = false) {
     head.className = 'code-head';
     const label = document.createElement('span');
     label.className = 'code-lang';
-    label.textContent = langName;
+    label.textContent = codeLabel(raw, fence);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'copy-btn code-copy';
@@ -892,7 +1001,6 @@ function enhanceCode(root, defer = false) {
     pre.replaceWith(block);
     block.append(head, pre);
   });
-  return deferred;
 }
 
 async function copyText(text, btn) {
@@ -1305,7 +1413,7 @@ function clearAnswerState() {
   hideSourcePopover();
   clearTimeout(highlightRefreshTimer);
   highlightRefreshTimer = 0;
-  lastStreamInputAt = 0;
+  highlightLastRunAt = 0;
   answerEl = null;
   answerBody = null;
   answerActions = null;
@@ -1528,6 +1636,12 @@ function syncElementAttributes(oldEl, newEl) {
   if (keepEnter) oldEl.classList.add('stream-enter');
 }
 
+function markStreamEnter(el) {
+  if (!Motion.allows('stream') || el.nodeType !== 1) return;
+  if (el.classList.contains('code-block') || el.querySelector('.code-block')) return;
+  el.classList.add('stream-enter');
+}
+
 function morphAnswerChildren(oldParent, newParent) {
   const oldTokens = tokenList(oldParent, true);
   const newTokens = tokenList(newParent, false);
@@ -1540,7 +1654,7 @@ function morphAnswerChildren(oldParent, newParent) {
         appendStreamText(oldParent, newToken.text);
       } else {
         const clone = newToken.node.cloneNode(true);
-        if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+        markStreamEnter(clone);
         oldParent.appendChild(clone);
       }
       continue;
@@ -1571,6 +1685,10 @@ function morphAnswerChildren(oldParent, newParent) {
         newNode.nodeType === 1 &&
         oldNode.tagName === newNode.tagName
       ) {
+        if (oldNode.classList.contains('code-block') && newNode.classList.contains('code-block')) {
+          syncCodeBlock(oldNode, newNode);
+          continue;
+        }
         syncElementAttributes(oldNode, newNode);
         morphAnswerChildren(oldNode, newNode);
         continue;
@@ -1581,7 +1699,7 @@ function morphAnswerChildren(oldParent, newParent) {
         continue;
       }
       const clone = newNode.cloneNode(true);
-      if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+      markStreamEnter(clone);
       oldParent.insertBefore(clone, oldNode);
       oldNode.remove();
       continue;
@@ -1591,7 +1709,7 @@ function morphAnswerChildren(oldParent, newParent) {
       appendStreamText(oldParent, newToken.text, ref);
     } else {
       const clone = newToken.node.cloneNode(true);
-      if (clone.nodeType === 1 && Motion.allows('stream')) clone.classList.add('stream-enter');
+      markStreamEnter(clone);
       oldParent.insertBefore(clone, ref);
     }
   }
@@ -1732,21 +1850,22 @@ function renderAnswer() {
     const template = document.createElement('template');
     template.innerHTML = answerText ? md(answerText) : '';
     const nextContent = template.content;
-    let deferredHighlight = false;
     if (answerText) {
       markCitationLinks(nextContent);
-      const streamingHot = busy && performance.now() - lastStreamInputAt < 100;
-      deferredHighlight = enhanceCode(nextContent, streamingHot);
-      if (deferredHighlight) {
-        clearTimeout(highlightRefreshTimer);
-        highlightRefreshTimer = setTimeout(() => {
-          highlightRefreshTimer = 0;
-          if (answerEl) renderAnswer();
-        }, 140);
-      }
+      enhanceCode(nextContent);
     }
     morphAnswerChildren(answerBody, nextContent);
     answerBody.hidden = !answerText;
+    let hasDirtyCode = false;
+    if (answerText) {
+      answerBody.querySelectorAll('.code-block pre > code').forEach((codeEl) => {
+        if (ensureCodeState(codeEl).dirty) hasDirtyCode = true;
+      });
+    }
+    if (hasDirtyCode) {
+      if (busy) scheduleHighlight();
+      else runCodeHighlight();
+    }
     if (sourcePopover && !sourcePopover.hidden && !answerBody.querySelector(SOURCE_POPOVER_SELECTOR)) {
       hideSourcePopover();
     }
@@ -2329,37 +2448,31 @@ listen('ping:confirm', requestClose);
 listen('ping:chunk', (event) => {
   answerText += event.payload;
   searchActive = false;
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:reasoning', (event) => {
   reasoningText += event.payload;
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:status', (event) => {
   statusText = event.payload;
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:search', (event) => {
   searchActive = Boolean(event.payload && event.payload.active);
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:search_log', (event) => {
   searchLogText += event.payload;
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:sources', (event) => {
   sources = normalizeSources(event.payload);
-  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
