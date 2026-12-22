@@ -83,7 +83,7 @@ test('all built-in themes define the same color keys', () => {
     const theme = parseJsonc(fs.readFileSync(path.join(dir, file), 'utf8'));
     assert.ok(typeof theme.name === 'string' && theme.name.trim(), `${file} name`);
     const keys = Object.keys(theme.colors || {}).sort();
-    assert.equal(keys.length, 17, `${file} color count`);
+    assert.equal(keys.length, 16, `${file} color count`);
     if (expected) assert.deepEqual(keys, expected, file);
     else expected = keys;
   }

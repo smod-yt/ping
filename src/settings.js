@@ -51,8 +51,8 @@ const CATEGORIES = {
       'локализация', 'язык', 'язык интерфейса', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
       'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
       'theme', 'themes', 'window', 'language', 'interface language', 'locale', 'localization', 'file', 'folder',
-      'delete', 'translation', 'анимация', 'анимации', 'эффекты', 'свечение', 'блики', 'переходы', 'glass',
-      'animation', 'animations', 'motion', 'effects', 'glow', 'transition', 'liquid glass',
+      'delete', 'translation', 'анимация', 'анимации', 'эффекты', 'свечение', 'тени', 'переходы',
+      'animation', 'animations', 'motion', 'effects', 'glow', 'shadows', 'transition',
     ],
   },
   context: {
@@ -139,9 +139,9 @@ const SETTING_KEYWORDS = {
   animations: [
     'анимация', 'анимации', 'уровень', 'выкл', 'минимальные', 'минимум', 'баланс', 'максимум',
     'геометрия', 'окно', 'текст', 'ответ', 'прокрутка', 'свитчи', 'кнопки', 'hover', 'active',
-    'эффекты', 'liquid glass', 'свечение', 'блики', 'glow', 'тени', 'переходы',
+    'эффекты', 'свечение', 'glow', 'тени', 'shadows', 'переходы',
     'animation', 'animations', 'level', 'off', 'minimal', 'balanced', 'max', 'maximum',
-    'geometry', 'window', 'stream', 'answer', 'scroll', 'controls', 'buttons', 'effects', 'glow',
+    'geometry', 'window', 'stream', 'answer', 'scroll', 'controls', 'buttons', 'effects',
   ],
   providers_active: [
     'провайдер', 'модель', 'активный', 'выбор', 'provider', 'model', 'active', 'select',
@@ -331,7 +331,7 @@ const ANIMATION_LEVELS = {
 
 const THEME_COLOR_KEYS = [
   'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
-  'accent_solid', 'accent_end', 'accent_contrast', 'border_subtle',
+  'accent_solid', 'accent_contrast', 'border_subtle',
   'cap_images', 'cap_files', 'cap_video', 'cap_audio', 'cap_reasoning', 'cap_web_search',
   'text_primary', 'text_secondary', 'text_muted',
 ];

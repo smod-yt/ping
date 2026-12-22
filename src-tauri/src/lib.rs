@@ -401,13 +401,12 @@ struct ParsedLocale {
     missing: Vec<String>,
 }
 
-const THEME_COLOR_KEYS: [&str; 17] = [
+const THEME_COLOR_KEYS: [&str; 16] = [
     "bg_canvas",
     "bg_surface",
     "bg_surface_elevated",
     "bg_code",
     "accent_solid",
-    "accent_end",
     "accent_contrast",
     "border_subtle",
     "cap_images",
@@ -456,7 +455,6 @@ struct ThemeColors {
     bg_surface_elevated: String,
     bg_code: String,
     accent_solid: String,
-    accent_end: String,
     accent_contrast: String,
     border_subtle: String,
     cap_images: String,
@@ -2391,7 +2389,6 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
         bg_surface_elevated: color("bg_surface_elevated"),
         bg_code: color("bg_code"),
         accent_solid: color("accent_solid"),
-        accent_end: color("accent_end"),
         accent_contrast: color("accent_contrast"),
         border_subtle: color("border_subtle"),
         cap_images: color("cap_images"),

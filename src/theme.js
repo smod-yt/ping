@@ -46,12 +46,6 @@ const Theme = (() => {
     for (const [key, cssVar] of Object.entries(COLOR_VARS)) {
       if (typeof colors[key] === 'string') root.style.setProperty(cssVar, colors[key]);
     }
-    if (typeof colors.accent_solid === 'string' && typeof colors.accent_end === 'string') {
-      root.style.setProperty(
-        '--accent-gradient',
-        `linear-gradient(180deg, ${colors.accent_solid} 0%, ${colors.accent_end} 100%)`,
-      );
-    }
     const accentRgb = parseHex(colors.accent_solid);
     if (accentRgb) {
       root.style.setProperty(

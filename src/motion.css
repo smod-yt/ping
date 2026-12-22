@@ -53,12 +53,6 @@
   transform: none !important;
 }
 
-:root[data-motion="off"] :is(.thoughts-label.shimmer, .web-search-label.shimmer),
-:root[data-motion="minimal"] :is(.thoughts-label.shimmer, .web-search-label.shimmer) {
-  background: none !important;
-  color: var(--text-secondary) !important;
-}
-
 :root[data-motion="off"] :is(.ping-arc, .ping-dot, .mic.listening),
 :root[data-motion="minimal"] :is(.ping-arc, .ping-dot, .mic.listening) {
   filter: none !important;
@@ -455,11 +449,5 @@
   .ob-done-mark {
     opacity: 1 !important;
     transform: none !important;
-  }
-
-  .thoughts-label.shimmer,
-  .web-search-label.shimmer {
-    background: none !important;
-    color: var(--text-secondary) !important;
   }
 }

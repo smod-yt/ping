@@ -21,7 +21,7 @@ Ping is a lightweight desktop assistant focused on Windows (macOS/Linux support 
 - `src/main.js`, `src/settings.js`, `src/toast.js` — UI logic for the main, settings and toast windows. `main.js` renders streaming answers, reasoning, the animated web-search indicator, source chips and Markdown link chips; `settings.js` renders all settings sections including Providers & models.
 - `src/i18n.js` — shared frontend localization loader (`I18n.load/apply/t`).
 - `src/locales/en-US.json`, `src/locales/ru-RU.json` — built-in JSONC dictionaries; keep both files' key sets in sync.
-- `src/theme.js` — shared frontend theme applier (`Theme.load/apply`: CSS variables, accent gradient/glow/contrast, color scheme, fonts, spacing).
+- `src/theme.js` — shared frontend theme applier (`Theme.load/apply`: CSS variables, accent glow/contrast, color scheme, fonts, spacing).
 - `src/themes/*.json` — built-in JSONC themes (Dark, Light, Ocean/Violet/Amber/Mono Dark/Light); keep all color keys identical across them and their names localized via `settings.theme.builtin_*`.
 - `src/index.html`, `src/settings.html`, `src/toast.html`, `src/styles.css`, `src/settings.css` — markup and styles.
 - `src/vendor/` — `marked` and `DOMPurify`; do not edit manually.

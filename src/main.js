@@ -1829,7 +1829,7 @@ function renderAnswer() {
     if (!answerEl) return;
 
     // Thoughts stay in the chat after the answer; while waiting for the first
-    // token the header itself shimmers instead of showing a separate status line.
+    // token the header itself pulses instead of showing a separate status line.
     const showThoughts = Boolean(reasoningText || (busy && statusText));
     if (showThoughts) ensureThoughts();
     if (thoughtsEl) {

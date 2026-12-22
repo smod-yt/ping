@@ -361,7 +361,7 @@
       },
       "animations": {
         "controls": "Switches, buttons and hover/active",
-        "effects": "Liquid glass and glow: highlights, glow, shadows",
+        "effects": "Glow and shadows",
         "geometry": "Smooth window geometry changes",
         "hint": "How much animation and transitions the interface uses. Separate switches turn off whole groups of motion.",
         "level": "Level {level}",
@@ -378,7 +378,7 @@
           "name": "Balanced"
         },
         "level_4": {
-          "desc": "All interface animations: message flow, liquid glass, glow and staggered element appearance.",
+          "desc": "All interface animations: message flow, glow and staggered element appearance.",
           "name": "Maximum"
         },
         "short_1": "Off",
@@ -666,7 +666,6 @@
         "editor_title": "Theme settings",
         "fields": {
           "accent_contrast": "Accent text and icon color",
-          "accent_end": "Accent gradient end",
           "accent_solid": "Accent color",
           "bar_padding_x": "Input bar horizontal padding, px",
           "bar_padding_y": "Input bar vertical padding, px",
