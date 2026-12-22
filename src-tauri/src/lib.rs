@@ -4008,6 +4008,7 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
         .map(|app| app.exe.to_lowercase())
         .collect();
     let _ = window.show();
+    strip_native_frame_later(window);
     let _ = window.set_focus();
     let _ = window.emit("ping:reset", epoch);
     if capture.allowed {
@@ -4086,6 +4087,7 @@ fn make_no_activate(window: &WebviewWindow) {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
         }
     }
+    strip_native_frame(window);
 }
 
 #[cfg(not(windows))]
@@ -4125,6 +4127,7 @@ fn show_no_activate(window: &WebviewWindow) {
             );
         }
     }
+    strip_native_frame(window);
 }
 
 #[cfg(not(windows))]
@@ -4157,6 +4160,99 @@ trait BoundsWindow {
     fn set_bounds_size(&self, width: u32, height: u32) -> Result<(), String>;
     fn set_bounds_position(&self, x: i32, y: i32) -> Result<(), String>;
 }
+
+// Tao keeps WS_CAPTION/WS_SYSMENU on borderless windows and restores them on every
+// flag update; DWM then paints the native caption inside the transparent shadow margin.
+#[cfg(windows)]
+fn strip_native_frame<W: BoundsWindow>(window: &W) {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+        fn RedrawWindow(
+            hwnd: *mut c_void,
+            update_rect: *mut c_void,
+            update_rgn: *mut c_void,
+            flags: u32,
+        ) -> i32;
+    }
+    const GWL_STYLE: i32 = -16;
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_CAPTION: isize = 0x00C0_0000;
+    const WS_THICKFRAME: isize = 0x0004_0000;
+    const WS_SYSMENU: isize = 0x0008_0000;
+    const WS_MINIMIZEBOX: isize = 0x0002_0000;
+    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
+    const WS_EX_WINDOWEDGE: isize = 0x0000_0100;
+    const FRAME_MASK: isize =
+        WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_ERASE: u32 = 0x0004;
+    const RDW_ALLCHILDREN: u32 = 0x0080;
+    const RDW_UPDATENOW: u32 = 0x0100;
+    const RDW_FRAME: u32 = 0x0400;
+    let Some(hwnd) = window.bounds_hwnd() else {
+        return;
+    };
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let next_style = style & !FRAME_MASK;
+        let next_ex_style = ex_style & !WS_EX_WINDOWEDGE;
+        if next_style == style && next_ex_style == ex_style {
+            return;
+        }
+        if next_style != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
+        }
+        if next_ex_style != ex_style {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_ex_style);
+        }
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        RedrawWindow(
+            hwnd,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn strip_native_frame<W: BoundsWindow>(_window: &W) {}
+
+#[cfg(windows)]
+fn strip_native_frame_later(window: &WebviewWindow) {
+    let window = window.clone();
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || strip_native_frame(&target));
+}
+
+#[cfg(not(windows))]
+fn strip_native_frame_later(_window: &WebviewWindow) {}
 
 impl BoundsWindow for Window {
     fn bounds_hwnd(&self) -> Option<*mut std::ffi::c_void> {
@@ -4279,6 +4375,7 @@ fn set_window_region<W: BoundsWindow>(window: &W, x: i32, y: i32, width: u32, he
             DeleteObject(rgn);
         }
     }
+    strip_native_frame(window);
 }
 
 #[cfg(not(windows))]
@@ -5071,6 +5168,7 @@ fn set_window_visible_native(window: &WebviewWindow, visible: bool) -> bool {
                 if visible {
                     ShowWindow(hwnd, SW_SHOW);
                     SetForegroundWindow(hwnd);
+                    strip_native_frame(window);
                 } else {
                     ShowWindow(hwnd, SW_HIDE);
                 }
@@ -5341,6 +5439,7 @@ fn screenshot_ready(app: AppHandle, window: Window) -> Result<(), String> {
         return Ok(());
     };
     let _ = overlay.show();
+    strip_native_frame_later(&overlay);
     let _ = overlay.set_focus();
     if let Some(main) = app.get_webview_window("main") {
         if !set_window_visible_native(&main, false) {
@@ -5400,6 +5499,7 @@ async fn open_attachment_preview(
     if let Some(window) = app.get_webview_window("preview") {
         let _ = window.unminimize();
         let _ = window.show();
+        strip_native_frame_later(&window);
         let _ = window.set_focus();
         let _ = window.emit("ping:preview-updated", ());
         return Ok(());
@@ -5424,14 +5524,15 @@ async fn open_attachment_preview(
             SETTINGS_ICON_SIZE,
         ))
         .and_then(|builder| builder.build());
-    if result.is_err() {
-        if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
-            *guard = None;
-        }
-        app.state::<DialogOpen>().set(false);
-        return Err(tr(&app, "error.preview", &[]));
+    if let Ok(window) = result {
+        strip_native_frame_later(&window);
+        return Ok(());
     }
-    Ok(())
+    if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
+        *guard = None;
+    }
+    app.state::<DialogOpen>().set(false);
+    Err(tr(&app, "error.preview", &[]))
 }
 
 #[tauri::command]
@@ -5468,6 +5569,7 @@ fn set_preview_fullscreen(
             window
                 .set_always_on_top(true)
                 .map_err(|err| err.to_string())?;
+            strip_native_frame_later(&window);
             apply_window_bounds(
                 &window,
                 monitor.position().x,
@@ -5488,6 +5590,7 @@ fn set_preview_fullscreen(
             window
                 .set_always_on_top(false)
                 .map_err(|err| err.to_string())?;
+            strip_native_frame_later(&window);
             apply_window_bounds(
                 &window,
                 bounds.position.x,
@@ -5694,6 +5797,9 @@ fn set_toast_visible(toast: &tauri::WebviewWindow, visible: bool) {
                 if visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
             );
         }
+        if visible {
+            strip_native_frame(toast);
+        }
     }
 }
 
@@ -5874,6 +5980,7 @@ fn open_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.unminimize();
         let _ = window.show();
+        strip_native_frame_later(&window);
         let _ = window.set_focus();
         return;
     }
@@ -5899,12 +6006,15 @@ fn open_settings(app: &AppHandle) {
         .and_then(|builder| builder.build());
     if let Err(err) = result {
         eprintln!("Не удалось открыть настройки: {err}");
+    } else if let Some(window) = app.get_webview_window("settings") {
+        strip_native_frame_later(&window);
     }
 }
 
 fn open_onboarding(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("onboarding") {
         let _ = window.show();
+        strip_native_frame_later(&window);
         let _ = window.set_focus();
         return Ok(());
     }
@@ -5927,7 +6037,7 @@ fn open_onboarding(app: &AppHandle) -> Result<(), String> {
             SETTINGS_ICON_SIZE,
         ))
         .and_then(|builder| builder.build())
-        .map(|_| ())
+        .map(|window| strip_native_frame_later(&window))
         .map_err(|err| err.to_string())
 }
 
@@ -6175,6 +6285,7 @@ pub fn run() {
             .focusable(false)
             .build()?;
             let _ = toast.set_ignore_cursor_events(true);
+            strip_native_frame_later(&toast);
             // Text checkmark instead of CheckMenuItem: native check state did not render in the Windows tray menu.
             let autostart_item = MenuItem::with_id(
                 app,

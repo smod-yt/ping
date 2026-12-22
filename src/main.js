@@ -1080,7 +1080,9 @@ function geometryFrame(now) {
   panel.style.height = `${Math.max(1, geometryHeight - 20).toFixed(2)}px`;
   const wasAnimating = geometryAnimating;
   geometryAnimating = running;
-  if (expanded && stickToBottom) {
+  const topGrow =
+    panel.classList.contains('top-anchor') && outerH < window.innerHeight;
+  if (expanded && stickToBottom && !(topGrow && running)) {
     scrollContentToBottom(running || wasAnimating || immediate);
   }
   reportGeometry(expanded, outerW, outerH, running);
