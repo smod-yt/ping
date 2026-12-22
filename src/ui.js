@@ -490,7 +490,13 @@ const UI = (() => {
     (e) => {
       if (!openState) return;
       const target = e.target;
-      if (openState.wrapper.contains(target) || (menuEl && menuEl.contains(target))) return;
+      if (
+        openState.wrapper.contains(target) ||
+        (openState.label && openState.label.contains(target)) ||
+        (menuEl && menuEl.contains(target))
+      ) {
+        return;
+      }
       closeState(openState);
     },
     true,
@@ -550,11 +556,11 @@ const UI = (() => {
     } else if (select.getAttribute('aria-label')) {
       trigger.setAttribute('aria-label', select.getAttribute('aria-label'));
     }
-
     const state = {
       select,
       wrapper,
       trigger,
+      label,
       valueEl,
       listId: `ui-list-${id}`,
       open: false,
@@ -562,6 +568,26 @@ const UI = (() => {
       highlight: -1,
       sync: null,
     };
+
+    if (label) {
+      const interactive = 'button, a, input, textarea, select, .ui-select, .ui-select-menu';
+      label.addEventListener('mousedown', (e) => {
+        if (!(e.target instanceof Element)) return;
+        if (e.target.closest(interactive)) return;
+        e.preventDefault();
+      });
+      label.addEventListener('click', (e) => {
+        if (!(e.target instanceof Element)) return;
+        if (e.target.closest(interactive)) return;
+        e.preventDefault();
+        if (trigger.disabled) return;
+        try {
+          trigger.focus({ preventScroll: true });
+        } catch {}
+        if (state.open) closeState(state);
+        else openStateFor(state);
+      });
+    }
 
     state.sync = () => {
       if (!select.isConnected) {

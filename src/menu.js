@@ -69,7 +69,8 @@ function reportSize() {
     sizeRaf = 0;
     const card = activeCard();
     if (!card || card.hidden) return;
-    const height = Math.ceil(card.getBoundingClientRect().height + 32);
+    // offsetHeight ignores the pre-ready scale transform, so the window gets the real card size.
+    const height = Math.ceil(card.offsetHeight + 32);
     invoke('menu_ready', { width: 320, height })
       .then(() => {
         if (document.body.classList.contains('menu-ready')) return;
