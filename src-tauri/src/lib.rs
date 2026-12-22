@@ -5722,7 +5722,8 @@ async fn open_attachment_preview(
     .transparent(true)
     .shadow(false)
     .disable_drag_drop_handler()
-    .center();
+    .center()
+    .visible(false);
     let result = builder
         .icon(tauri::image::Image::new(
             SETTINGS_ICON,
@@ -5732,6 +5733,8 @@ async fn open_attachment_preview(
         .and_then(|builder| builder.build());
     if let Ok(window) = result {
         strip_native_frame_later(&window);
+        let _ = window.show();
+        let _ = window.set_focus();
         return Ok(());
     }
     if let Ok(mut guard) = app.state::<PreviewState>().0.lock() {
@@ -6202,7 +6205,8 @@ fn open_settings(app: &AppHandle) {
     .transparent(true)
     .shadow(false)
     .disable_drag_drop_handler()
-    .center();
+    .center()
+    .visible(false);
     let result = builder
         .icon(tauri::image::Image::new(
             SETTINGS_ICON,
@@ -6210,10 +6214,13 @@ fn open_settings(app: &AppHandle) {
             SETTINGS_ICON_SIZE,
         ))
         .and_then(|builder| builder.build());
-    if let Err(err) = result {
-        eprintln!("Не удалось открыть настройки: {err}");
-    } else if let Some(window) = app.get_webview_window("settings") {
-        strip_native_frame_later(&window);
+    match result {
+        Ok(window) => {
+            strip_native_frame_later(&window);
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        Err(err) => eprintln!("Не удалось открыть настройки: {err}"),
     }
 }
 
@@ -6235,7 +6242,8 @@ fn open_onboarding(app: &AppHandle) -> Result<(), String> {
     .decorations(false)
     .transparent(true)
     .shadow(false)
-    .center();
+    .center()
+    .visible(false);
     builder
         .icon(tauri::image::Image::new(
             SETTINGS_ICON,
@@ -6243,7 +6251,11 @@ fn open_onboarding(app: &AppHandle) -> Result<(), String> {
             SETTINGS_ICON_SIZE,
         ))
         .and_then(|builder| builder.build())
-        .map(|window| strip_native_frame_later(&window))
+        .map(|window| {
+            strip_native_frame_later(&window);
+            let _ = window.show();
+            let _ = window.set_focus();
+        })
         .map_err(|err| err.to_string())
 }
 
