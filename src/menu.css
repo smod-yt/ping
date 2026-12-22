@@ -316,7 +316,6 @@ body {
 .switch input:checked + .switch-track {
   border-color: var(--accent-solid);
   background: var(--accent-solid);
-  box-shadow: 0 3px 10px var(--accent-glow);
 }
 
 .switch input:checked + .switch-track::after {

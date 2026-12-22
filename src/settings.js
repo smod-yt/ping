@@ -51,8 +51,8 @@ const CATEGORIES = {
       'локализация', 'язык', 'язык интерфейса', 'перевод', 'файл', 'json', 'папка', 'удалить', 'drag', 'drop',
       'appearance', 'color', 'background', 'size', 'width', 'height', 'spacing', 'font', 'code', 'contrast',
       'theme', 'themes', 'window', 'language', 'interface language', 'locale', 'localization', 'file', 'folder',
-      'delete', 'translation', 'анимация', 'анимации', 'эффекты', 'свечение', 'тени', 'переходы',
-      'animation', 'animations', 'motion', 'effects', 'glow', 'shadows', 'transition',
+      'delete', 'translation', 'анимация', 'анимации', 'эффекты', 'тени', 'переходы',
+      'animation', 'animations', 'motion', 'effects', 'shadows', 'transition',
     ],
   },
   context: {
@@ -139,7 +139,7 @@ const SETTING_KEYWORDS = {
   animations: [
     'анимация', 'анимации', 'уровень', 'выкл', 'минимальные', 'минимум', 'баланс', 'максимум',
     'геометрия', 'окно', 'текст', 'ответ', 'прокрутка', 'свитчи', 'кнопки', 'hover', 'active',
-    'эффекты', 'свечение', 'glow', 'тени', 'shadows', 'переходы',
+    'эффекты', 'тени', 'shadows', 'переходы',
     'animation', 'animations', 'level', 'off', 'minimal', 'balanced', 'max', 'maximum',
     'geometry', 'window', 'stream', 'answer', 'scroll', 'controls', 'buttons', 'effects',
   ],

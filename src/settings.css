@@ -476,14 +476,6 @@ body {
   opacity: 0;
 }
 
-.screen-art .glow {
-  stroke: color-mix(in srgb, var(--accent-solid) 32%, transparent);
-  stroke-width: 5;
-  stroke-linejoin: round;
-  opacity: 0.55;
-  animation: scr-glow 2s ease-in-out infinite;
-}
-
 .screen-art .frame-on {
   fill: color-mix(in srgb, var(--accent-solid) 5%, transparent);
   stroke: var(--accent-solid);
@@ -545,11 +537,6 @@ body {
   opacity: 0;
 }
 
-.screen-art .ping-halo {
-  fill: color-mix(in srgb, var(--accent-solid) 28%, transparent);
-  filter: blur(1.5px);
-}
-
 .screen-art .ping-bar {
   fill: var(--accent-solid);
 }
@@ -588,10 +575,6 @@ body {
 
 .screen-art .check-right {
   opacity: 0;
-}
-
-.screen-art .check-halo {
-  fill: color-mix(in srgb, var(--accent-solid) 14%, transparent);
 }
 
 .screen-art .check-circle {
@@ -691,16 +674,6 @@ body {
 
 .art-custom .check-right {
   animation: custom-check-right 8s linear infinite;
-}
-
-@keyframes scr-glow {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.7;
-  }
 }
 
 @keyframes primary-ping {
@@ -1445,7 +1418,6 @@ body {
 .pos input:checked + .pos-pill {
   border-color: var(--accent-solid);
   background: var(--accent-solid);
-  box-shadow: 0 0 14px var(--accent-glow);
   transform: scaleY(1.15);
 }
 
@@ -1581,7 +1553,6 @@ body {
 .level-fill {
   width: 0;
   background: var(--accent-solid);
-  box-shadow: 0 0 10px var(--accent-glow);
   transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1633,9 +1604,7 @@ body {
   height: 18px;
   border-radius: 50%;
   background: var(--accent-solid);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--accent-solid) 16%, transparent),
-    0 4px 14px var(--accent-glow);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-solid) 16%, transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
   transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1647,9 +1616,7 @@ body {
 }
 
 .level-slider.dragging .level-thumb {
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--accent-solid) 20%, transparent),
-    0 4px 18px var(--accent-glow);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 20%, transparent);
 }
 
 .level-track:focus-visible .level-thumb {
@@ -1772,9 +1739,7 @@ body {
 
 .hotkey.recording {
   border-color: var(--accent-solid);
-  box-shadow:
-    0 0 0 1px var(--accent-solid),
-    0 3px 12px var(--accent-glow);
+  box-shadow: 0 0 0 1px var(--accent-solid);
   color: var(--text-secondary);
 }
 
@@ -1826,7 +1791,6 @@ body {
 .switch input:checked + .switch-track {
   border-color: var(--accent-solid);
   background: var(--accent-solid);
-  box-shadow: 0 3px 10px var(--accent-glow);
 }
 
 .switch input:checked + .switch-track::after {
@@ -2207,7 +2171,6 @@ body {
 .lang-drop.dragover {
   border-color: var(--accent-solid);
   background: var(--bg-surface-elevated);
-  box-shadow: 0 0 16px var(--accent-glow);
 }
 
 .lang-drop-title {
@@ -2260,7 +2223,6 @@ body {
 .danger-btn {
   border-color: transparent;
   background: var(--accent-solid);
-  box-shadow: 0 4px 16px var(--accent-glow);
   color: var(--accent-contrast, #fff);
 }
 
@@ -2329,7 +2291,6 @@ body {
   border: 1px solid var(--accent-solid);
   border-radius: 10px;
   background: var(--bg-surface-elevated);
-  box-shadow: 0 4px 16px var(--accent-glow);
   color: var(--text-primary);
   font-size: calc(12.5px * var(--ui-scale, 1));
   line-height: 1.4;
@@ -2544,7 +2505,6 @@ body {
 
 .provider-card .model-item.active {
   background: var(--bg-surface-elevated);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-solid) 16%, transparent);
 }
 
 .provider-card .model-editor {
@@ -2919,7 +2879,6 @@ body {
 .model-item.active {
   border-color: color-mix(in srgb, var(--accent-solid) 55%, var(--border-subtle));
   background: var(--bg-surface-elevated);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-solid) 16%, transparent);
 }
 
 .model-head {
@@ -2966,7 +2925,6 @@ body {
 
 .model-item.active .model-use-dot {
   background: var(--accent-solid);
-  box-shadow: 0 0 8px var(--accent-glow);
   opacity: 1;
 }
 
@@ -3821,7 +3779,6 @@ body {
   height: 26px;
   border-radius: 50%;
   background: var(--accent-solid);
-  box-shadow: 0 3px 10px var(--accent-glow);
   color: var(--accent-contrast, #fff);
 }
 

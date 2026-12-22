@@ -180,8 +180,7 @@
     .ob-switch input:checked + .ob-switch-track,
     .level-thumb,
     .ob-dot.done,
-    .ob-dot.current,
-    .screen-art .glow
+    .ob-dot.current
   ) {
   animation: none !important;
 }

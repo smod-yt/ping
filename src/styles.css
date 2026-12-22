@@ -1193,7 +1193,6 @@ body.main-page.right-anchor {
 
 .mic {
   background: var(--accent-solid);
-  box-shadow: 0 4px 16px var(--accent-glow);
   color: var(--accent-contrast, #fff);
 }
 
@@ -1202,9 +1201,6 @@ body.main-page.right-anchor {
 }
 
 .mic.listening {
-  box-shadow:
-    0 0 0 4px var(--accent-glow),
-    0 4px 20px var(--accent-glow);
   animation: mic-pulse 1.4s ease-in-out infinite;
 }
 

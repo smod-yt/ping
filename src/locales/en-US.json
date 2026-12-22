@@ -361,7 +361,7 @@
       },
       "animations": {
         "controls": "Switches, buttons and hover/active",
-        "effects": "Glow and shadows",
+        "effects": "Shadows",
         "geometry": "Smooth window geometry changes",
         "hint": "How much animation and transitions the interface uses. Separate switches turn off whole groups of motion.",
         "level": "Level {level}",
@@ -378,7 +378,7 @@
           "name": "Balanced"
         },
         "level_4": {
-          "desc": "All interface animations: message flow, glow and staggered element appearance.",
+          "desc": "All interface animations: message flow and staggered element appearance.",
           "name": "Maximum"
         },
         "short_1": "Off",
