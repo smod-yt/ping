@@ -1251,8 +1251,9 @@ function geometryFrame(now) {
     if (alpha && inputTargetHeight > 0 && inputHeight !== inputTargetHeight) {
       inputHeight = approachValue(inputHeight, inputTargetHeight, alpha, 0.5);
     }
-    // Width jumps straight to the target (no per-frame re-wrap); only height is eased.
-    geometryWidth = target.outerW;
+    // Width is eased too so collapsing and expanding don't jump sideways; height follows the same spring.
+    if (!geometryWidth) geometryWidth = target.outerW;
+    if (alpha) geometryWidth = approachValue(geometryWidth, target.outerW, alpha, 0.5);
     if (!geometryHeight) geometryHeight = target.outerH;
     // Attachments/footer growth must never be clipped by the panel edge.
     if (geometryHeight < target.minH) geometryHeight = target.minH;
