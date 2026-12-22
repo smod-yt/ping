@@ -24,18 +24,12 @@ const PROVIDER_PROTOCOLS = [
   'gemini_native',
   'cohere_native',
 ];
-const BUILTIN_THEME_NAME_KEYS = {
-  'builtin:dark': 'settings.theme.builtin_dark',
-  'builtin:light': 'settings.theme.builtin_light',
-  'builtin:custom': 'settings.theme.builtin_custom',
-  'builtin:ocean-dark': 'settings.theme.builtin_ocean_dark',
-  'builtin:ocean-light': 'settings.theme.builtin_ocean_light',
-  'builtin:violet-dark': 'settings.theme.builtin_violet_dark',
-  'builtin:violet-light': 'settings.theme.builtin_violet_light',
-  'builtin:amber-dark': 'settings.theme.builtin_amber_dark',
-  'builtin:amber-light': 'settings.theme.builtin_amber_light',
-  'builtin:mono-dark': 'settings.theme.builtin_mono_dark',
-  'builtin:mono-light': 'settings.theme.builtin_mono_light',
+const THEME_NAME_KEYS = {
+  orange: 'settings.theme.builtin_orange',
+  ocean: 'settings.theme.builtin_ocean',
+  violet: 'settings.theme.builtin_violet',
+  amber: 'settings.theme.builtin_amber',
+  mono: 'settings.theme.builtin_mono',
 };
 
 const track = document.getElementById('ob-track');
@@ -119,6 +113,7 @@ const CLOSE_PROTECTION = {
 };
 
 const themesEl = document.getElementById('ob-themes');
+const themeModeButtons = [...document.querySelectorAll('#ob-theme-modes [data-theme-mode]')];
 const themeError = document.getElementById('ob-theme-error');
 const hotkeyBtn = document.getElementById('ob-hotkey');
 const hotkeyValue = document.getElementById('ob-hotkey-value');
@@ -144,7 +139,8 @@ let languages = [];
 let themes = [];
 let monitors = [];
 let currentLangId = '';
-let themeId = 'builtin:dark';
+let themeId = 'orange';
+let themeMode = 'auto';
 let recording = false;
 let suspendReady = Promise.resolve();
 let autostartSaving = false;
@@ -203,8 +199,12 @@ function reasoningLevelsFor(model) {
 }
 
 function themeDisplayName(entry) {
-  const key = BUILTIN_THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
-  return key ? t(key) : entry?.name || '';
+  const key = THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
+  return key ? t(key) : entry?.id || '';
+}
+
+function themeModeLabel(mode) {
+  return t(`settings.theme.mode_${['auto', 'dark', 'light'].includes(mode) ? mode : 'auto'}`);
 }
 
 function providerById(id) {
@@ -317,6 +317,7 @@ function renderStep() {
   if (current === 'placement') renderPlacementStep();
   if (current === 'appearance') {
     renderThemes();
+    renderThemeModes();
     renderHotkey();
     renderAutostart();
   }
@@ -1094,40 +1095,40 @@ function renderThemes() {
     const selected = sameId(themeId, entry.id);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `ob-theme-card${selected ? ' selected' : ''}`;
+    button.className = `ob-theme-circle${selected ? ' selected' : ''}`;
     button.setAttribute('role', 'radio');
     button.setAttribute('aria-checked', String(selected));
-    button.title = themeDisplayName(entry);
-
-    const preview = document.createElement('span');
-    preview.className = 'ob-theme-preview';
-    preview.setAttribute('aria-hidden', 'true');
-    const colors = entry.colors || {};
-    preview.style.setProperty('--pv-bg', colors.bg_canvas || '#0d0c0b');
-    preview.style.setProperty('--pv-surface', colors.bg_surface || '#161412');
-    preview.style.setProperty('--pv-accent', colors.accent_solid || '#ff6214');
-    preview.style.setProperty('--pv-text', colors.text_primary || '#f5f3f0');
-    const surface = document.createElement('span');
-    surface.className = 'ob-theme-preview-surface';
-    const row = document.createElement('span');
-    row.className = 'ob-theme-preview-row';
+    const label = themeDisplayName(entry);
+    button.title = label;
+    button.setAttribute('aria-label', label);
     const dot = document.createElement('span');
-    dot.className = 'ob-theme-preview-dot';
-    const line = document.createElement('span');
-    line.className = 'ob-theme-preview-line';
-    row.append(dot, line);
-    preview.append(surface, row);
-
-    const label = document.createElement('span');
-    label.className = 'ob-theme-label';
-    const name = document.createElement('span');
-    name.className = 'ob-theme-name';
-    name.textContent = themeDisplayName(entry);
-    label.append(name);
-    button.append(preview, label);
+    dot.className = 'ob-theme-circle-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.setProperty('--sw-accent', entry.accent_solid || 'var(--accent-solid)');
+    button.append(dot);
     button.addEventListener('click', () => selectTheme(entry.id));
     themesEl.append(button);
   });
+}
+
+function renderThemeModes() {
+  themeModeButtons.forEach((btn) => {
+    const active = sameId(btn.dataset.themeMode, themeMode);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+async function loadThemeChoices() {
+  const list = await invoke('list_themes', { scheme: Theme.systemScheme() });
+  themes = Array.isArray(list) ? list : [];
+}
+
+async function syncThemeAfterChange() {
+  await Theme.load();
+  await loadThemeChoices();
+  renderThemes();
+  renderThemeModes();
 }
 
 async function selectTheme(id) {
@@ -1138,8 +1139,22 @@ async function selectTheme(id) {
     await invoke('set_theme', { id });
     const entry = themes.find((item) => sameId(item.id, id));
     themeId = entry ? entry.id : id;
-    await Theme.load();
-    renderThemes();
+    await syncThemeAfterChange();
+  } catch (err) {
+    themeError.textContent = String(err);
+    themeError.hidden = false;
+  }
+}
+
+async function selectThemeMode(mode) {
+  const target = sameId(mode, 'light') ? 'light' : sameId(mode, 'dark') ? 'dark' : 'auto';
+  if (sameId(target, themeMode)) return;
+  themeError.hidden = true;
+  themeError.textContent = '';
+  try {
+    await invoke('set_theme_mode', { mode: target });
+    themeMode = target;
+    await syncThemeAfterChange();
   } catch (err) {
     themeError.textContent = String(err);
     themeError.hidden = false;
@@ -1254,11 +1269,9 @@ function renderDone() {
     : t('onboarding.done.not_configured');
   const hotkey = formatHotkey(settings.hotkey || 'Ctrl+Space');
   sumHotkey.textContent = hotkey;
-  const themeEntry =
-    themes.find((entry) => sameId(entry.id, themeId)) ||
-    themes.find((entry) => sameId(entry.id, 'builtin:dark'));
+  const themeEntry = themes.find((entry) => sameId(entry.id, themeId)) || themes[0];
   sumTheme.textContent = themeEntry
-    ? themeDisplayName(themeEntry)
+    ? `${themeDisplayName(themeEntry)} · ${themeModeLabel(themeMode)}`
     : t('onboarding.done.not_configured');
   doneHint.textContent = t('onboarding.done.hint', { hotkey });
 }
@@ -1337,7 +1350,7 @@ async function loadData() {
     const [settingsData, languageList, themeList, providerData, monitorList] = await Promise.all([
       invoke('get_settings'),
       invoke('list_languages'),
-      invoke('list_themes'),
+      invoke('list_themes', { scheme: Theme.systemScheme() }),
       invoke('get_providers'),
       invoke('list_monitors').catch(() => []),
     ]);
@@ -1348,7 +1361,8 @@ async function loadData() {
     if (providerData && Array.isArray(providerData.providers)) {
       providersState = providerData;
     }
-    themeId = settings.theme || 'builtin:dark';
+    themeId = settings.theme || 'orange';
+    themeMode = settings.theme_mode || 'auto';
   } catch (err) {
     console.error('Failed to load onboarding data:', err);
     showGlobalError(String(err));
@@ -1505,6 +1519,9 @@ function bindEvents() {
   hotkeyBtn.addEventListener('click', () => {
     if (recording) cancelRecording();
     else startRecording();
+  });
+  themeModeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => selectThemeMode(btn.dataset.themeMode));
   });
   autostartToggle.addEventListener('change', onAutostartChange);
 

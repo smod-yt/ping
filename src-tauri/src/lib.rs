@@ -51,30 +51,28 @@ const BUILTIN_THEME_AMBER_DARK: &str = include_str!("../../src/themes/amber-dark
 const BUILTIN_THEME_AMBER_LIGHT: &str = include_str!("../../src/themes/amber-light.json");
 const BUILTIN_THEME_MONO_DARK: &str = include_str!("../../src/themes/mono-dark.json");
 const BUILTIN_THEME_MONO_LIGHT: &str = include_str!("../../src/themes/mono-light.json");
-const BUILTIN_THEME_DARK_ID: &str = "builtin:dark";
-const BUILTIN_THEME_LIGHT_ID: &str = "builtin:light";
-const BUILTIN_THEME_OCEAN_DARK_ID: &str = "builtin:ocean-dark";
-const BUILTIN_THEME_OCEAN_LIGHT_ID: &str = "builtin:ocean-light";
-const BUILTIN_THEME_VIOLET_DARK_ID: &str = "builtin:violet-dark";
-const BUILTIN_THEME_VIOLET_LIGHT_ID: &str = "builtin:violet-light";
-const BUILTIN_THEME_AMBER_DARK_ID: &str = "builtin:amber-dark";
-const BUILTIN_THEME_AMBER_LIGHT_ID: &str = "builtin:amber-light";
-const BUILTIN_THEME_MONO_DARK_ID: &str = "builtin:mono-dark";
-const BUILTIN_THEME_MONO_LIGHT_ID: &str = "builtin:mono-light";
-const BUILTIN_THEME_CUSTOM_ID: &str = "builtin:custom";
+#[cfg(test)]
 const BUILTIN_THEME_FILES: [(&str, &str); 10] = [
-    (BUILTIN_THEME_DARK_ID, BUILTIN_THEME_DARK),
-    (BUILTIN_THEME_LIGHT_ID, BUILTIN_THEME_LIGHT),
-    (BUILTIN_THEME_OCEAN_DARK_ID, BUILTIN_THEME_OCEAN_DARK),
-    (BUILTIN_THEME_OCEAN_LIGHT_ID, BUILTIN_THEME_OCEAN_LIGHT),
-    (BUILTIN_THEME_VIOLET_DARK_ID, BUILTIN_THEME_VIOLET_DARK),
-    (BUILTIN_THEME_VIOLET_LIGHT_ID, BUILTIN_THEME_VIOLET_LIGHT),
-    (BUILTIN_THEME_AMBER_DARK_ID, BUILTIN_THEME_AMBER_DARK),
-    (BUILTIN_THEME_AMBER_LIGHT_ID, BUILTIN_THEME_AMBER_LIGHT),
-    (BUILTIN_THEME_MONO_DARK_ID, BUILTIN_THEME_MONO_DARK),
-    (BUILTIN_THEME_MONO_LIGHT_ID, BUILTIN_THEME_MONO_LIGHT),
+    ("orange-dark", BUILTIN_THEME_DARK),
+    ("orange-light", BUILTIN_THEME_LIGHT),
+    ("ocean-dark", BUILTIN_THEME_OCEAN_DARK),
+    ("ocean-light", BUILTIN_THEME_OCEAN_LIGHT),
+    ("violet-dark", BUILTIN_THEME_VIOLET_DARK),
+    ("violet-light", BUILTIN_THEME_VIOLET_LIGHT),
+    ("amber-dark", BUILTIN_THEME_AMBER_DARK),
+    ("amber-light", BUILTIN_THEME_AMBER_LIGHT),
+    ("mono-dark", BUILTIN_THEME_MONO_DARK),
+    ("mono-light", BUILTIN_THEME_MONO_LIGHT),
 ];
-const CUSTOM_THEME_FILE_ID: &str = "custom";
+const BUILTIN_THEME_PALETTES: [(&str, &str, &str); 5] = [
+    ("orange", BUILTIN_THEME_DARK, BUILTIN_THEME_LIGHT),
+    ("ocean", BUILTIN_THEME_OCEAN_DARK, BUILTIN_THEME_OCEAN_LIGHT),
+    ("violet", BUILTIN_THEME_VIOLET_DARK, BUILTIN_THEME_VIOLET_LIGHT),
+    ("amber", BUILTIN_THEME_AMBER_DARK, BUILTIN_THEME_AMBER_LIGHT),
+    ("mono", BUILTIN_THEME_MONO_DARK, BUILTIN_THEME_MONO_LIGHT),
+];
+const DEFAULT_THEME_PALETTE: &str = "orange";
+const DEFAULT_THEME_MODE: &str = "auto";
 const MAX_THEME_BYTES: usize = 256 * 1024;
 const FALLBACK_UI_FONT: &str = "system-ui, -apple-system, \"Segoe UI\", sans-serif";
 const FALLBACK_CODE_FONT: &str = "ui-monospace, Consolas, monospace";
@@ -160,6 +158,48 @@ fn normalize_close_protection(level: u8) -> u8 {
     level.clamp(1, 4)
 }
 
+fn normalize_theme_palette(value: &str) -> String {
+    let text = value.trim().to_ascii_lowercase();
+    let slug = text.strip_prefix("builtin:").unwrap_or(&text);
+    if let Some((id, _, _)) = BUILTIN_THEME_PALETTES
+        .iter()
+        .find(|(id, _, _)| *id == slug || slug.starts_with(&format!("{id}-")))
+    {
+        return (*id).to_string();
+    }
+    DEFAULT_THEME_PALETTE.to_string()
+}
+
+fn normalize_theme_mode(value: &str, legacy_theme: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "auto" | "system" => "auto".into(),
+        "dark" => "dark".into(),
+        "light" => "light".into(),
+        _ => {
+            let legacy = legacy_theme.trim().to_ascii_lowercase();
+            let legacy = legacy.strip_prefix("builtin:").unwrap_or(&legacy);
+            if legacy.ends_with("light") {
+                "light".into()
+            } else if legacy.ends_with("dark") {
+                "dark".into()
+            } else {
+                DEFAULT_THEME_MODE.into()
+            }
+        }
+    }
+}
+
+fn resolve_theme_scheme(mode: &str, requested: Option<&str>) -> &'static str {
+    match mode {
+        "dark" => "dark",
+        "light" => "light",
+        _ => match requested.map(|value| value.trim().to_ascii_lowercase()).as_deref() {
+            Some("light") => "light",
+            _ => "dark",
+        },
+    }
+}
+
 fn default_animations_level() -> u8 {
     2
 }
@@ -195,6 +235,8 @@ struct Config {
     ui_language: String,
     #[serde(default)]
     theme: String,
+    #[serde(default)]
+    theme_mode: String,
     // Existing configs without this field skip onboarding; fresh installs start with false.
     #[serde(default = "default_true")]
     onboarding_done: bool,
@@ -268,7 +310,8 @@ impl Default for Config {
             voice_language: String::new(),
             close_protection: default_close_protection(),
             ui_language: String::new(),
-            theme: String::new(),
+            theme: DEFAULT_THEME_PALETTE.into(),
+            theme_mode: DEFAULT_THEME_MODE.into(),
             onboarding_done: false,
             active_provider: String::new(),
             active_model: String::new(),
@@ -333,6 +376,7 @@ struct Settings {
     close_protection: u8,
     ui_language: String,
     theme: String,
+    theme_mode: String,
     autostart: bool,
     version: String,
     auto_context_level: u8,
@@ -518,19 +562,9 @@ struct ResolvedTheme {
 }
 
 #[derive(Serialize, Clone)]
-struct ThemeInfo {
+struct ThemeChoice {
     id: String,
-    name: String,
-    builtin: bool,
-    missing: Vec<String>,
-    warnings: Vec<ThemeWarning>,
-    colors: ThemeColors,
-    font_ui: String,
-    font_code: String,
-    ui_size: f64,
-    code_size: f64,
-    window: ThemeWindow,
-    spacing: ThemeSpacing,
+    accent_solid: String,
 }
 
 #[derive(Clone)]
@@ -541,14 +575,10 @@ struct ThemeEntry {
     data: ThemeData,
     missing: Vec<String>,
     warnings: Vec<ThemeWarning>,
-    path: Option<PathBuf>,
 }
 
 #[derive(Default)]
 struct ThemeCache(Mutex<Option<ResolvedTheme>>);
-
-#[derive(Default)]
-struct ThemePreview(Mutex<Option<ResolvedTheme>>);
 
 #[derive(Clone, Serialize)]
 struct PreviewPayload {
@@ -2351,13 +2381,7 @@ fn theme_contrast_warnings(colors: &ThemeColors) -> Vec<ThemeWarning> {
     warnings
 }
 
-fn make_theme_entry(
-    id: String,
-    name: String,
-    builtin: bool,
-    data: ThemeData,
-    path: Option<PathBuf>,
-) -> ThemeEntry {
+fn make_theme_entry(id: String, name: String, builtin: bool, data: ThemeData) -> ThemeEntry {
     let mut entry = ThemeEntry {
         id,
         name,
@@ -2365,7 +2389,6 @@ fn make_theme_entry(
         data,
         missing: Vec::new(),
         warnings: Vec::new(),
-        path,
     };
     entry.missing = theme_missing(&entry.data);
     let resolved = resolve_theme_values(&entry);
@@ -2457,221 +2480,43 @@ fn resolve_theme_values(entry: &ThemeEntry) -> ResolvedTheme {
     }
 }
 
-fn builtin_theme_entry(id: &str, raw: &str) -> ThemeEntry {
+fn palette_theme_entry(palette: &str, scheme: &str) -> ThemeEntry {
+    let palette = normalize_theme_palette(palette);
+    let raw = BUILTIN_THEME_PALETTES
+        .iter()
+        .find(|(id, _, _)| *id == palette)
+        .map(|(_, dark, light)| if scheme == "light" { *light } else { *dark })
+        .unwrap_or(BUILTIN_THEME_DARK);
     let (name, data) = parse_theme_raw(raw).expect("valid built-in theme");
-    make_theme_entry(id.into(), name, true, data, None)
+    make_theme_entry(format!("builtin:{palette}"), name, true, data)
 }
 
-fn builtin_theme_dark_entry() -> ThemeEntry {
-    builtin_theme_entry(BUILTIN_THEME_DARK_ID, BUILTIN_THEME_DARK)
-}
-
-fn is_builtin_theme_id(id: &str) -> bool {
-    let id = id.trim();
-    id.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
-        || id.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
-        || BUILTIN_THEME_FILES.iter().any(|(builtin_id, _)| {
-            id.eq_ignore_ascii_case(builtin_id)
-                || builtin_id
-                    .strip_prefix("builtin:")
-                    .map_or(false, |slug| id.eq_ignore_ascii_case(slug))
-        })
-}
-
-fn builtin_theme_name_key(id: &str) -> Option<&'static str> {
-    match id {
-        BUILTIN_THEME_DARK_ID => Some("settings.theme.builtin_dark"),
-        BUILTIN_THEME_LIGHT_ID => Some("settings.theme.builtin_light"),
-        BUILTIN_THEME_OCEAN_DARK_ID => Some("settings.theme.builtin_ocean_dark"),
-        BUILTIN_THEME_OCEAN_LIGHT_ID => Some("settings.theme.builtin_ocean_light"),
-        BUILTIN_THEME_VIOLET_DARK_ID => Some("settings.theme.builtin_violet_dark"),
-        BUILTIN_THEME_VIOLET_LIGHT_ID => Some("settings.theme.builtin_violet_light"),
-        BUILTIN_THEME_AMBER_DARK_ID => Some("settings.theme.builtin_amber_dark"),
-        BUILTIN_THEME_AMBER_LIGHT_ID => Some("settings.theme.builtin_amber_light"),
-        BUILTIN_THEME_MONO_DARK_ID => Some("settings.theme.builtin_mono_dark"),
-        BUILTIN_THEME_MONO_LIGHT_ID => Some("settings.theme.builtin_mono_light"),
-        BUILTIN_THEME_CUSTOM_ID => Some("settings.theme.builtin_custom"),
-        _ => None,
-    }
-}
-
-fn themes_dir_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|dir| dir.join("themes"))
-}
-
-fn ensure_themes_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = themes_dir_path(app).ok_or_else(|| "no config directory".to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir)
-}
-
-fn ensure_custom_theme_file(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = ensure_themes_dir(app)?;
-    let path = dir.join(format!("{CUSTOM_THEME_FILE_ID}.json"));
-    if !path.exists() {
-        let content = serialize_theme_jsonc("Custom", default_theme_data());
-        write_atomic(&dir, &path, &content).map_err(|e| e.to_string())?;
-    }
-    Ok(path)
-}
-
-fn builtin_theme_custom_entry(app: &AppHandle) -> ThemeEntry {
-    let path = themes_dir_path(app).map(|dir| dir.join(format!("{CUSTOM_THEME_FILE_ID}.json")));
-    if let Some(path) = &path {
-        if path.exists() {
-            if let Ok(raw) = fs::read_to_string(path) {
-                if raw.len() <= MAX_THEME_BYTES {
-                    if let Ok((name, data)) = parse_theme_raw(&raw) {
-                        return make_theme_entry(
-                            BUILTIN_THEME_CUSTOM_ID.into(),
-                            name,
-                            true,
-                            data,
-                            Some(path.clone()),
-                        );
-                    }
-                }
-            }
-        }
-    }
-    make_theme_entry(
-        BUILTIN_THEME_CUSTOM_ID.into(),
-        "Custom".into(),
-        true,
-        default_theme_data().clone(),
-        path,
-    )
-}
-
-fn read_custom_theme_entries(app: &AppHandle) -> Result<Vec<ThemeEntry>, String> {
-    let Some(dir) = themes_dir_path(app) else {
-        return Ok(Vec::new());
-    };
-    if !dir.exists() {
-        return Ok(Vec::new());
-    }
-    let Ok(dir_canon) = fs::canonicalize(&dir) else {
-        return Ok(Vec::new());
-    };
-    let mut list = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
-        let Ok(entry) = entry else {
-            continue;
-        };
-        let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if !file_type.is_file() || file_type.is_symlink() {
-            continue;
-        }
-        if path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| ext.eq_ignore_ascii_case("json"))
-            != Some(true)
-        {
-            continue;
-        }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        if !is_safe_id(stem) || stem.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID) {
-            continue;
-        }
-        if entry.metadata().map(|meta| meta.len()).unwrap_or(0) > MAX_THEME_BYTES as u64 {
-            continue;
-        }
-        let Ok(canon) = fs::canonicalize(&path) else {
-            continue;
-        };
-        if canon.parent() != Some(dir_canon.as_path()) {
-            continue;
-        }
-        let Ok(raw) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok((name, data)) = parse_theme_raw(&raw) else {
-            continue;
-        };
-        list.push(make_theme_entry(
-            stem.to_string(),
-            name,
-            false,
-            data,
-            Some(path),
-        ));
-    }
-    list.sort_by(|a, b| {
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then_with(|| a.id.to_lowercase().cmp(&b.id.to_lowercase()))
-    });
-    Ok(list)
-}
-
-fn available_theme_entries(app: &AppHandle) -> Vec<ThemeEntry> {
-    let mut list: Vec<ThemeEntry> = BUILTIN_THEME_FILES
-        .iter()
-        .map(|(id, raw)| builtin_theme_entry(id, raw))
-        .collect();
-    list.push(builtin_theme_custom_entry(app));
-    if let Ok(custom) = read_custom_theme_entries(app) {
-        list.extend(custom);
-    }
-    list
-}
-
-fn resolve_theme_preference(app: &AppHandle, pref: &str) -> Option<ThemeEntry> {
-    let wanted = pref.trim();
-    if wanted.is_empty() {
-        return None;
-    }
-    let entries = available_theme_entries(app);
-    if let Some(entry) = entries
-        .iter()
-        .find(|entry| entry.id.eq_ignore_ascii_case(wanted))
-    {
-        return Some(entry.clone());
-    }
-    let builtin = format!("builtin:{wanted}");
-    entries
-        .iter()
-        .find(|entry| entry.id.eq_ignore_ascii_case(&builtin))
-        .cloned()
-}
-
-fn theme_preference_id(app: &AppHandle, pref: &str) -> String {
-    resolve_theme_preference(app, pref)
-        .map(|entry| entry.id)
-        .unwrap_or_else(|| BUILTIN_THEME_DARK_ID.into())
-}
-
-fn effective_theme_entry(app: &AppHandle) -> ThemeEntry {
+fn effective_scheme(app: &AppHandle, requested: Option<&str>) -> &'static str {
     let cfg = read_config_file(app).unwrap_or_default();
-    resolve_theme_preference(app, &cfg.theme).unwrap_or_else(builtin_theme_dark_entry)
+    let mode = normalize_theme_mode(&cfg.theme_mode, &cfg.theme);
+    resolve_theme_scheme(&mode, requested)
 }
 
-fn effective_theme_resolved(app: &AppHandle) -> ResolvedTheme {
-    resolve_theme_values(&effective_theme_entry(app))
+fn effective_theme_entry(app: &AppHandle, requested: Option<&str>) -> ThemeEntry {
+    let cfg = read_config_file(app).unwrap_or_default();
+    let palette = normalize_theme_palette(&cfg.theme);
+    let mode = normalize_theme_mode(&cfg.theme_mode, &cfg.theme);
+    let scheme = resolve_theme_scheme(&mode, requested);
+    palette_theme_entry(&palette, scheme)
+}
+
+fn effective_theme_resolved(app: &AppHandle, requested: Option<&str>) -> ResolvedTheme {
+    resolve_theme_values(&effective_theme_entry(app, requested))
 }
 
 fn refresh_theme_cache(app: &AppHandle) {
-    let resolved = effective_theme_resolved(app);
+    let resolved = effective_theme_resolved(app, Some("dark"));
     if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
         *guard = Some(resolved);
     }
 }
 
 fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
-    {
-        let preview = app.state::<ThemePreview>();
-        let guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
-        if let Some(resolved) = guard.as_ref() {
-            return resolved.window;
-        }
-    }
     let cached = {
         let cache = app.state::<ThemeCache>();
         let guard = cache.0.lock().unwrap_or_else(|err| err.into_inner());
@@ -2680,7 +2525,7 @@ fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
     if let Some(window) = cached {
         return window;
     }
-    let resolved = effective_theme_resolved(app);
+    let resolved = effective_theme_resolved(app, Some("dark"));
     let window = resolved.window;
     if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
         *guard = Some(resolved);
@@ -2688,262 +2533,43 @@ fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
     window
 }
 
-fn theme_info(entry: &ThemeEntry) -> ThemeInfo {
-    let resolved = resolve_theme_values(entry);
-    let def = default_theme_data();
-    let font_ui = entry
-        .data
-        .ui_font
-        .clone()
-        .or_else(|| def.ui_font.clone())
-        .unwrap_or_else(|| "Inter".into());
-    let font_code = entry
-        .data
-        .code_font
-        .clone()
-        .or_else(|| def.code_font.clone())
-        .unwrap_or_else(|| "monospace".into());
-    ThemeInfo {
-        id: entry.id.clone(),
-        name: entry.name.clone(),
-        builtin: entry.builtin,
-        missing: entry.missing.clone(),
-        warnings: resolved.warnings,
-        colors: resolved.colors,
-        font_ui,
-        font_code,
-        ui_size: resolved.fonts.ui_size,
-        code_size: resolved.fonts.code_size,
-        window: resolved.window,
-        spacing: resolved.spacing,
-    }
-}
-
-fn plain_font_stack(value: &str) -> String {
-    value
-        .split(',')
-        .map(|part| {
-            let part = part.trim();
-            if part.len() >= 2
-                && ((part.starts_with('"') && part.ends_with('"'))
-                    || (part.starts_with('\'') && part.ends_with('\'')))
-            {
-                part[1..part.len() - 1].trim().to_string()
-            } else {
-                part.to_string()
-            }
-        })
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn format_theme_number(value: f64) -> String {
-    if (value - value.trunc()).abs() < 1e-9 {
-        format!("{}", value.trunc() as i64)
-    } else {
-        format!("{value}")
-    }
-}
-
-fn serialize_theme_jsonc(name: &str, data: &ThemeData) -> String {
-    let mut sections: Vec<(&str, Vec<(String, String)>)> = Vec::new();
-    let mut colors = Vec::new();
-    for key in THEME_COLOR_KEYS {
-        if let Some(value) = data.colors.get(key) {
-            colors.push((key.to_string(), serde_json::to_string(value).unwrap()));
-        }
-    }
-    if !colors.is_empty() {
-        sections.push(("colors", colors));
-    }
-    let mut fonts = Vec::new();
-    if let Some(value) = &data.ui_font {
-        fonts.push((
-            "ui".to_string(),
-            serde_json::to_string(&plain_font_stack(value)).unwrap(),
-        ));
-    }
-    if let Some(value) = &data.code_font {
-        fonts.push((
-            "code".to_string(),
-            serde_json::to_string(&plain_font_stack(value)).unwrap(),
-        ));
-    }
-    if let Some(value) = data.ui_size {
-        fonts.push(("ui_size".to_string(), format_theme_number(value)));
-    }
-    if let Some(value) = data.code_size {
-        fonts.push(("code_size".to_string(), format_theme_number(value)));
-    }
-    if !fonts.is_empty() {
-        sections.push(("fonts", fonts));
-    }
-    let mut window = Vec::new();
-    for key in THEME_WINDOW_KEYS {
-        if let Some(value) = data.window.get(key) {
-            window.push((key.to_string(), format_theme_number(*value)));
-        }
-    }
-    if !window.is_empty() {
-        sections.push(("window", window));
-    }
-    let mut spacing = Vec::new();
-    for key in THEME_SPACING_KEYS {
-        if let Some(value) = data.spacing.get(key) {
-            spacing.push((key.to_string(), format_theme_number(*value)));
-        }
-    }
-    if !spacing.is_empty() {
-        sections.push(("spacing", spacing));
-    }
-
-    let mut out = String::new();
-    out.push_str("{\n");
-    out.push_str("  // Theme name / Название темы\n");
-    out.push_str(&format!(
-        "  \"name\": {},\n",
-        serde_json::to_string(name).unwrap()
-    ));
-    for (index, (section, entries)) in sections.iter().enumerate() {
-        let comment = match *section {
-            "colors" => "Hex colors only (#rgb, #rgba, #rrggbb, #rrggbbaa)",
-            "fonts" => "Font names separated by commas; no CSS. Sizes in px",
-            "window" => "Window widths in px (DIP); max_height_ratio is a share of the monitor height",
-            _ => "Main interface spacing in px",
-        };
-        out.push_str(&format!("  // {comment}\n"));
-        out.push_str(&format!("  \"{section}\": {{\n"));
-        for (i, (key, value)) in entries.iter().enumerate() {
-            let comma = if i + 1 < entries.len() { "," } else { "" };
-            out.push_str(&format!("    \"{key}\": {value}{comma}\n"));
-        }
-        let trailing = if index + 1 < sections.len() { "," } else { "" };
-        out.push_str(&format!("  }}{trailing}\n"));
-    }
-    out.push_str("}\n");
-    out
-}
-
 #[tauri::command]
-fn list_themes(app: AppHandle) -> Result<Vec<ThemeInfo>, String> {
+fn list_themes(app: AppHandle, scheme: Option<String>) -> Result<Vec<ThemeChoice>, String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    Ok(available_theme_entries(&app)
+    let scheme = effective_scheme(&app, scheme.as_deref());
+    Ok(BUILTIN_THEME_PALETTES
         .iter()
-        .map(theme_info)
+        .map(|(id, _, _)| {
+            let resolved = resolve_theme_values(&palette_theme_entry(id, scheme));
+            ThemeChoice {
+                id: (*id).into(),
+                accent_solid: resolved.colors.accent_solid,
+            }
+        })
         .collect())
 }
 
 #[tauri::command]
-fn get_theme(app: AppHandle) -> ResolvedTheme {
+fn get_theme(app: AppHandle, scheme: Option<String>) -> ResolvedTheme {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    {
-        let preview = app.state::<ThemePreview>();
-        let guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
-        if let Some(resolved) = guard.as_ref() {
-            return resolved.clone();
-        }
-    }
-    let resolved = effective_theme_resolved(&app);
+    let resolved = effective_theme_resolved(&app, scheme.as_deref());
     if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
         *guard = Some(resolved.clone());
     }
     resolved
-}
-
-#[tauri::command]
-fn preview_theme(app: AppHandle, content: String) -> Result<ResolvedTheme, String> {
-    let (name, data) = parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
-    let entry = make_theme_entry("preview".into(), name, false, data, None);
-    let resolved = resolve_theme_values(&entry);
-    if let Ok(mut guard) = app.state::<ThemePreview>().0.lock() {
-        *guard = Some(resolved.clone());
-    }
-    let _ = app.emit("ping:theme", resolved.clone());
-    Ok(resolved)
-}
-
-#[tauri::command]
-fn discard_theme_preview(app: AppHandle) -> ResolvedTheme {
-    {
-        let preview = app.state::<ThemePreview>();
-        let mut guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
-        *guard = None;
-    }
-    let resolved = effective_theme_resolved(&app);
-    if let Ok(mut guard) = app.state::<ThemeCache>().0.lock() {
-        *guard = Some(resolved.clone());
-    }
-    let _ = app.emit("ping:theme", resolved.clone());
-    resolved
-}
-
-#[tauri::command]
-fn save_theme(app: AppHandle, id: String, content: String) -> Result<ThemeInfo, String> {
-    let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let (name, data) = parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
-    let wanted = id.trim();
-    let dir = ensure_themes_dir(&app)
-        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err)]))?;
-    let (target_id, builtin, target) =
-        if wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
-            || wanted.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
-        {
-            (
-                BUILTIN_THEME_CUSTOM_ID.to_string(),
-                true,
-                dir.join(format!("{CUSTOM_THEME_FILE_ID}.json")),
-            )
-        } else {
-            if is_builtin_theme_id(wanted) {
-                return Err(tr(&app, "error.theme_builtin_edit", &[]));
-            }
-            let custom = read_custom_theme_entries(&app)
-                .map_err(|err| tr(&app, "error.theme_io", &[("err", &err)]))?;
-            let entry = custom
-                .into_iter()
-                .find(|entry| entry.id.eq_ignore_ascii_case(wanted))
-                .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
-            let path = entry
-                .path
-                .ok_or_else(|| tr(&app, "error.theme_io", &[("err", "missing path")]))?;
-            (entry.id, false, path)
-        };
-    if target.parent() != Some(dir.as_path()) {
-        return Err(tr(&app, "error.theme_io", &[("err", "invalid path")]));
-    }
-    write_atomic(&dir, &target, &content)
-        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err.to_string())]))?;
-    {
-        let preview = app.state::<ThemePreview>();
-        let mut guard = preview.0.lock().unwrap_or_else(|err| err.into_inner());
-        *guard = None;
-    }
-    refresh_theme_cache(&app);
-    let _ = app.emit("ping:settings", ());
-    let entry = make_theme_entry(target_id, name, builtin, data, Some(target));
-    Ok(theme_info(&entry))
 }
 
 #[tauri::command]
 fn set_theme(app: AppHandle, id: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let trimmed = id.trim();
-    let entry = if trimmed.is_empty() {
-        None
-    } else {
-        Some(
-            resolve_theme_preference(&app, trimmed)
-                .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", trimmed)]))?,
-        )
-    };
     let _lock = lock_config();
     let mut cfg = read_config_file(&app)?;
-    cfg.theme = entry.map(|e| e.id).unwrap_or_default();
+    let mode = normalize_theme_mode(&cfg.theme_mode, &cfg.theme);
+    cfg.theme = normalize_theme_palette(&id);
+    cfg.theme_mode = mode;
     save_config_file(&app, &cfg)?;
     refresh_theme_cache(&app);
     let _ = app.emit("ping:settings", ());
@@ -2951,207 +2577,23 @@ fn set_theme(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn theme_file_id(filename: String) -> String {
-    sanitize_file_id_with(&filename, "theme")
-}
-
-#[tauri::command]
-fn add_theme(
-    app: AppHandle,
-    content: String,
-    filename: String,
-    overwrite: bool,
-) -> Result<ThemeInfo, String> {
+fn set_theme_mode(app: AppHandle, mode: String) -> Result<(), String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let (name, data) =
-        parse_theme_raw(&content).map_err(|err| lang_err_text(&app, err))?;
-    let id = if filename.trim().is_empty() {
-        sanitize_file_id_with(&name, "theme")
-    } else {
-        sanitize_file_id_with(&filename, "theme")
-    };
-    if id.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID) {
-        return Err(tr(&app, "error.theme_reserved", &[]));
-    }
-    let dir = ensure_themes_dir(&app)
-        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err)]))?;
-    let custom = read_custom_theme_entries(&app).unwrap_or_default();
-    let existing = custom
-        .into_iter()
-        .find(|entry| entry.id.eq_ignore_ascii_case(&id));
-    let target = if let Some(entry) = existing {
-        if !overwrite {
-            return Err(tr(&app, "error.theme_exists", &[("id", &entry.id)]));
-        }
-        entry
-            .path
-            .ok_or_else(|| tr(&app, "error.theme_io", &[("err", "missing path")]))?
-    } else {
-        dir.join(format!("{id}.json"))
-    };
-    if target.parent() != Some(dir.as_path()) {
-        return Err(tr(&app, "error.theme_io", &[("err", "invalid path")]));
-    }
-    write_atomic(&dir, &target, &content)
-        .map_err(|err| tr(&app, "error.theme_io", &[("err", &err.to_string())]))?;
-    refresh_theme_cache(&app);
-    let _ = app.emit("ping:settings", ());
-    let entry = make_theme_entry(id, name, false, data, None);
-    Ok(theme_info(&entry))
-}
-
-#[tauri::command]
-fn delete_theme(app: AppHandle, id: String) -> Result<(), String> {
-    let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let wanted = id.trim();
-    let custom = read_custom_theme_entries(&app)
-        .map_err(|err| tr(&app, "error.theme_delete", &[("err", &err)]))?;
-    let entry = custom
-        .into_iter()
-        .find(|entry| entry.id.eq_ignore_ascii_case(wanted));
-    let Some(entry) = entry else {
-        if is_builtin_theme_id(wanted) {
-            return Err(tr(&app, "error.theme_builtin_delete", &[]));
-        }
-        return Err(tr(&app, "error.theme_not_found", &[("id", wanted)]));
+    let mode = match mode.trim().to_ascii_lowercase().as_str() {
+        "auto" | "system" => "auto",
+        "dark" => "dark",
+        "light" => "light",
+        _ => return Err(tr(&app, "error.theme_mode", &[])),
     };
     let _lock = lock_config();
-    let before = read_config_file(&app)?;
-    let selected_deleted = resolve_theme_preference(&app, &before.theme)
-        .map(|selected| selected.id.eq_ignore_ascii_case(&entry.id))
-        .unwrap_or(false);
-    let path = entry
-        .path
-        .ok_or_else(|| tr(&app, "error.theme_delete", &[("err", "missing path")]))?;
-    fs::remove_file(&path)
-        .map_err(|err| tr(&app, "error.theme_delete", &[("err", &err.to_string())]))?;
-    if selected_deleted {
-        let mut cfg = before;
-        cfg.theme.clear();
-        save_config_file(&app, &cfg)?;
-    }
+    let mut cfg = read_config_file(&app)?;
+    cfg.theme = normalize_theme_palette(&cfg.theme);
+    cfg.theme_mode = mode.into();
+    save_config_file(&app, &cfg)?;
     refresh_theme_cache(&app);
     let _ = app.emit("ping:settings", ());
     Ok(())
-}
-
-#[tauri::command]
-fn fork_theme(app: AppHandle, id: String) -> Result<ThemeInfo, String> {
-    let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let wanted = id.trim();
-    let source = resolve_theme_preference(&app, wanted)
-        .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
-    let dir = ensure_themes_dir(&app)
-        .map_err(|err| tr(&app, "error.theme_fork", &[("err", &err)]))?;
-    let custom = read_custom_theme_entries(&app).unwrap_or_default();
-    let base_raw = if source.builtin {
-        source.id.rsplit(':').next().unwrap_or("theme").to_string()
-    } else {
-        source.id.clone()
-    };
-    let base_id = sanitize_file_id_with(&format!("{base_raw}-fork"), "theme");
-    let mut new_id = base_id.clone();
-    let mut suffix = 2;
-    while custom
-        .iter()
-        .any(|entry| entry.id.eq_ignore_ascii_case(&new_id))
-    {
-        new_id = format!("{base_id}-{suffix}");
-        suffix += 1;
-    }
-    let source_name = builtin_theme_name_key(&source.id)
-        .map(|key| tr(&app, key, &[]))
-        .unwrap_or_else(|| source.name.clone());
-    let name = format!("{} fork", source_name);
-    let content = serialize_theme_jsonc(&name, &source.data);
-    let target = dir.join(format!("{new_id}.json"));
-    if target.parent() != Some(dir.as_path()) {
-        return Err(tr(&app, "error.theme_fork", &[("err", "invalid path")]));
-    }
-    write_atomic(&dir, &target, &content)
-        .map_err(|err| tr(&app, "error.theme_fork", &[("err", &err.to_string())]))?;
-    refresh_theme_cache(&app);
-    let _ = app.emit("ping:settings", ());
-    let entry = make_theme_entry(new_id, name, false, source.data, Some(target));
-    Ok(theme_info(&entry))
-}
-
-#[tauri::command]
-fn create_theme_template(app: AppHandle) -> Result<ThemeInfo, String> {
-    let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let dir = ensure_themes_dir(&app)
-        .map_err(|err| tr(&app, "error.theme_template", &[("err", &err)]))?;
-    let custom = read_custom_theme_entries(&app).unwrap_or_default();
-    let mut id = "new-theme".to_string();
-    let mut suffix = 2;
-    while custom
-        .iter()
-        .any(|entry| entry.id.eq_ignore_ascii_case(&id))
-    {
-        id = format!("new-theme-{suffix}");
-        suffix += 1;
-    }
-    let name = "New theme";
-    let data = default_theme_data().clone();
-    let content = serialize_theme_jsonc(name, &data);
-    let target = dir.join(format!("{id}.json"));
-    if target.parent() != Some(dir.as_path()) {
-        return Err(tr(&app, "error.theme_template", &[("err", "invalid path")]));
-    }
-    write_atomic(&dir, &target, &content)
-        .map_err(|err| tr(&app, "error.theme_template", &[("err", &err.to_string())]))?;
-    let _ = app.emit("ping:settings", ());
-    let entry = make_theme_entry(id, name.into(), false, data, Some(target));
-    Ok(theme_info(&entry))
-}
-
-#[tauri::command]
-fn edit_theme(app: AppHandle, id: String) -> Result<(), String> {
-    let store = app.state::<LangStoreLock>();
-    let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
-    let wanted = id.trim();
-    if is_builtin_theme_id(wanted)
-        && !wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
-        && !wanted.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
-    {
-        return Err(tr(&app, "error.theme_builtin_edit", &[]));
-    }
-    let path = if wanted.eq_ignore_ascii_case(BUILTIN_THEME_CUSTOM_ID)
-        || wanted.eq_ignore_ascii_case(CUSTOM_THEME_FILE_ID)
-    {
-        ensure_custom_theme_file(&app)
-            .map_err(|err| tr(&app, "error.theme_edit", &[("err", &err)]))?
-    } else {
-        let custom = read_custom_theme_entries(&app)
-            .map_err(|err| tr(&app, "error.theme_edit", &[("err", &err)]))?;
-        let entry = custom
-            .into_iter()
-            .find(|entry| entry.id.eq_ignore_ascii_case(wanted))
-            .ok_or_else(|| tr(&app, "error.theme_not_found", &[("id", wanted)]))?;
-        entry
-            .path
-            .ok_or_else(|| tr(&app, "error.theme_edit", &[("err", "missing path")]))?
-    };
-    if let Err(_err) = open_in_system_editor(&path) {
-        app.opener()
-            .open_path(path.to_string_lossy().to_string(), None::<&str>)
-            .map_err(|err| tr(&app, "error.theme_edit", &[("err", &err.to_string())]))?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn open_themes_folder(app: AppHandle) -> Result<(), String> {
-    let _ = ensure_custom_theme_file(&app);
-    let dir = ensure_themes_dir(&app)
-        .map_err(|err| tr(&app, "error.theme_folder", &[("err", &err)]))?;
-    app.opener()
-        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
-        .map_err(|err| tr(&app, "error.theme_folder", &[("err", &err.to_string())]))
 }
 
 fn monitor_id(monitor: &Monitor) -> String {
@@ -3313,7 +2755,8 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         voice_language: cfg.voice_language,
         close_protection: normalize_close_protection(cfg.close_protection),
         ui_language: preference_id(&app, &cfg.ui_language),
-        theme: theme_preference_id(&app, &cfg.theme),
+        theme: normalize_theme_palette(&cfg.theme),
+        theme_mode: normalize_theme_mode(&cfg.theme_mode, &cfg.theme),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: app.package_info().version.to_string(),
         auto_context_level: normalize_context_level(cfg.auto_context_level),
@@ -6113,7 +5556,6 @@ pub fn run() {
         .manage(TopAnchor::default())
         .manage(HorizontalAnchor::default())
         .manage(ThemeCache::default())
-        .manage(ThemePreview::default())
         .manage(PreviewState::default())
         .manage(PreviewFullscreen::default())
         .manage(TrayItems::default())
@@ -6142,7 +5584,6 @@ pub fn run() {
         )
         .setup(|app| {
             let handle = app.handle();
-            let _ = ensure_custom_theme_file(&handle);
             refresh_theme_cache(&handle);
             let loaded = load_config(&handle);
             let show_onboarding = loaded.as_ref().map(|c| !c.onboarding_done).unwrap_or(false);
@@ -6406,16 +5847,7 @@ pub fn run() {
             list_themes,
             get_theme,
             set_theme,
-            preview_theme,
-            discard_theme_preview,
-            save_theme,
-            theme_file_id,
-            add_theme,
-            delete_theme,
-            fork_theme,
-            create_theme_template,
-            edit_theme,
-            open_themes_folder,
+            set_theme_mode,
             providers::get_providers,
             providers::save_provider,
             providers::refresh_provider_models,
@@ -6901,14 +6333,25 @@ mod tests {
             } else {
                 base = Some(keys);
             }
-            let entry = make_theme_entry(id.to_string(), name, true, data, None);
+            let entry = make_theme_entry(id.to_string(), name, true, data);
             let resolved = resolve_theme_values(&entry);
             assert!(resolved.warnings.is_empty(), "{id} has contrast warnings");
         }
-        let template = serialize_theme_jsonc("New theme", default_theme_data());
-        let (name, data) = parse_theme_raw(&template).expect("theme template parses");
-        assert_eq!(name, "New theme");
-        assert_eq!(data.colors.len(), THEME_COLOR_KEYS.len());
+    }
+
+    #[test]
+    fn legacy_theme_preferences_migrate_to_palette_and_mode() {
+        assert_eq!(normalize_theme_palette("builtin:ocean-light"), "ocean");
+        assert_eq!(normalize_theme_palette("violet-dark"), "violet");
+        assert_eq!(normalize_theme_palette("custom"), "orange");
+        assert_eq!(normalize_theme_palette("missing-user-theme"), "orange");
+        assert_eq!(normalize_theme_mode("", "builtin:light"), "light");
+        assert_eq!(normalize_theme_mode("", "builtin:amber-dark"), "dark");
+        assert_eq!(normalize_theme_mode("", "orange"), "auto");
+        assert_eq!(normalize_theme_mode("dark", "builtin:light"), "dark");
+        assert_eq!(resolve_theme_scheme("auto", Some("light")), "light");
+        assert_eq!(resolve_theme_scheme("auto", Some("dark")), "dark");
+        assert_eq!(resolve_theme_scheme("light", Some("dark")), "light");
     }
 
     #[test]

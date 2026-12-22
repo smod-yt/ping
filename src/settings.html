@@ -487,39 +487,20 @@
                 </div>
               </section>
               <section class="setting-group" data-cat="appearance" data-setting="theme">
-                <h2 class="setting-title" data-i18n="settings.theme.title">Тема</h2>
-                <p class="setting-hint" data-i18n="settings.theme.hint">Цвета, шрифты, размеры окна и основные отступы интерфейса. Темы можно форкать, редактировать и создавать по шаблону; пользовательские JSONC-файлы лежат в папке тем.</p>
-                <div class="ui-lang-list" id="theme-list" role="radiogroup" aria-label="Темы интерфейса" data-i18n-aria-label="settings.theme.list_aria"></div>
+                <h2 class="setting-title" data-i18n="settings.theme.title">Цвет темы</h2>
+                <p class="setting-hint" data-i18n="settings.theme.hint">Акцентный цвет встроенной темы интерфейса.</p>
+                <div class="theme-circles" id="theme-list" role="radiogroup" aria-label="Цвет темы" data-i18n-aria-label="settings.theme.list_aria"></div>
                 <p id="theme-error" class="setting-error" role="alert" hidden></p>
-                <div class="lang-drop" id="theme-drop" tabindex="0">
-                  <p class="lang-drop-title" data-i18n="settings.theme.drop_title">Перетащите сюда файл темы JSONC</p>
-                  <p class="lang-drop-hint" data-i18n="settings.theme.drop_hint">JSONC с полем name и необязательными секциями colors, fonts, window и spacing; отсутствующие поля берутся из темы по умолчанию. Принимаются только hex-цвета и безопасные названия шрифтов, без CSS.</p>
-                </div>
-                <p id="theme-status" class="setting-status" role="status" hidden></p>
-                <div class="ui-lang-actions">
-                  <button id="open-theme-folder" class="ghost-btn" type="button" data-i18n="settings.theme.open_folder">Открыть папку с темами</button>
-                  <button id="create-theme-template" class="ghost-btn" type="button" data-i18n="settings.theme.create_template">Создать шаблон темы</button>
-                </div>
               </section>
-              <section class="setting-group" data-cat="appearance" data-setting="theme_editor">
-                <h2 class="setting-title" data-i18n="settings.theme.editor_title">Настройки темы</h2>
-                <p class="setting-hint" data-i18n="settings.theme.editor_hint">Изменения сразу показываются во всех окнах. Сохраните или отклоните их кнопками ниже.</p>
-                <p id="theme-editor-readonly" class="setting-hint" hidden data-i18n="settings.theme.builtin_readonly">Встроенную тему нельзя изменить. Создайте форк или выберите Custom.</p>
-                <div id="theme-change-bar" class="theme-change-bar" hidden>
-                  <span data-i18n="settings.theme.change_bar">В теме есть несохранённые изменения</span>
-                  <div class="theme-change-actions">
-                    <button id="theme-discard" class="ghost-btn" type="button" data-i18n="settings.theme.discard">Отклонить</button>
-                    <button id="theme-save" class="danger-btn" type="button" data-i18n="settings.theme.save">Сохранить</button>
-                  </div>
+              <section class="setting-group" data-cat="appearance" data-setting="theme_mode">
+                <h2 class="setting-title" data-i18n="settings.theme.mode_title">Тёмная или светлая тема</h2>
+                <p class="setting-hint" data-i18n="settings.theme.mode_hint">Авто подстраивается под системную тему Windows.</p>
+                <div class="segmented" id="theme-mode" role="group" aria-label="Тёмная или светлая тема" data-i18n-aria-label="settings.theme.mode_title">
+                  <button class="seg-btn" data-theme-mode="auto" type="button" aria-pressed="true" data-i18n="settings.theme.mode_auto">Авто</button>
+                  <button class="seg-btn" data-theme-mode="dark" type="button" aria-pressed="false" data-i18n="settings.theme.mode_dark">Тёмная</button>
+                  <button class="seg-btn" data-theme-mode="light" type="button" aria-pressed="false" data-i18n="settings.theme.mode_light">Светлая</button>
                 </div>
-                <div id="theme-editor">
-                  <div id="theme-editor-toolbar" class="theme-editor-toolbar" hidden>
-                    <button id="theme-reset" class="ghost-btn" type="button" data-i18n="settings.theme.reset">Сбросить тему</button>
-                  </div>
-                  <p id="theme-editor-error" class="setting-error" role="alert" hidden></p>
-                  <div id="theme-editor-warnings" class="ui-lang-missing" hidden></div>
-                  <div id="theme-editor-form" class="theme-editor-form"></div>
-                </div>
+                <p id="theme-mode-error" class="setting-error" role="alert" hidden></p>
               </section>
               <section class="setting-group" data-cat="appearance" data-setting="animations">
                 <h2 class="setting-title" data-i18n="settings.animations.title">Анимации</h2>
@@ -1104,7 +1085,6 @@
       </div>
     </div>
     <div class="lang-menu" id="lang-menu" role="menu" hidden></div>
-    <div class="lang-menu" id="theme-menu" role="menu" hidden></div>
     <div class="modal" id="context-picker" hidden>
       <div class="modal-card context-picker-card" role="dialog" aria-modal="true" aria-labelledby="ctx-picker-title">
         <h2 id="ctx-picker-title"></h2>

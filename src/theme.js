@@ -19,6 +19,13 @@ const Theme = (() => {
   };
   let current = null;
   let switchTimer = null;
+  const systemLight = window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null;
+
+  function systemScheme() {
+    return systemLight && systemLight.matches ? 'light' : 'dark';
+  }
 
   function parseHex(input) {
     if (typeof input !== 'string') return null;
@@ -91,14 +98,21 @@ const Theme = (() => {
   }
 
   async function load() {
-    const theme = await window.__TAURI__.core.invoke('get_theme');
+    const theme = await window.__TAURI__.core.invoke('get_theme', { scheme: systemScheme() });
     apply(theme);
     return theme;
+  }
+
+  if (systemLight && typeof systemLight.addEventListener === 'function') {
+    systemLight.addEventListener('change', () => {
+      load().catch(() => {});
+    });
   }
 
   return {
     load,
     apply,
+    systemScheme,
     get current() {
       return current;
     },

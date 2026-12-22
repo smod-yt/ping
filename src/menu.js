@@ -421,10 +421,10 @@ async function init() {
       await I18n.load();
     } catch {}
     I18n.apply(document);
+    try {
+      await Theme.load();
+    } catch {}
     await refresh();
-  }).catch(() => {});
-  listen('ping:theme', (event) => {
-    Theme.apply(event.payload);
     reportSize();
   }).catch(() => {});
   listen('ping:menu-show', () => {

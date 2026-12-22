@@ -285,10 +285,6 @@ listen('ping:settings', async () => {
   } catch {}
 });
 
-listen('ping:theme', (event) => {
-  Theme.apply(event.payload);
-});
-
 async function init() {
   try {
     await I18n.load();

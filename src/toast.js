@@ -37,8 +37,5 @@ listen('ping:settings', () => {
   refreshLanguage();
   refreshTheme();
 });
-listen('ping:theme', (event) => {
-  Theme.apply(event.payload);
-});
 refreshLanguage();
 refreshTheme();

@@ -126,15 +126,12 @@ const SETTING_KEYWORDS = {
   ],
   autostart: ['автозапуск', 'автозагрузка', 'запуск', 'старт', 'система', 'windows', 'трей', 'startup', 'autostart', 'boot', 'launch'],
   theme: [
-    'тема', 'темы', 'цвет', 'цвета', 'фон', 'шрифт', 'шрифты', 'размер', 'размеры', 'ширина', 'высота',
-    'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'theme', 'themes', 'color', 'background',
-    'font', 'size', 'width', 'height', 'spacing', 'window', 'code', 'contrast', 'jsonc',
+    'тема', 'темы', 'цвет', 'цвета', 'акцент', 'оформление',
+    'theme', 'themes', 'color', 'colors', 'accent',
   ],
-  theme_editor: [
-    'тема', 'темы', 'цвет', 'цвета', 'фон', 'шрифт', 'шрифты', 'размер', 'размеры', 'ширина', 'высота',
-    'отступ', 'отступы', 'окно', 'код', 'контраст', 'читаемость', 'сохранить', 'отклонить', 'изменения',
-    'theme', 'themes', 'color', 'background', 'font', 'size', 'width', 'height', 'spacing', 'window',
-    'code', 'contrast', 'save', 'discard', 'changes',
+  theme_mode: [
+    'тема', 'тёмная', 'темная', 'светлая', 'авто', 'системная', 'режим',
+    'theme', 'dark', 'light', 'auto', 'system', 'mode',
   ],
   animations: [
     'анимация', 'анимации', 'уровень', 'выкл', 'минимальные', 'минимум', 'баланс', 'максимум',
@@ -329,30 +326,6 @@ const ANIMATION_LEVELS = {
   4: { nameKey: 'settings.animations.level_4.name', descKey: 'settings.animations.level_4.desc' },
 };
 
-const THEME_COLOR_KEYS = [
-  'bg_canvas', 'bg_surface', 'bg_surface_elevated', 'bg_code',
-  'accent_solid', 'accent_contrast', 'border_subtle',
-  'cap_images', 'cap_files', 'cap_video', 'cap_audio', 'cap_reasoning', 'cap_web_search',
-  'text_primary', 'text_secondary', 'text_muted',
-];
-const THEME_WINDOW_FIELDS = [
-  { key: 'collapsed_width', min: 200, max: 3000, step: 1 },
-  { key: 'collapsed_min_width', min: 200, max: 3000, step: 1 },
-  { key: 'collapsed_max_width', min: 200, max: 3000, step: 1 },
-  { key: 'expanded_width', min: 200, max: 3000, step: 1 },
-  { key: 'expanded_min_width', min: 200, max: 3000, step: 1 },
-  { key: 'expanded_max_width', min: 200, max: 3000, step: 1 },
-  { key: 'min_height', min: 48, max: 400, step: 1 },
-  { key: 'max_height_ratio', min: 0.3, max: 1, step: 0.01 },
-];
-const THEME_SPACING_FIELDS = [
-  { key: 'content_padding_x', min: 0, max: 64, step: 1 },
-  { key: 'content_padding_y', min: 0, max: 64, step: 1 },
-  { key: 'content_gap', min: 0, max: 48, step: 1 },
-  { key: 'bar_padding_x', min: 0, max: 40, step: 1 },
-  { key: 'bar_padding_y', min: 0, max: 32, step: 1 },
-];
-
 const buttons = [...document.querySelectorAll('.cat')];
 const settingGroups = [...document.querySelectorAll('.setting-group[data-setting]')];
 
@@ -380,6 +353,8 @@ const SETTING_ICONS = {
   system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
   onboarding: '<g stroke-width="5.53"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
   animations: '<path d="M4 15c2.5-5 5-5 7.5 0s5 5 7.5 0"/><path d="M4 9c2.5-5 5-5 7.5 0s5 5 7.5 0" opacity=".45"/>',
+  theme: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  theme_mode: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor" stroke="none"/>',
 };
 
 function decorateSettingIcons() {
@@ -453,21 +428,8 @@ const createLangTemplate = document.getElementById('create-lang-template');
 const langMenu = document.getElementById('lang-menu');
 const themeList = document.getElementById('theme-list');
 const themeError = document.getElementById('theme-error');
-const themeDrop = document.getElementById('theme-drop');
-const themeStatus = document.getElementById('theme-status');
-const openThemeFolder = document.getElementById('open-theme-folder');
-const createThemeTemplate = document.getElementById('create-theme-template');
-const themeMenu = document.getElementById('theme-menu');
-const themeEditor = document.getElementById('theme-editor');
-const themeEditorReadonly = document.getElementById('theme-editor-readonly');
-const themeEditorToolbar = document.getElementById('theme-editor-toolbar');
-const themeResetBtn = document.getElementById('theme-reset');
-const themeEditorForm = document.getElementById('theme-editor-form');
-const themeEditorError = document.getElementById('theme-editor-error');
-const themeEditorWarnings = document.getElementById('theme-editor-warnings');
-const themeChangeBar = document.getElementById('theme-change-bar');
-const themeSaveBtn = document.getElementById('theme-save');
-const themeDiscardBtn = document.getElementById('theme-discard');
+const themeModeError = document.getElementById('theme-mode-error');
+const themeModeButtons = [...document.querySelectorAll('[data-theme-mode]')];
 const confirmModal = document.getElementById('confirm-modal');
 const confirmTitle = document.getElementById('confirm-title');
 const confirmText = document.getElementById('confirm-text');
@@ -608,7 +570,8 @@ let state = {
   screenshotRegionHotkey: 'Ctrl+Shift+S',
   voiceHotkeyEnabled: true,
   uiLanguage: '',
-  theme: 'builtin:dark',
+  theme: 'orange',
+  themeMode: 'auto',
   autostart: false,
   animationsLevel: 2,
   animationsGeometry: true,
@@ -620,19 +583,10 @@ let monitors = [];
 let languages = [];
 let themes = [];
 let expandedMissing = new Set();
-let expandedThemeWarnings = new Set();
 let confirmResolver = null;
 let confirmSecondaryValue = 'discard';
-let editorThemeId = null;
-let themeDraft = null;
-let themeSavedSnapshot = '';
-let themeDirty = false;
-let themePreviewActive = false;
-let themePreviewTimer = 0;
-let themePreviewSeq = 0;
 let allowSettingsClose = false;
 let langMenuEntryId = null;
-let themeMenuEntryId = null;
 let recording = false;
 let recordingTarget = 'main';
 let suspendReady = Promise.resolve();
@@ -713,7 +667,7 @@ function matchesSetting(group, tokens) {
     haystack += ' ' + languages.map((lang) => `${lang.name} ${lang.code}`).join(' ');
   }
   if (group.dataset.setting === 'theme') {
-    haystack += ' ' + themes.map((theme) => `${themeDisplayName(theme)} ${theme.name} ${theme.id}`).join(' ');
+    haystack += ' ' + themes.map((theme) => `${themeDisplayName(theme)} ${theme.id}`).join(' ');
   }
   if (String(group.dataset.setting || '').startsWith('providers') && providersState) {
     haystack += ' ' + providersState.providers.map((p) => `${p.name} ${p.id} ${p.protocol}`).join(' ');
@@ -1264,23 +1218,17 @@ function clearUiLangMessages() {
   showUiLangStatus('');
 }
 
-const BUILTIN_THEME_NAME_KEYS = {
-  'builtin:dark': 'settings.theme.builtin_dark',
-  'builtin:light': 'settings.theme.builtin_light',
-  'builtin:custom': 'settings.theme.builtin_custom',
-  'builtin:ocean-dark': 'settings.theme.builtin_ocean_dark',
-  'builtin:ocean-light': 'settings.theme.builtin_ocean_light',
-  'builtin:violet-dark': 'settings.theme.builtin_violet_dark',
-  'builtin:violet-light': 'settings.theme.builtin_violet_light',
-  'builtin:amber-dark': 'settings.theme.builtin_amber_dark',
-  'builtin:amber-light': 'settings.theme.builtin_amber_light',
-  'builtin:mono-dark': 'settings.theme.builtin_mono_dark',
-  'builtin:mono-light': 'settings.theme.builtin_mono_light',
+const THEME_NAME_KEYS = {
+  orange: 'settings.theme.builtin_orange',
+  ocean: 'settings.theme.builtin_ocean',
+  violet: 'settings.theme.builtin_violet',
+  amber: 'settings.theme.builtin_amber',
+  mono: 'settings.theme.builtin_mono',
 };
 
 function themeDisplayName(entry) {
-  const key = BUILTIN_THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
-  return key ? t(key) : entry?.name || '';
+  const key = THEME_NAME_KEYS[String(entry?.id || '').toLowerCase()];
+  return key ? t(key) : entry?.id || '';
 }
 
 const MORE_ICON =
@@ -1290,10 +1238,6 @@ const WARNING_ICON =
 
 function sameId(a, b) {
   return String(a || '').toLowerCase() === String(b || '').toLowerCase();
-}
-
-function isThemeEditable(id) {
-  return sameId(id, 'builtin:custom') || !String(id || '').toLowerCase().startsWith('builtin:');
 }
 
 function askConfirm({ title, text, acceptLabel }) {
@@ -1349,7 +1293,6 @@ function openLangMenu(entry, anchor) {
     return;
   }
   closeLangMenu();
-  closeThemeMenu();
   const items = [];
   if (!entry.builtin) {
     items.push({
@@ -1556,7 +1499,7 @@ async function reloadLanguage() {
   render();
   renderUiLanguages();
   renderThemes();
-  renderThemeEditor();
+  renderThemeMode();
   renderProviders();
 }
 
@@ -1691,873 +1634,84 @@ function showThemeError(message) {
   themeError.textContent = message || '';
 }
 
-function showThemeStatus(message) {
-  themeStatus.hidden = !message;
-  themeStatus.textContent = message || '';
+function showThemeModeError(message) {
+  themeModeError.hidden = !message;
+  themeModeError.textContent = message || '';
 }
 
-function clearThemeMessages() {
-  showThemeError('');
-  showThemeStatus('');
-}
-
-function closeThemeMenu() {
-  themeMenu.hidden = true;
-  themeMenu.innerHTML = '';
-  themeMenuEntryId = null;
-}
-
-function openThemeMenu(entry, anchor) {
-  if (themeMenuEntryId && sameId(themeMenuEntryId, entry.id)) {
-    closeThemeMenu();
-    return;
-  }
-  closeThemeMenu();
-  closeLangMenu();
-  const items = [];
-  if (isThemeEditable(entry.id)) {
-    items.push({
-      label: t('settings.theme.edit'),
-      action: () => editTheme(entry),
-    });
-  }
-  items.push({
-    label: t('settings.theme.fork'),
-    action: () => forkTheme(entry),
-  });
-  if (!entry.builtin) {
-    items.push({
-      label: t('common.delete'),
-      action: () => deleteThemeFlow(entry),
-      danger: true,
-    });
-  }
-  items.forEach((item) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `lang-menu-item${item.danger ? ' danger' : ''}`;
-    btn.setAttribute('role', 'menuitem');
-    btn.textContent = item.label;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeThemeMenu();
-      item.action();
-    });
-    themeMenu.append(btn);
-  });
-  themeMenu.hidden = false;
-  const rect = anchor.getBoundingClientRect();
-  const menuRect = themeMenu.getBoundingClientRect();
-  let left = rect.right - menuRect.width;
-  if (left < 8) left = 8;
-  let top = rect.bottom + 4;
-  if (top + menuRect.height > window.innerHeight - 8) {
-    top = rect.top - menuRect.height - 4;
-  }
-  if (top < 8) top = 8;
-  themeMenu.style.left = `${left}px`;
-  themeMenu.style.top = `${top}px`;
-  themeMenuEntryId = entry.id;
-}
-
-async function editTheme(entry) {
-  clearThemeMessages();
-  try {
-    await invoke('edit_theme', { id: entry.id });
-  } catch (err) {
-    showThemeError(String(err));
-  }
-}
-
-async function forkTheme(entry) {
-  clearThemeMessages();
-  try {
-    const info = await invoke('fork_theme', { id: entry.id });
-    showThemeStatus(t('settings.theme.forked', { name: info.name }));
-    await refreshThemesAndSettings();
-  } catch (err) {
-    showThemeError(String(err));
-  }
-}
-
-async function deleteThemeFlow(entry) {
-  clearThemeMessages();
-  const ok = await askConfirm({
-    title: t('settings.theme.delete_title'),
-    text: t('settings.theme.delete_text', { name: themeDisplayName(entry), id: entry.id }),
-    acceptLabel: t('common.delete'),
-  });
-  if (!ok) return;
-  try {
-    await invoke('delete_theme', { id: entry.id });
-    expandedThemeWarnings.delete(entry.id);
-    await refreshThemesAndSettings();
-  } catch (err) {
-    showThemeError(String(err));
-  }
-}
-
-async function createThemeTemplateFlow() {
-  clearThemeMessages();
-  try {
-    const info = await invoke('create_theme_template');
-    showThemeStatus(t('settings.theme.template_created', { id: info.id }));
-    await refreshThemesAndSettings();
-  } catch (err) {
-    showThemeError(String(err));
-  }
-}
-
-function themeWarningText(warning) {
-  const key =
-    warning.kind === 'invisible'
-      ? 'settings.theme.warning_invisible'
-      : 'settings.theme.warning_low_contrast';
-  return t(key, {
-    text: t(`settings.theme.${warning.text_token}`),
-    background: t(`settings.theme.${warning.background}`),
-  });
-}
-
-function themeWarningLines(entry) {
-  const lines = (entry.warnings || []).map(themeWarningText);
-  if (entry.missing?.length) {
-    lines.push(t('settings.theme.incomplete_short', { count: entry.missing.length }));
-  }
-  return lines;
-}
-
-function addThemeOption(entry) {
-  const item = document.createElement('div');
-  item.className = 'ui-lang-item';
-  const row = document.createElement('div');
-  row.className = 'ui-lang-row';
-  const choice = document.createElement('button');
-  choice.type = 'button';
-  choice.className = 'ui-lang-choice';
-  choice.setAttribute('role', 'radio');
-  const selected = sameId(state.theme, entry.id);
-  choice.setAttribute('aria-checked', String(selected));
-  choice.classList.toggle('selected', selected);
-  choice.dataset.id = entry.id;
-  const radio = document.createElement('span');
-  radio.className = 'ui-lang-radio';
-  radio.setAttribute('aria-hidden', 'true');
-  const swatch = document.createElement('span');
-  swatch.className = 'theme-swatch';
-  swatch.setAttribute('aria-hidden', 'true');
-  swatch.style.setProperty('--sw-bg', entry.colors?.bg_canvas || '#0d0c0b');
-  swatch.style.setProperty('--sw-surface', entry.colors?.bg_surface || '#161412');
-  swatch.style.setProperty('--sw-accent', entry.colors?.accent_solid || '#ff6214');
-  swatch.style.setProperty('--sw-text', entry.colors?.text_primary || '#f5f3f0');
-  const swSurface = document.createElement('span');
-  swSurface.className = 'theme-swatch-surface';
-  const swRow = document.createElement('span');
-  swRow.className = 'theme-swatch-row';
-  const swDot = document.createElement('span');
-  swDot.className = 'theme-swatch-dot';
-  const swLine = document.createElement('span');
-  swLine.className = 'theme-swatch-line';
-  swRow.append(swDot, swLine);
-  swatch.append(swSurface, swRow);
-  const nameEl = document.createElement('span');
-  nameEl.className = 'ui-lang-name';
-  const displayName = themeDisplayName(entry);
-  nameEl.textContent = displayName;
-  choice.append(radio, swatch, nameEl);
-  if (!entry.builtin) {
-    const idEl = document.createElement('span');
-    idEl.className = 'ui-lang-code';
-    idEl.textContent = entry.id;
-    choice.append(idEl);
-  } else {
-    const badge = document.createElement('span');
-    badge.className = 'ui-lang-badge';
-    badge.textContent = t('settings.theme.builtin');
-    choice.append(badge);
-  }
-  choice.addEventListener('click', () => selectTheme(entry.id));
-  row.append(choice);
-
-  const warnings = entry.warnings || [];
-  const missing = entry.missing || [];
-  if (warnings.length || missing.length) {
-    const warning = document.createElement('button');
-    warning.type = 'button';
-    warning.className = 'ui-lang-warning';
-    const lines = themeWarningLines(entry);
-    const summary = [];
-    if (warnings.length) {
-      summary.push(t('settings.theme.warnings_summary', { count: warnings.length }));
-    }
-    if (missing.length) {
-      summary.push(t('settings.theme.incomplete_short', { count: missing.length }));
-    }
-    warning.title = lines.join('\n');
-    warning.setAttribute('aria-label', summary.join('; '));
-    const expanded = expandedThemeWarnings.has(entry.id);
-    warning.setAttribute('aria-expanded', String(expanded));
-    warning.innerHTML = WARNING_ICON;
-    warning.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (expandedThemeWarnings.has(entry.id)) expandedThemeWarnings.delete(entry.id);
-      else expandedThemeWarnings.add(entry.id);
-      renderThemes();
-    });
-    row.append(warning);
-  }
-
-  const actions = document.createElement('button');
-  actions.type = 'button';
-  actions.className = 'ui-lang-action';
-  actions.title = t('settings.theme.menu_aria');
-  actions.setAttribute('aria-label', `${t('settings.theme.menu_aria')}: ${displayName}`);
-  actions.setAttribute('aria-haspopup', 'menu');
-  actions.innerHTML = MORE_ICON;
-  actions.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openThemeMenu(entry, actions);
-  });
-  row.append(actions);
-  item.append(row);
-
-  if ((warnings.length || missing.length) && expandedThemeWarnings.has(entry.id)) {
-    const details = document.createElement('div');
-    details.className = 'ui-lang-missing';
-    const heading = document.createElement('div');
-    heading.className = 'ui-lang-missing-title';
-    heading.textContent = [
-      warnings.length ? t('settings.theme.warnings_summary', { count: warnings.length }) : '',
-      missing.length ? t('settings.theme.incomplete_short', { count: missing.length }) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    details.append(heading);
-    if (warnings.length) {
-      const label = document.createElement('div');
-      label.className = 'ui-lang-missing-label';
-      label.textContent = t('settings.theme.warning_details');
-      const list = document.createElement('div');
-      list.className = 'ui-theme-warning-list';
-      warnings.forEach((warning) => {
-        const line = document.createElement('div');
-        line.className = 'ui-theme-warning-line';
-        line.textContent = themeWarningText(warning);
-        list.append(line);
-      });
-      details.append(label, list);
-    }
-    if (missing.length) {
-      const label = document.createElement('div');
-      label.className = 'ui-lang-missing-label';
-      label.textContent = t('settings.ui_language.incomplete_details');
-      const list = document.createElement('div');
-      list.className = 'ui-lang-missing-list';
-      missing.forEach((key) => {
-        const code = document.createElement('code');
-        code.textContent = key;
-        list.append(code);
-      });
-      details.append(label, list);
-    }
-    item.append(details);
-  }
-  themeList.append(item);
+async function loadThemeChoices() {
+  const list = await invoke('list_themes', { scheme: Theme.systemScheme() });
+  themes = Array.isArray(list) ? list : [];
 }
 
 function renderThemes() {
-  themeList.innerHTML = '';
-  themes.forEach((entry) => addThemeOption(entry));
-}
-
-function plainFontStack(value) {
-  return String(value || '')
-    .split(',')
-    .map((part) => {
-      let name = part.trim();
-      if (
-        name.length >= 2 &&
-        ((name.startsWith('"') && name.endsWith('"')) ||
-          (name.startsWith("'") && name.endsWith("'")))
-      ) {
-        name = name.slice(1, -1).trim();
-      }
-      return name;
-    })
-    .filter(Boolean)
-    .join(', ');
-}
-
-function expandHex6(value) {
-  let hex = String(value || '').trim().replace(/^#/, '').toLowerCase();
-  if (!/^[0-9a-f]+$/.test(hex)) return '#000000';
-  if (hex.length === 3 || hex.length === 4) {
-    hex = hex
-      .slice(0, 3)
-      .split('')
-      .map((c) => c + c)
-      .join('');
-  }
-  if (hex.length === 8) hex = hex.slice(0, 6);
-  return /^[0-9a-f]{6}$/.test(hex) ? `#${hex}` : '#000000';
-}
-
-const THEME_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const THEME_FONT_RE = /^[\p{L}\p{N} _.,'"-]+$/u;
-
-function themeDraftFromEntry(entry) {
-  return {
-    name: entry.name || 'Custom',
-    colors: Object.fromEntries(
-      THEME_COLOR_KEYS.map((key) => [key, entry.colors?.[key] || '#000000']),
-    ),
-    fonts: {
-      ui: plainFontStack(entry.font_ui),
-      code: plainFontStack(entry.font_code),
-      ui_size: Number(entry.ui_size),
-      code_size: Number(entry.code_size),
-    },
-    window: Object.fromEntries(
-      THEME_WINDOW_FIELDS.map((field) => [field.key, Number(entry.window?.[field.key])]),
-    ),
-    spacing: Object.fromEntries(
-      THEME_SPACING_FIELDS.map((field) => [field.key, Number(entry.spacing?.[field.key])]),
-    ),
-  };
-}
-
-function getThemeDraftValue(path) {
-  const [section, key] = path.split('.');
-  return themeDraft?.[section]?.[key];
-}
-
-function setThemeDraftValue(path, value) {
-  const [section, key] = path.split('.');
-  if (!themeDraft?.[section]) return;
-  themeDraft[section][key] = value;
-}
-
-function markThemeFieldInvalid(input, invalid) {
-  input.closest('.theme-field')?.classList.toggle('invalid', invalid);
-}
-
-function hasInvalidThemeFields() {
-  return Boolean(themeEditorForm.querySelector('.theme-field.invalid'));
-}
-
-function showThemeEditorError(message) {
-  themeEditorError.hidden = !message;
-  themeEditorError.textContent = message || '';
-}
-
-function renderThemeDraftWarnings(warnings, missing = []) {
-  if (!warnings.length && !missing.length) {
-    themeEditorWarnings.hidden = true;
-    themeEditorWarnings.innerHTML = '';
-    return;
-  }
-  themeEditorWarnings.hidden = false;
-  themeEditorWarnings.innerHTML = '';
-  const heading = document.createElement('div');
-  heading.className = 'ui-lang-missing-title';
-  heading.textContent = [
-    warnings.length ? t('settings.theme.warnings_summary', { count: warnings.length }) : '',
-    missing.length ? t('settings.theme.incomplete_short', { count: missing.length }) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  themeEditorWarnings.append(heading);
-  if (warnings.length) {
-    const label = document.createElement('div');
-    label.className = 'ui-lang-missing-label';
-    label.textContent = t('settings.theme.warning_details');
-    const list = document.createElement('div');
-    list.className = 'ui-theme-warning-list';
-    warnings.forEach((warning) => {
-      const line = document.createElement('div');
-      line.className = 'ui-theme-warning-line';
-      line.textContent = themeWarningText(warning);
-      list.append(line);
-    });
-    themeEditorWarnings.append(label, list);
-  }
-  if (missing.length) {
-    const label = document.createElement('div');
-    label.className = 'ui-lang-missing-label';
-    label.textContent = t('settings.ui_language.incomplete_details');
-    const list = document.createElement('div');
-    list.className = 'ui-lang-missing-list';
-    missing.forEach((key) => {
-      const code = document.createElement('code');
-      code.textContent = key;
-      list.append(code);
-    });
-    themeEditorWarnings.append(label, list);
-  }
-}
-
-function addThemeEditorSection(titleKey, builder) {
-  const section = document.createElement('div');
-  section.className = 'theme-editor-section';
-  const heading = document.createElement('h3');
-  heading.textContent = t(titleKey);
-  const grid = document.createElement('div');
-  grid.className = 'theme-editor-grid';
-  builder(grid);
-  section.append(heading, grid);
-  themeEditorForm.append(section);
-}
-
-function addThemeNumberField(grid, path, labelKey, min, max, step, wide = false) {
-  const field = document.createElement('div');
-  field.className = `theme-field${wide ? ' wide-field' : ''}`;
-  const label = document.createElement('label');
-  label.textContent = t(labelKey);
-  const inputId = `theme-field-${path.replace('.', '-')}`;
-  label.htmlFor = inputId;
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.id = inputId;
-  input.min = String(min);
-  input.max = String(max);
-  input.step = String(step);
-  input.value = String(getThemeDraftValue(path));
-  input.dataset.themeNumber = path;
-  field.append(label, input);
-  grid.append(field);
-}
-
-function buildThemeEditorForm() {
-  themeEditorForm.innerHTML = '';
-  if (!themeDraft) return;
-
-  addThemeEditorSection('settings.theme.colors_section', (grid) => {
-    THEME_COLOR_KEYS.forEach((key) => {
-      const field = document.createElement('div');
-      field.className = 'theme-field';
-      const label = document.createElement('label');
-      label.textContent = t(`settings.theme.fields.${key}`);
-      const textId = `theme-color-text-${key}`;
-      label.htmlFor = textId;
-      const row = document.createElement('div');
-      row.className = 'theme-color-row';
-      const picker = document.createElement('input');
-      picker.type = 'color';
-      picker.value = expandHex6(themeDraft.colors[key]);
-      picker.dataset.themeColorPicker = key;
-      picker.setAttribute('aria-label', label.textContent);
-      const text = document.createElement('input');
-      text.type = 'text';
-      text.id = textId;
-      text.maxLength = 9;
-      text.spellcheck = false;
-      text.autocomplete = 'off';
-      text.value = themeDraft.colors[key];
-      text.dataset.themeColor = key;
-      row.append(picker, text);
-      field.append(label, row);
-      grid.append(field);
-    });
-  });
-
-  addThemeEditorSection('settings.theme.fonts_section', (grid) => {
-    [
-      ['ui', 'font_ui'],
-      ['code', 'font_code'],
-    ].forEach(([key, labelKey]) => {
-      const field = document.createElement('div');
-      field.className = 'theme-field wide-field';
-      const label = document.createElement('label');
-      label.textContent = t(`settings.theme.fields.${labelKey}`);
-      const inputId = `theme-font-${key}`;
-      label.htmlFor = inputId;
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.id = inputId;
-      input.spellcheck = false;
-      input.autocomplete = 'off';
-      input.value = themeDraft.fonts[key];
-      input.dataset.themeFont = key;
-      field.append(label, input);
-      grid.append(field);
-    });
-    addThemeNumberField(
-      grid,
-      'fonts.ui_size',
-      'settings.theme.fields.ui_size',
-      10,
-      32,
-      0.5,
-    );
-    addThemeNumberField(
-      grid,
-      'fonts.code_size',
-      'settings.theme.fields.code_size',
-      9,
-      28,
-      0.5,
-    );
-  });
-
-  addThemeEditorSection('settings.theme.window_section', (grid) => {
-    THEME_WINDOW_FIELDS.forEach((field) => {
-      addThemeNumberField(
-        grid,
-        `window.${field.key}`,
-        `settings.theme.fields.${field.key}`,
-        field.min,
-        field.max,
-        field.step,
-      );
-    });
-  });
-
-  addThemeEditorSection('settings.theme.spacing_section', (grid) => {
-    THEME_SPACING_FIELDS.forEach((field) => {
-      addThemeNumberField(
-        grid,
-        `spacing.${field.key}`,
-        `settings.theme.fields.${field.key}`,
-        field.min,
-        field.max,
-        field.step,
-      );
-    });
+  themeList.replaceChildren();
+  themes.forEach((entry) => {
+    const selected = sameId(state.theme, entry.id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `theme-circle${selected ? ' selected' : ''}`;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(selected));
+    button.dataset.id = entry.id;
+    const name = themeDisplayName(entry);
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    const dot = document.createElement('span');
+    dot.className = 'theme-circle-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.setProperty('--sw-accent', entry.accent_solid || 'var(--accent-solid)');
+    button.append(dot);
+    button.addEventListener('click', () => selectTheme(entry.id));
+    themeList.append(button);
   });
 }
 
-function renderThemeEditor() {
-  const entry = themes.find((theme) => sameId(theme.id, state.theme));
-  if (!entry) {
-    themeEditor.hidden = true;
-    themeEditorReadonly.hidden = false;
-    themeChangeBar.hidden = true;
-    return;
-  }
-  const editable = isThemeEditable(entry.id);
-  if (editorThemeId !== entry.id) {
-    editorThemeId = entry.id;
-    if (editable) {
-      themeDraft = themeDraftFromEntry(entry);
-      themeSavedSnapshot = JSON.stringify(themeDraft);
-    } else {
-      themeDraft = null;
-      themeSavedSnapshot = '';
-    }
-    themeDirty = false;
-    themePreviewActive = false;
-    themeChangeBar.hidden = true;
-    showThemeEditorError('');
-  }
-  themeEditorReadonly.hidden = editable;
-  themeEditor.hidden = !editable;
-  themeEditorToolbar.hidden = !editable || !sameId(entry.id, 'builtin:custom');
-  themeChangeBar.hidden = !editable || !themeDirty;
-  if (!editable) {
-    themeEditorForm.innerHTML = '';
-    renderThemeDraftWarnings([]);
-    return;
-  }
-  if (!themeDraft) {
-    themeDraft = themeDraftFromEntry(entry);
-    themeSavedSnapshot = JSON.stringify(themeDraft);
-    themeDirty = false;
-  }
-  buildThemeEditorForm();
-  renderThemeDraftWarnings(themePreviewActive ? [] : entry.warnings || [], themePreviewActive ? [] : entry.missing || []);
-  if (themePreviewActive) {
-    const current = Theme.current;
-    if (current?.warnings) renderThemeDraftWarnings(current.warnings);
-  }
-}
-
-function syncThemeDirtyState() {
-  themeDirty = Boolean(
-    themeDraft && themeSavedSnapshot && JSON.stringify(themeDraft) !== themeSavedSnapshot,
-  );
-  renderThemeChangeBar();
-  if (themeDirty) {
-    if (!hasInvalidThemeFields()) scheduleThemePreview();
-  } else {
-    clearTimeout(themePreviewTimer);
-    clearThemePreview();
-  }
-}
-
-function renderThemeChangeBar() {
-  const entry = themes.find((theme) => sameId(theme.id, state.theme));
-  const editable = entry ? isThemeEditable(entry.id) : false;
-  themeChangeBar.hidden = !editable || !themeDirty;
-}
-
-function scheduleThemePreview() {
-  clearTimeout(themePreviewTimer);
-  themePreviewTimer = setTimeout(applyThemeDraftPreview, 90);
-}
-
-async function applyThemeDraftPreview() {
-  if (!themeDraft || !themeDirty || hasInvalidThemeFields()) return;
-  const content = JSON.stringify(themeDraft);
-  const seq = ++themePreviewSeq;
-  try {
-    const resolved = await invoke('preview_theme', { content });
-    if (seq !== themePreviewSeq) return;
-    themePreviewActive = true;
-    Theme.apply(resolved);
-    renderThemeDraftWarnings(resolved.warnings || []);
-  } catch (err) {
-    if (seq !== themePreviewSeq) return;
-    showThemeEditorError(String(err));
-  }
-}
-
-async function clearThemePreview() {
-  if (!themePreviewActive) return;
-  const seq = ++themePreviewSeq;
-  try {
-    const resolved = await invoke('discard_theme_preview');
-    if (seq !== themePreviewSeq) return;
-    Theme.apply(resolved);
-    renderThemeDraftWarnings(resolved.warnings || []);
-  } catch {}
-  if (seq === themePreviewSeq) themePreviewActive = false;
-}
-
-function handleThemeEditorInput(e) {
-  if (!themeDraft) return;
-  const el = e.target;
-  if (!(el instanceof HTMLInputElement)) return;
-  if (el.dataset.themeColorPicker) {
-    const key = el.dataset.themeColorPicker;
-    const text = themeEditorForm.querySelector(`[data-theme-color="${key}"]`);
-    if (!text) return;
-    const alphaMatch = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(text.value.trim());
-    const value = `${el.value}${alphaMatch ? alphaMatch[1] : ''}`.toLowerCase();
-    text.value = value;
-    themeDraft.colors[key] = value;
-    markThemeFieldInvalid(el, false);
-  } else if (el.dataset.themeColor) {
-    const key = el.dataset.themeColor;
-    const value = el.value.trim();
-    const valid = THEME_HEX_RE.test(value);
-    markThemeFieldInvalid(el, !valid);
-    if (valid) {
-      themeDraft.colors[key] = value.toLowerCase();
-      const picker = themeEditorForm.querySelector(`[data-theme-color-picker="${key}"]`);
-      if (picker) picker.value = expandHex6(value);
-    }
-  } else if (el.dataset.themeFont) {
-    const value = el.value.trim();
-    const valid = value.length > 0 && THEME_FONT_RE.test(value);
-    markThemeFieldInvalid(el, !valid);
-    if (valid) themeDraft.fonts[el.dataset.themeFont] = value;
-  } else if (el.dataset.themeNumber) {
-    const path = el.dataset.themeNumber;
-    const number = Number(el.value);
-    const min = Number(el.min);
-    const max = Number(el.max);
-    const valid =
-      el.value.trim() !== '' &&
-      Number.isFinite(number) &&
-      number >= min &&
-      number <= max;
-    markThemeFieldInvalid(el, !valid);
-    if (valid) setThemeDraftValue(path, number);
-  } else {
-    return;
-  }
-  const invalid = hasInvalidThemeFields();
-  showThemeEditorError(invalid ? t('settings.theme.invalid_fields') : '');
-  syncThemeDirtyState();
-}
-
-function resetThemeEditorState() {
-  clearTimeout(themePreviewTimer);
-  themePreviewSeq += 1;
-  editorThemeId = null;
-  themeDraft = null;
-  themeSavedSnapshot = '';
-  themeDirty = false;
-  themePreviewActive = false;
-  themeChangeBar.hidden = true;
-}
-
-async function saveThemeDraft() {
-  if (!themeDraft || !editorThemeId) return false;
-  if (hasInvalidThemeFields()) {
-    showThemeEditorError(t('settings.theme.invalid_fields'));
-    return false;
-  }
-  showThemeEditorError('');
-  const name = themeDraft.name;
-  try {
-    const info = await invoke('save_theme', {
-      id: editorThemeId,
-      content: JSON.stringify(themeDraft),
-    });
-    resetThemeEditorState();
-    await refreshThemesAndSettings();
-    showThemeStatus(t('settings.theme.saved', { name: themeDisplayName({ id: info.id, name: info.name || name }) }));
-    return true;
-  } catch (err) {
-    showThemeEditorError(String(err));
-    return false;
-  }
-}
-
-async function discardThemeDraft() {
-  clearTimeout(themePreviewTimer);
-  themePreviewSeq += 1;
-  if (themePreviewActive) {
-    try {
-      const resolved = await invoke('discard_theme_preview');
-      Theme.apply(resolved);
-    } catch {}
-  }
-  themePreviewActive = false;
-  const entry = themes.find((theme) => sameId(theme.id, state.theme));
-  if (entry && isThemeEditable(entry.id)) {
-    themeDraft = themeDraftFromEntry(entry);
-    themeSavedSnapshot = JSON.stringify(themeDraft);
-  }
-  themeDirty = false;
-  showThemeEditorError('');
-  renderThemeEditor();
-}
-
-function resetCustomThemeDraft() {
-  if (!themeDraft || !sameId(editorThemeId, 'builtin:custom')) return;
-  const dark = themes.find((theme) => sameId(theme.id, 'builtin:dark'));
-  if (!dark) return;
-  const draft = themeDraftFromEntry(dark);
-  draft.name = 'Custom';
-  themeDraft = draft;
-  showThemeEditorError('');
-  buildThemeEditorForm();
-  renderThemeDraftWarnings(dark.warnings || [], dark.missing || []);
-  syncThemeDirtyState();
-}
-
-async function resolveUnsavedTheme() {
-  if (!themeDirty) return true;
-  const entry = themes.find((theme) => sameId(theme.id, state.theme));
-  const choice = await askUnsaved({
-    title: t('settings.theme.unsaved_title'),
-    text: t('settings.theme.unsaved_text', { name: entry ? themeDisplayName(entry) : '' }),
-    acceptLabel: t('settings.theme.save'),
-    secondaryLabel: t('settings.theme.unsaved_discard'),
+function renderThemeMode() {
+  themeModeButtons.forEach((btn) => {
+    const active = sameId(btn.dataset.themeMode, state.themeMode);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
-  if (choice === 'save') return saveThemeDraft();
-  if (choice === 'discard') {
-    await discardThemeDraft();
-    return true;
-  }
-  return false;
+}
+
+async function syncThemeAfterChange() {
+  await Theme.load();
+  await loadThemeChoices();
+  renderThemes();
+  renderThemeMode();
 }
 
 async function selectTheme(id) {
   const target = themes.find((theme) => sameId(theme.id, id))?.id || id;
   if (sameId(target, state.theme)) return;
-  if (!(await resolveUnsavedTheme())) return;
-  if (themePreviewActive) await discardThemeDraft();
-  clearThemeMessages();
+  showThemeError('');
   try {
     await invoke('set_theme', { id: target });
     state.theme = target;
-    resetThemeEditorState();
-    await Theme.load();
-    renderThemes();
-    renderThemeEditor();
+    await syncThemeAfterChange();
   } catch (err) {
     showThemeError(String(err));
-    await refreshThemesAndSettings();
   }
 }
 
-async function refreshThemesAndSettings() {
+async function selectThemeMode(mode) {
+  const target = sameId(mode, 'light') ? 'light' : sameId(mode, 'dark') ? 'dark' : 'auto';
+  if (sameId(target, state.themeMode)) return;
+  showThemeModeError('');
   try {
-    const [list, settings] = await Promise.all([
-      invoke('list_themes'),
-      invoke('get_settings'),
-    ]);
-    themes = Array.isArray(list) ? list : [];
-    state.theme = settings.theme || 'builtin:dark';
+    await invoke('set_theme_mode', { mode: target });
+    state.themeMode = target;
+    await syncThemeAfterChange();
   } catch (err) {
-    console.error('Не удалось загрузить список тем:', err);
+    showThemeModeError(String(err));
   }
-  try {
-    await Theme.load();
-  } catch (err) {
-    console.error('Не удалось загрузить тему интерфейса:', err);
-  }
-  renderThemes();
-  renderThemeEditor();
-}
-
-async function handleDroppedThemeFiles(files) {
-  clearThemeMessages();
-  const dropped = [...files];
-  if (!dropped.length) return;
-  let added = null;
-  for (const file of dropped) {
-    let content;
-    try {
-      content = await file.text();
-    } catch (err) {
-      showThemeError(String(err));
-      return;
-    }
-    let id = '';
-    try {
-      id = await invoke('theme_file_id', { filename: file.name });
-    } catch {}
-    const existing = themes.find((theme) => !theme.builtin && sameId(theme.id, id));
-    let overwrite = false;
-    if (existing) {
-      const ok = await askConfirm({
-        title: t('settings.theme.replace_title'),
-        text: t('settings.theme.replace_text', {
-          id: existing.id,
-          name: themeDisplayName(existing),
-        }),
-        acceptLabel: t('common.replace'),
-      });
-      if (!ok) continue;
-      overwrite = true;
-    }
-    try {
-      added = await invoke('add_theme', {
-        content,
-        filename: file.name,
-        overwrite,
-      });
-    } catch (err) {
-      showThemeError(String(err));
-      return;
-    }
-  }
-  if (added) showThemeStatus(t('settings.theme.added', { name: themeDisplayName(added) }));
-  await refreshThemesAndSettings();
 }
 
 function setupThemeControls() {
-  openThemeFolder.addEventListener('click', () => {
-    invoke('open_themes_folder').catch((err) => showThemeError(String(err)));
+  themeModeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => selectThemeMode(btn.dataset.themeMode));
   });
-  createThemeTemplate.addEventListener('click', createThemeTemplateFlow);
-  themeSaveBtn.addEventListener('click', () => saveThemeDraft());
-  themeDiscardBtn.addEventListener('click', () => discardThemeDraft());
-  themeResetBtn.addEventListener('click', resetCustomThemeDraft);
-  themeEditorForm.addEventListener('input', handleThemeEditorInput);
-  themeEditorForm.addEventListener('change', handleThemeEditorInput);
-  document.addEventListener('mousedown', (e) => {
-    if (themeMenu.hidden) return;
-    if (themeMenu.contains(e.target) || themeList.contains(e.target.closest('.ui-lang-action'))) return;
-    closeThemeMenu();
-  });
-  window.addEventListener('scroll', closeThemeMenu, true);
-  window.addEventListener('resize', closeThemeMenu);
-  setupDropZone(themeDrop, handleDroppedThemeFiles);
 }
 
 // ---------- Providers & models ----------
@@ -4757,20 +3911,8 @@ async function requestCloseSettings() {
     return;
   }
   if (systemPromptDirty) await saveSystemPrompt();
-  if (!(await resolveUnsavedTheme())) return;
   allowSettingsClose = true;
   settingsWindow.close();
-}
-
-if (typeof settingsWindow.onCloseRequested === 'function') {
-  settingsWindow.onCloseRequested(async (event) => {
-    if (allowSettingsClose || !themeDirty) return;
-    event.preventDefault();
-    if (await resolveUnsavedTheme()) {
-      allowSettingsClose = true;
-      settingsWindow.close();
-    }
-  });
 }
 
 document.getElementById('close').addEventListener('click', requestCloseSettings);
@@ -4788,13 +3930,6 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       finishConfirm(false);
-    }
-    return;
-  }
-  if (!themeMenu.hidden) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeThemeMenu();
     }
     return;
   }
@@ -4830,7 +3965,7 @@ async function load() {
     const [settings, list, themeInfos, providerData] = await Promise.all([
       invoke('get_settings'),
       invoke('list_languages'),
-      invoke('list_themes'),
+      invoke('list_themes', { scheme: Theme.systemScheme() }),
       invoke('get_providers'),
     ]);
     if (providerData && Array.isArray(providerData.providers)) {
@@ -4869,7 +4004,8 @@ async function load() {
       screenshotRegionHotkey: settings.screenshot_region_hotkey || 'Ctrl+Shift+S',
       voiceHotkeyEnabled: settings.voice_hotkey_enabled !== false,
       uiLanguage: settings.ui_language || '',
-      theme: settings.theme || 'builtin:dark',
+      theme: settings.theme || 'orange',
+      themeMode: settings.theme_mode || 'auto',
       autostart: settings.autostart === true,
       animationsLevel: Number.isFinite(Number(settings.animations_level))
         ? Math.min(3, Math.max(0, Math.round(Number(settings.animations_level))))
@@ -4906,6 +4042,7 @@ async function load() {
     console.error('Failed to load animation settings:', err);
   }
   await reloadLanguage();
+  renderThemeMode();
 }
 
 buildVoiceLanguages();

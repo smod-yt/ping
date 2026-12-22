@@ -2541,11 +2541,6 @@ listen('ping:error', (event) => {
 
 listen('ping:reset', (event) => reset(event && event.payload));
 listen('ping:settings', syncSettings);
-listen('ping:theme', (event) => {
-  Theme.apply(event.payload);
-  resizeInput();
-  scheduleHeight();
-});
 
 listen('ping:closing', (event) => {
   stopListening();
