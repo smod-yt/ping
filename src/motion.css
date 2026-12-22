@@ -124,6 +124,7 @@
   ):hover,
 :root[data-motion-controls="off"] button:active {
   transform: none !important;
+  scale: none !important;
 }
 
 :root[data-motion-stream="off"] :is(
@@ -331,17 +332,60 @@
 
 /* ---------- Balanced / maximum: popup menus ---------- */
 
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 :root[data-motion="balanced"][data-motion-controls="on"] body:not(.menu-ready) .menu-card:not([hidden]),
 :root[data-motion="max"][data-motion-controls="on"] body:not(.menu-ready) .menu-card:not([hidden]) {
   opacity: 0;
+  transform: scale(0.92);
 }
 
 :root[data-motion="balanced"][data-motion-controls="on"] body.menu-ready .menu-card:not([hidden]) {
-  animation: fade-in 0.16s ease both;
+  transform-origin: center;
+  animation: menu-pop 0.16s var(--motion-ease) both;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] body.menu-ready .menu-card:not([hidden]) {
-  animation: fade-in 0.2s ease both;
+  transform-origin: center;
+  animation: menu-pop 0.2s var(--motion-ease) both;
+}
+
+/* ---------- Balanced / maximum: custom tooltips and select menus ---------- */
+
+:root[data-motion="balanced"][data-motion-controls="on"] .ui-tooltip:not([hidden]) {
+  animation: fade-in 0.12s ease both;
+}
+
+:root[data-motion="max"][data-motion-controls="on"] .ui-tooltip:not([hidden]) {
+  animation: fade-in 0.16s ease both;
+}
+
+@keyframes select-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+:root[data-motion="balanced"][data-motion-controls="on"] .ui-select-menu:not([hidden]) {
+  animation: select-pop 0.14s var(--motion-ease) both;
+}
+
+:root[data-motion="max"][data-motion-controls="on"] .ui-select-menu:not([hidden]) {
+  animation: select-pop 0.18s var(--motion-ease) both;
 }
 
 /* ---------- Balanced / maximum: settings switching ---------- */
@@ -414,7 +458,8 @@
     color 0.14s ease,
     background-color 0.14s ease,
     border-color 0.14s ease,
-    opacity 0.14s ease;
+    opacity 0.14s ease,
+    scale 0.12s ease;
 }
 
 :root[data-motion="max"][data-motion-controls="on"] button,
@@ -423,7 +468,12 @@
     color 0.16s ease,
     background-color 0.16s ease,
     border-color 0.16s ease,
-    opacity 0.16s ease;
+    opacity 0.16s ease,
+    scale 0.14s ease;
+}
+
+:root:is([data-motion="balanced"], [data-motion="max"])[data-motion-controls="on"] button:not(:disabled):active {
+  scale: 0.96;
 }
 
 /* ---------- OS reduced motion ---------- */
@@ -435,6 +485,13 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  button:active,
+  .ui-lang-choice:active,
+  .ob-lang-choice:active,
+  .ob-theme-card:active {
+    scale: none !important;
   }
 
   .ob-signal .sig-arc,

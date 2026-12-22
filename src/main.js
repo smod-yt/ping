@@ -1775,7 +1775,6 @@ function renderWebSearch() {
     chip.dataset.sourceIndex = String(index);
     chip.href = source.url;
     chip.rel = 'noreferrer';
-    chip.title = source.title ? `${source.title} — ${source.url}` : source.url;
     chip.style.setProperty('--chip-i', String(index));
     const icon = document.createElement('span');
     icon.className = 'source-chip-icon';

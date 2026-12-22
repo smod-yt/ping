@@ -1,0 +1,310 @@
+/* Custom tooltips and select dropdowns shared by every window. */
+
+.ui-tooltip,
+.ui-tooltip-card {
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-surface-elevated);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    0 6px 14px rgba(0, 0, 0, 0.24);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ui-tooltip {
+  position: fixed;
+  z-index: 2000;
+  max-width: min(280px, calc(100vw - 16px));
+  pointer-events: none;
+}
+
+:root[data-scheme="light"] :is(.ui-tooltip, .ui-tooltip-card) {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 6px 14px rgba(0, 0, 0, 0.12);
+}
+
+.ui-tooltip[hidden] {
+  display: none;
+}
+
+select.ui-select-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  clip-path: inset(50%) !important;
+}
+
+.ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.ui-select[hidden] {
+  display: none;
+}
+
+.ui-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ui-select-trigger:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+}
+
+.ui-select-trigger:focus-visible,
+.ui-select.open .ui-select-trigger {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 1px var(--accent-solid);
+}
+
+.ui-select-trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-select-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.ui-select.open .ui-select-chevron {
+  transform: rotate(180deg);
+}
+
+.ui-select-menu {
+  position: fixed;
+  z-index: 1500;
+  box-sizing: border-box;
+  padding: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface-elevated);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    0 8px 18px rgba(0, 0, 0, 0.28);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: calc(13px * var(--ui-scale, 1));
+  line-height: 1.35;
+}
+
+:root[data-scheme="light"] .ui-select-menu {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 8px 18px rgba(0, 0, 0, 0.12);
+}
+
+.ui-select-menu[hidden] {
+  display: none;
+}
+
+.ui-select-menu::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ui-select-menu::-webkit-scrollbar-track,
+.ui-select-menu::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.ui-select-menu::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.ui-select-menu::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.ui-select-group {
+  padding: 6px 8px 3px;
+  color: var(--text-muted);
+  font-size: calc(11px * var(--ui-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ui-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-select-option:hover,
+.ui-select-option.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.ui-select-option[aria-selected="true"] {
+  color: var(--accent-solid);
+  font-weight: 500;
+}
+
+.ui-select-option:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ui-select-option-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Settings fields */
+
+.field .ui-select {
+  width: fit-content;
+  min-width: 150px;
+}
+
+.provider-card .field .ui-select,
+.provider-card .field select {
+  width: 100%;
+}
+
+.provider-card .field .ui-select-trigger {
+  background: var(--bg-canvas);
+}
+
+.provider-card .field .ui-select-trigger:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+}
+
+/* Onboarding fields */
+
+.ob-field .ui-select {
+  width: 100%;
+}
+
+.ob-field .ui-select-trigger {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+}
+
+.ob-field .ui-select-trigger:hover:not(:disabled) {
+  background: var(--bg-surface-elevated);
+}
+
+.ob-field .ui-select-trigger:focus-visible,
+.ob-field .ui-select.open .ui-select-trigger {
+  border-color: var(--accent-solid);
+  box-shadow: 0 0 0 1px var(--accent-solid);
+}
+
+/* Quick settings menu fields */
+
+.quick-field .ui-select {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.quick-field .ui-select-trigger {
+  height: 22px;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(13px * var(--ui-scale, 1));
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.quick-field .ui-select-trigger:hover:not(:disabled) {
+  background: transparent;
+}
+
+.quick-field .ui-select-trigger:focus-visible,
+.quick-field .ui-select.open .ui-select-trigger {
+  border-color: transparent;
+  box-shadow: none;
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+.quick-select-wrap:has(.ui-select) > .quick-select-chevron {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-select-trigger,
+  .ui-select-chevron {
+    transition: none;
+  }
+}

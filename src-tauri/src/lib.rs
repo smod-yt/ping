@@ -878,6 +878,18 @@ impl Default for MenuAnchor {
 #[derive(Default)]
 struct MenuState(Mutex<Option<(String, MenuAnchor)>>);
 
+#[derive(Clone, Copy, Default)]
+struct TooltipRect {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+}
+
+// Text and anchor (CSS px in the main window) of the floating tooltip window.
+#[derive(Default)]
+struct TooltipState(Mutex<Option<(String, TooltipRect)>>);
+
 // 0 = not closing; otherwise the token of the close animation in progress.
 #[derive(Default)]
 struct Closing(AtomicU64);
@@ -3485,6 +3497,7 @@ fn close_window(app: &AppHandle) {
     if !window.is_visible().unwrap_or(false) {
         return;
     }
+    hide_tooltip_window(app);
     bump_generation(app);
     let token = app.state::<Closing>().0.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = window.emit("ping:closing", token);
@@ -3964,7 +3977,170 @@ fn menu_is_open(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+fn hide_tooltip_window(app: &AppHandle) {
+    if let Ok(mut guard) = app.state::<TooltipState>().0.lock() {
+        *guard = None;
+    }
+    if let Some(window) = app.get_webview_window("tooltip") {
+        hide_no_activate(&window);
+    }
+}
+
+#[tauri::command]
+fn hide_tooltip(app: AppHandle) {
+    hide_tooltip_window(&app);
+}
+
+#[tauri::command]
+async fn show_tooltip(
+    app: AppHandle,
+    text: String,
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() || text.chars().count() > 400 {
+        hide_tooltip_window(&app);
+        return Ok(());
+    }
+    let clean = |value: f64, fallback: f64| {
+        if value.is_finite() {
+            value.max(0.0)
+        } else {
+            fallback
+        }
+    };
+    let rect = TooltipRect {
+        left: clean(left, 0.0),
+        top: clean(top, 0.0),
+        width: clean(width, 1.0),
+        height: clean(height, 1.0),
+    };
+    {
+        let state = app.state::<TooltipState>();
+        let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+        *guard = Some((text, rect));
+    }
+    if let Some(window) = app.get_webview_window("tooltip") {
+        hide_no_activate(&window);
+        let _ = window.emit("ping:tooltip-show", ());
+        return Ok(());
+    }
+    let built = tauri::WebviewWindowBuilder::new(
+        &app,
+        "tooltip",
+        tauri::WebviewUrl::App("tooltip.html".into()),
+    )
+    .title("Ping Tooltip")
+    .inner_size(320.0, 80.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .visible(false)
+    .build();
+    match built {
+        Ok(window) => {
+            make_no_activate(&window);
+            Ok(())
+        }
+        Err(err) => {
+            if let Ok(mut guard) = app.state::<TooltipState>().0.lock() {
+                *guard = None;
+            }
+            Err(format!("tooltip: {err}"))
+        }
+    }
+}
+
+#[tauri::command]
+fn get_tooltip(app: AppHandle) -> Result<String, String> {
+    app.state::<TooltipState>()
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .map(|(text, _)| text.clone())
+        .ok_or_else(|| "no tooltip".to_string())
+}
+
+#[tauri::command]
+fn tooltip_ready(
+    app: AppHandle,
+    window: WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    if window.label() != "tooltip" {
+        return Ok(());
+    }
+    let Some((_, rect)) = app
+        .state::<TooltipState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+    else {
+        return Ok(());
+    };
+    let Some(main) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let w = if width.is_finite() {
+        width.clamp(40.0, 400.0)
+    } else {
+        200.0
+    };
+    let h = if height.is_finite() {
+        height.clamp(20.0, 300.0)
+    } else {
+        40.0
+    };
+    let scale = main.scale_factor().unwrap_or(1.0);
+    let Ok(mpos) = main.outer_position() else {
+        return Ok(());
+    };
+    let w_px = (w * scale).round().max(1.0) as u32;
+    let h_px = (h * scale).round().max(1.0) as u32;
+    let gap = (8.0 * scale).round() as i32;
+    // Transparent padding inside the tooltip window keeps the card shadow unclipped.
+    let pad = (10.0 * scale).round() as i32;
+    let anchor_cx = mpos.x + ((rect.left + rect.width / 2.0) * scale).round() as i32;
+    let anchor_top = mpos.y + (rect.top * scale).round() as i32;
+    let anchor_bottom = mpos.y + ((rect.top + rect.height) * scale).round() as i32;
+    let mut x = anchor_cx - w_px as i32 / 2;
+    let mut y = anchor_top - h_px as i32 - gap + pad;
+    if let Ok(Some(monitor)) = main.current_monitor() {
+        let work = monitor.work_area();
+        let margin = (6.0 * scale).round() as i32;
+        let min_x = work.position.x + margin;
+        let max_x = (work.position.x + work.size.width as i32 - w_px as i32 - margin).max(min_x);
+        let min_y = work.position.y + margin;
+        let max_y = (work.position.y + work.size.height as i32 - h_px as i32 - margin).max(min_y);
+        let work_bottom = work.position.y + work.size.height as i32 - margin;
+        if y < min_y {
+            let below = anchor_bottom + gap - pad;
+            if below + h_px as i32 <= work_bottom {
+                y = below;
+            } else {
+                y = min_y;
+            }
+        }
+        x = x.clamp(min_x, max_x);
+        y = y.clamp(min_y, max_y);
+    }
+    apply_window_bounds(&window, x, y, w_px, h_px)?;
+    show_no_activate(&window);
+    Ok(())
+}
+
 fn close_menu_windows(app: &AppHandle) {
+    hide_tooltip_window(app);
     let had_current = app
         .state::<MenuState>()
         .0
@@ -5693,6 +5869,7 @@ pub fn run() {
         .manage(DialogOpen::default())
         .manage(ScreenshotState::default())
         .manage(MenuState::default())
+        .manage(TooltipState::default())
         .manage(Closing::default())
         .manage(HotkeyState::default())
         .manage(AutoContextEpoch::default())
@@ -5942,6 +6119,10 @@ pub fn run() {
             toggle_menu,
             menu_ready,
             close_menu,
+            show_tooltip,
+            hide_tooltip,
+            get_tooltip,
+            tooltip_ready,
             take_screenshot,
             open_screenshot_overlay,
             get_screenshot_background,

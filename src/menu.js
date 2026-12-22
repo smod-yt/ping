@@ -51,6 +51,7 @@ function closeMenu() {
 }
 
 document.addEventListener('pointerdown', (e) => {
+  if (e.target instanceof Element && e.target.closest('.ui-select-menu')) return;
   const card = activeCard();
   if (!card || card.hidden || card.contains(e.target)) return;
   closeMenu();
@@ -256,8 +257,12 @@ attachMenu.addEventListener('click', async (e) => {
 // ---------- Quick settings menu ----------
 
 function setDisabledTitle(el, disabled) {
-  if (disabled) el.title = t('main.quick_unavailable');
-  else el.removeAttribute('title');
+  const target = el.closest('.quick-field, .quick-switch') || el;
+  if (disabled) target.setAttribute('data-tooltip', t('main.quick_unavailable'));
+  else {
+    target.removeAttribute('data-tooltip');
+    target.removeAttribute('title');
+  }
 }
 
 function reasoningLevelsFor(model) {
