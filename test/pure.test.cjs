@@ -5,6 +5,7 @@ const {
   parseHeadersText,
   linkCitations,
   formatContextBlock,
+  formatContextTooltip,
   screenshotHotkeyPlan,
 } = require('../src/pure.js');
 
@@ -95,6 +96,43 @@ test('formatContextBlock builds the context block and skips empty context', () =
   assert.equal(
     formatContextBlock({ windowTitle: '', processName: 'chrome.exe' }, labels),
     ['User context:', 'Active window:', '- Process name: chrome.exe'].join('\n'),
+  );
+});
+
+test('formatContextTooltip shows context details and clips long text', () => {
+  const labels = {
+    selected: 'Selected text: {text}',
+    selectedLabel: 'Selected text',
+    activeWindow: 'Active window:',
+    windowTitle: '- Window title: {title}',
+    processName: '- Process name: {name}',
+  };
+  assert.equal(
+    formatContextTooltip({ contextType: 'selected', text: '  hello\nworld  ' }, labels),
+    'Selected text: hello world',
+  );
+  assert.equal(
+    formatContextTooltip({ contextType: 'selected', text: 'abcde' }, labels, 4),
+    'Selected text: abc…',
+  );
+  assert.equal(
+    formatContextTooltip({ contextType: 'selected', text: 'abcde' }, labels, 5),
+    'Selected text: abcde',
+  );
+  assert.equal(
+    formatContextTooltip({ contextType: 'selected', text: '' }, labels),
+    'Selected text',
+  );
+  assert.equal(
+    formatContextTooltip(
+      { contextType: 'window', windowTitle: 'Doc', processName: 'notepad.exe' },
+      labels,
+    ),
+    ['Active window:', '- Window title: Doc', '- Process name: notepad.exe'].join('\n'),
+  );
+  assert.equal(
+    formatContextTooltip({ contextType: 'window', processName: 'chrome.exe' }, labels),
+    ['Active window:', '- Process name: chrome.exe'].join('\n'),
   );
 });
 

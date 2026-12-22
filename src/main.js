@@ -65,7 +65,13 @@ const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 
 const t = I18n.t;
-const { evaluateExpression, linkCitations, formatContextBlock, screenshotHotkeyPlan } = window.PingPure;
+const {
+  evaluateExpression,
+  linkCitations,
+  formatContextBlock,
+  formatContextTooltip,
+  screenshotHotkeyPlan,
+} = window.PingPure;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
 
 let calculatorOn = true;
@@ -258,7 +264,7 @@ function renderAttachments() {
           : t('main.context_active_window');
       el = document.createElement('div');
       el.className = 'attachment-chip auto-context context-only';
-      el.title = label;
+      el.title = contextTooltip(att);
       el.setAttribute('aria-label', label);
       const icon = document.createElement('span');
       icon.className = 'context-chip-icon';
@@ -411,6 +417,16 @@ function addAttachmentData(payload) {
   renderAttachments();
   disarmClose();
   syncProtected();
+}
+
+function contextTooltip(att) {
+  return formatContextTooltip(att, {
+    selected: t('context.selected_text'),
+    selectedLabel: t('main.context_selected_text'),
+    activeWindow: t('context.active_window'),
+    windowTitle: t('context.window_title'),
+    processName: t('context.process_name'),
+  });
 }
 
 function addContextAttachment(entry) {
@@ -2077,7 +2093,7 @@ async function send() {
           : t('main.context_active_window');
       const chip = document.createElement('span');
       chip.className = 'prompt-file auto-context context-file';
-      chip.title = label;
+      chip.title = contextTooltip(att);
       chip.setAttribute('aria-label', label);
       const icon = document.createElement('span');
       icon.className = 'prompt-context-icon';

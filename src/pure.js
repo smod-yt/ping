@@ -150,6 +150,26 @@
     return [labels.header, ...lines].join('\n');
   }
 
+  // Builds the hover tooltip for a selected-text or active-window context chip; long values are clipped.
+  function formatContextTooltip(att, labels, maxLength = 150) {
+    const clip = (value) => {
+      const clean = String(value || '').replace(/\s+/g, ' ').trim();
+      const chars = Array.from(clean);
+      if (chars.length <= maxLength) return clean;
+      return `${chars.slice(0, maxLength - 1).join('').trimEnd()}…`;
+    };
+    if (att?.contextType === 'selected') {
+      const text = clip(att.text);
+      return text ? labels.selected.replace('{text}', text) : labels.selectedLabel;
+    }
+    const lines = [labels.activeWindow];
+    const title = clip(att?.windowTitle);
+    const processName = clip(att?.processName);
+    if (title) lines.push(labels.windowTitle.replace('{title}', title));
+    if (processName) lines.push(labels.processName.replace('{name}', processName));
+    return lines.join('\n');
+  }
+
   // Decides how a screenshot hotkey should update the pending screenshot attachment(s).
   function screenshotHotkeyPlan(attachments, action) {
     const hasScreenshot = attachments.some((att) => att && att.isScreenshot);
@@ -158,5 +178,12 @@
     return { remove: false, add: true };
   }
 
-  return { evaluateExpression, parseHeadersText, linkCitations, formatContextBlock, screenshotHotkeyPlan };
+  return {
+    evaluateExpression,
+    parseHeadersText,
+    linkCitations,
+    formatContextBlock,
+    formatContextTooltip,
+    screenshotHotkeyPlan,
+  };
 });
