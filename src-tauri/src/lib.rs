@@ -4163,13 +4163,12 @@ trait BoundsWindow {
 
 // Tao keeps WS_CAPTION/WS_SYSMENU on borderless windows and restores them on every
 // flag update; DWM then paints the native caption inside the transparent shadow margin.
+// Disabling DWM non-client rendering keeps the style tao expects while the caption is not drawn.
 #[cfg(windows)]
 fn strip_native_frame<W: BoundsWindow>(window: &W) {
     use std::ffi::c_void;
     #[link(name = "user32")]
     extern "system" {
-        fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
-        fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
         fn SetWindowPos(
             hwnd: *mut c_void,
             hwnd_after: *mut c_void,
@@ -4186,16 +4185,23 @@ fn strip_native_frame<W: BoundsWindow>(window: &W) {
             flags: u32,
         ) -> i32;
     }
-    const GWL_STYLE: i32 = -16;
-    const GWL_EXSTYLE: i32 = -20;
-    const WS_CAPTION: isize = 0x00C0_0000;
-    const WS_THICKFRAME: isize = 0x0004_0000;
-    const WS_SYSMENU: isize = 0x0008_0000;
-    const WS_MINIMIZEBOX: isize = 0x0002_0000;
-    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
-    const WS_EX_WINDOWEDGE: isize = 0x0000_0100;
-    const FRAME_MASK: isize =
-        WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmGetWindowAttribute(
+            hwnd: *mut c_void,
+            attr: u32,
+            value: *mut c_void,
+            size: u32,
+        ) -> i32;
+        fn DwmSetWindowAttribute(
+            hwnd: *mut c_void,
+            attr: u32,
+            value: *const c_void,
+            size: u32,
+        ) -> i32;
+    }
+    const DWMWA_NCRENDERING_POLICY: u32 = 2;
+    const DWMNCRP_DISABLED: i32 = 2;
     const SWP_NOSIZE: u32 = 0x0001;
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOZORDER: u32 = 0x0004;
@@ -4205,24 +4211,28 @@ fn strip_native_frame<W: BoundsWindow>(window: &W) {
     const RDW_ERASE: u32 = 0x0004;
     const RDW_ALLCHILDREN: u32 = 0x0080;
     const RDW_UPDATENOW: u32 = 0x0100;
-    const RDW_FRAME: u32 = 0x0400;
     let Some(hwnd) = window.bounds_hwnd() else {
         return;
     };
     unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let next_style = style & !FRAME_MASK;
-        let next_ex_style = ex_style & !WS_EX_WINDOWEDGE;
-        if next_style == style && next_ex_style == ex_style {
+        let mut current = 0i32;
+        let dwm_disabled = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY,
+            &mut current as *mut i32 as *mut c_void,
+            4,
+        ) == 0
+            && current == DWMNCRP_DISABLED;
+        if dwm_disabled {
             return;
         }
-        if next_style != style {
-            SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
-        }
-        if next_ex_style != ex_style {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_ex_style);
-        }
+        let policy = DWMNCRP_DISABLED;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY,
+            &policy as *const i32 as *const c_void,
+            4,
+        );
         SetWindowPos(
             hwnd,
             std::ptr::null_mut(),
@@ -4236,7 +4246,51 @@ fn strip_native_frame<W: BoundsWindow>(window: &W) {
             hwnd,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME,
+            RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN,
+        );
+    }
+}
+
+#[cfg(windows)]
+fn strip_native_frame_force(window: &WebviewWindow) {
+    strip_native_frame(window);
+    let Some(hwnd) = window.bounds_hwnd() else {
+        return;
+    };
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+        fn RedrawWindow(
+            hwnd: *mut c_void,
+            update_rect: *mut c_void,
+            update_rgn: *mut c_void,
+            flags: u32,
+        ) -> i32;
+    }
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020,
+        );
+        RedrawWindow(
+            hwnd,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0x0001 | 0x0004 | 0x0100 | 0x0080,
         );
     }
 }
@@ -4246,9 +4300,12 @@ fn strip_native_frame<W: BoundsWindow>(_window: &W) {}
 
 #[cfg(windows)]
 fn strip_native_frame_later(window: &WebviewWindow) {
-    let window = window.clone();
     let target = window.clone();
-    let _ = window.run_on_main_thread(move || strip_native_frame(&target));
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let for_thread = target.clone();
+        let _ = target.run_on_main_thread(move || strip_native_frame_force(&for_thread));
+    });
 }
 
 #[cfg(not(windows))]
@@ -5798,7 +5855,7 @@ fn set_toast_visible(toast: &tauri::WebviewWindow, visible: bool) {
             );
         }
         if visible {
-            strip_native_frame(toast);
+            strip_native_frame_force(toast);
         }
     }
 }
