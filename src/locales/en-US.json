@@ -7,7 +7,7 @@
     // Settings categories
     "cat": {
       "appearance": {
-        "desc": "Theme, animations, interface language and translation files.",
+        "desc": "Theme, window size, animations, interface language and translation files.",
         "title": "Interface"
       },
       "context": {
@@ -678,6 +678,19 @@
         "placeholder": "Start typing a language...",
         "system": "System language",
         "title": "Voice input language"
+      },
+      "window_size": {
+        "collapsed": "Collapsed: {value}%",
+        "collapsed_label": "Collapsed window width",
+        "expanded": "Expanded: {value}%",
+        "expanded_label": "Expanded window width",
+        "height_label": "Maximum height",
+        "height_track_aria": "Maximum window height",
+        "height_value": "Maximum height: {value}%",
+        "hint": "Sizes are percentages of the screen, so they scale the same on any display. The width slider sets the collapsed and expanded window widths; the height limit controls how tall the chat can grow.",
+        "title": "Window size",
+        "width_label": "Width",
+        "width_track_aria": "Collapsed and expanded window width"
       },
       "window_title": "Ping — Settings"
     },

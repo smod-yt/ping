@@ -82,6 +82,7 @@ let pendingAttachments = [];
 let attachSeq = 0;
 let menuOpen = null;
 let settingsReady = Promise.resolve();
+let windowSize = { collapsed: 31, expanded: 31, maxHeight: 72 };
 
 function updatePlaceholder() {
   input.placeholder = t(messages.length ? 'main.placeholder_followup' : 'main.placeholder_idle');
@@ -140,6 +141,17 @@ function syncSettings() {
         : 'add';
       screenshotHotkey = settings.screenshot_hotkey || 'Ctrl+S';
       screenshotRegionHotkey = settings.screenshot_region_hotkey || 'Ctrl+Shift+S';
+      const pct = (value, fallback, min, max) => {
+        const n = Number(value);
+        return Math.min(max, Math.max(min, Number.isFinite(n) ? Math.round(n) : fallback));
+      };
+      const collapsed = pct(settings.window_width_collapsed_pct, 31, 20, 90);
+      const expanded = pct(settings.window_width_expanded_pct, collapsed, collapsed, 90);
+      windowSize = {
+        collapsed,
+        expanded,
+        maxHeight: pct(settings.window_max_height_pct, 72, 30, 95),
+      };
       updateCalc();
       applyVoiceButton();
       syncProtected();
@@ -1101,13 +1113,23 @@ function scrollContentToBottom(immediate = false) {
 function themeWindowGeometry() {
   const w = Theme.current && Theme.current.window;
   const num = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+  const screenW = Math.max(1, (window.screen && window.screen.width) || window.innerWidth);
+  const pct = (value, fallback, min, max) => {
+    const n = Number(value);
+    const clamped = Math.min(max, Math.max(min, Number.isFinite(n) ? Math.round(n) : fallback));
+    return clamped / 100;
+  };
+  const collapsedPct = pct(windowSize.collapsed, 31, 20, 90);
+  const expandedPct = Math.max(collapsedPct, pct(windowSize.expanded, 31, 20, 90));
+  const collapsedMin = num(w && w.collapsed_min_width, 340);
+  const expandedMin = num(w && w.expanded_min_width, 340);
   return {
-    collapsed_width: num(w && w.collapsed_width, 600),
-    collapsed_min_width: num(w && w.collapsed_min_width, 340),
-    collapsed_max_width: num(w && w.collapsed_max_width, 960),
-    expanded_width: num(w && w.expanded_width, 600),
-    expanded_min_width: num(w && w.expanded_min_width, 340),
-    expanded_max_width: num(w && w.expanded_max_width, 960),
+    collapsed_width: Math.max(collapsedMin, screenW * collapsedPct),
+    collapsed_min_width: collapsedMin,
+    collapsed_max_width: screenW,
+    expanded_width: Math.max(expandedMin, screenW * expandedPct),
+    expanded_min_width: expandedMin,
+    expanded_max_width: screenW,
     min_height: num(w && w.min_height, 52),
   };
 }

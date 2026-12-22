@@ -1651,6 +1651,53 @@ body {
   font-weight: 500;
 }
 
+.size-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.size-label {
+  color: var(--text-secondary);
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.size-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.size-value {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.size-limits span {
+  font-variant-numeric: tabular-nums;
+}
+
+.size-fill {
+  left: 0;
+  transition:
+    left 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.size-slider.dragging .size-fill {
+  transition: none;
+}
+
+.size-thumb:focus-visible {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 3px;
+}
+
 .field {
   display: flex;
   flex-direction: column;

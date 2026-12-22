@@ -208,6 +208,62 @@ fn normalize_animations_level(level: u8) -> u8 {
     level.min(3)
 }
 
+const WINDOW_WIDTH_MIN_PCT: u8 = 20;
+const WINDOW_WIDTH_MAX_PCT: u8 = 90;
+const WINDOW_HEIGHT_MIN_PCT: u8 = 30;
+const WINDOW_HEIGHT_MAX_PCT: u8 = 95;
+
+fn default_window_width_collapsed_pct() -> u8 {
+    31
+}
+
+fn default_window_width_expanded_pct() -> u8 {
+    31
+}
+
+fn default_window_max_height_pct() -> u8 {
+    72
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+struct WindowSize {
+    collapsed_width_pct: u8,
+    expanded_width_pct: u8,
+    max_height_pct: u8,
+}
+
+impl Default for WindowSize {
+    fn default() -> Self {
+        Self {
+            collapsed_width_pct: default_window_width_collapsed_pct(),
+            expanded_width_pct: default_window_width_expanded_pct(),
+            max_height_pct: default_window_max_height_pct(),
+        }
+    }
+}
+
+fn normalize_window_size(collapsed: u8, expanded: u8, max_height: u8) -> WindowSize {
+    let collapsed = collapsed.clamp(WINDOW_WIDTH_MIN_PCT, WINDOW_WIDTH_MAX_PCT);
+    let expanded = expanded.clamp(collapsed, WINDOW_WIDTH_MAX_PCT);
+    let max_height = max_height.clamp(WINDOW_HEIGHT_MIN_PCT, WINDOW_HEIGHT_MAX_PCT);
+    WindowSize {
+        collapsed_width_pct: collapsed,
+        expanded_width_pct: expanded,
+        max_height_pct: max_height,
+    }
+}
+
+fn window_size_from_config(cfg: &Config) -> WindowSize {
+    normalize_window_size(
+        cfg.window_width_collapsed_pct,
+        cfg.window_width_expanded_pct,
+        cfg.window_max_height_pct,
+    )
+}
+
+#[derive(Default)]
+struct WindowSizeCache(Mutex<WindowSize>);
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
     #[serde(default, skip_serializing)]
@@ -292,6 +348,12 @@ struct Config {
     animations_controls: bool,
     #[serde(default = "default_true")]
     animations_effects: bool,
+    #[serde(default = "default_window_width_collapsed_pct")]
+    window_width_collapsed_pct: u8,
+    #[serde(default = "default_window_width_expanded_pct")]
+    window_width_expanded_pct: u8,
+    #[serde(default = "default_window_max_height_pct")]
+    window_max_height_pct: u8,
 }
 
 impl Default for Config {
@@ -339,6 +401,9 @@ impl Default for Config {
             animations_stream: true,
             animations_controls: true,
             animations_effects: true,
+            window_width_collapsed_pct: default_window_width_collapsed_pct(),
+            window_width_expanded_pct: default_window_width_expanded_pct(),
+            window_max_height_pct: default_window_max_height_pct(),
         }
     }
 }
@@ -398,6 +463,9 @@ struct Settings {
     animations_stream: bool,
     animations_controls: bool,
     animations_effects: bool,
+    window_width_collapsed_pct: u8,
+    window_width_expanded_pct: u8,
+    window_max_height_pct: u8,
 }
 
 #[derive(Default)]
@@ -2516,6 +2584,22 @@ fn refresh_theme_cache(app: &AppHandle) {
     }
 }
 
+fn cached_window_size(app: &AppHandle) -> WindowSize {
+    *app
+        .state::<WindowSizeCache>()
+        .0
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+}
+
+fn store_window_size(app: &AppHandle, size: WindowSize) {
+    *app
+        .state::<WindowSizeCache>()
+        .0
+        .lock()
+        .unwrap_or_else(|err| err.into_inner()) = size;
+}
+
 fn cached_theme_window(app: &AppHandle) -> ThemeWindow {
     let cached = {
         let cache = app.state::<ThemeCache>();
@@ -2738,6 +2822,7 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
     let store = app.state::<LangStoreLock>();
     let _guard = store.0.lock().unwrap_or_else(|err| err.into_inner());
     let cfg = read_config_file(&app)?;
+    let window_size = window_size_from_config(&cfg);
     Ok(Settings {
         hotkey: app.state::<HotkeyState>().current.lock().unwrap_or_else(|err| err.into_inner()).clone(),
         voice_hotkey: app
@@ -2784,6 +2869,9 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         animations_stream: cfg.animations_stream,
         animations_controls: cfg.animations_controls,
         animations_effects: cfg.animations_effects,
+        window_width_collapsed_pct: window_size.collapsed_width_pct,
+        window_width_expanded_pct: window_size.expanded_width_pct,
+        window_max_height_pct: window_size.max_height_pct,
     })
 }
 
@@ -2813,6 +2901,25 @@ fn set_animations(
     let payload = animation_settings(&cfg);
     let _ = app.emit("ping:animations", payload.clone());
     Ok(payload)
+}
+
+#[tauri::command]
+fn set_window_size(
+    app: AppHandle,
+    collapsed_width_pct: u8,
+    expanded_width_pct: u8,
+    max_height_pct: u8,
+) -> Result<WindowSize, String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    let size = normalize_window_size(collapsed_width_pct, expanded_width_pct, max_height_pct);
+    cfg.window_width_collapsed_pct = size.collapsed_width_pct;
+    cfg.window_width_expanded_pct = size.expanded_width_pct;
+    cfg.window_max_height_pct = size.max_height_pct;
+    save_config_file(&app, &cfg)?;
+    store_window_size(&app, size);
+    let _ = app.emit("ping:settings", ());
+    Ok(size)
 }
 
 fn autostart_label(app: &AppHandle, on: bool) -> String {
@@ -4965,16 +5072,28 @@ fn set_preview_fullscreen(
     }
 }
 
-fn theme_width_physical(geo: &ThemeWindow, expanded: bool, scale: f64, max_physical: f64) -> u32 {
-    let (preferred, min, max) = if expanded {
-        (geo.expanded_width, geo.expanded_min_width, geo.expanded_max_width)
+// Width is a percentage of the logical screen width, with the theme's minimum as a safety floor.
+fn window_width_physical(
+    geo: &ThemeWindow,
+    sizing: WindowSize,
+    expanded: bool,
+    scale: f64,
+    screen_width_physical: u32,
+    max_physical: f64,
+) -> u32 {
+    let (pct, min_logical) = if expanded {
+        (sizing.expanded_width_pct as f64, geo.expanded_min_width)
     } else {
-        (geo.collapsed_width, geo.collapsed_min_width, geo.collapsed_max_width)
+        (sizing.collapsed_width_pct as f64, geo.collapsed_min_width)
     };
-    let min_px = (min * scale).round().max(1.0);
-    let max_px = (max * scale).round().max(min_px);
-    let preferred_px = (preferred * scale).round().clamp(min_px, max_px);
-    preferred_px.min(max_physical.max(1.0)).round().max(1.0) as u32
+    let scale = scale.max(0.001);
+    let screen_logical = screen_width_physical as f64 / scale;
+    let width_logical = (screen_logical * pct / 100.0)
+        .max(min_logical)
+        .min(screen_logical);
+    (width_logical * scale)
+        .round()
+        .clamp(1.0, max_physical.max(1.0)) as u32
 }
 
 fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
@@ -4990,6 +5109,7 @@ fn aligned_x(anchor: u8, monitor: &Monitor, width: u32, margin: i32) -> i32 {
 fn canvas_bounds_for(
     monitor: &Monitor,
     geo: &ThemeWindow,
+    sizing: WindowSize,
     top_anchor: bool,
     h_anchor: u8,
     anchor_top: i32,
@@ -5000,12 +5120,14 @@ fn canvas_bounds_for(
     let origin = monitor.position();
     let margin = (EDGE_MARGIN * scale).round();
     let avail_w = (screen.width as f64 - margin * 2.0).max(1.0);
-    let width = theme_width_physical(geo, false, scale, avail_w)
-        .max(theme_width_physical(geo, true, scale, avail_w));
+    let width = window_width_physical(geo, sizing, false, scale, screen.width, avail_w)
+        .max(window_width_physical(geo, sizing, true, scale, screen.width, avail_w));
     let x = aligned_x(h_anchor, monitor, width, margin as i32);
     let min_h = (geo.min_height * scale).round().max(1.0);
     let collapsed_h = ((geo.min_height + 20.0) * scale).round().max(min_h);
-    let ratio_h = (screen.height as f64 * geo.max_height_ratio).round().max(min_h);
+    let ratio_h = (screen.height as f64 * sizing.max_height_pct as f64 / 100.0)
+        .round()
+        .max(min_h);
     let room = if top_anchor {
         origin.y as f64 + screen.height as f64 - anchor_top as f64
     } else {
@@ -5028,6 +5150,7 @@ fn canvas_bounds_for(
 fn collapsed_visual_bounds(
     monitor: &Monitor,
     geo: &ThemeWindow,
+    sizing: WindowSize,
     top_anchor: bool,
     h_anchor: u8,
     anchor_top: i32,
@@ -5036,7 +5159,7 @@ fn collapsed_visual_bounds(
 ) -> ResizeTarget {
     let margin = (EDGE_MARGIN * scale).round();
     let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
-    let width = theme_width_physical(geo, false, scale, avail_w);
+    let width = window_width_physical(geo, sizing, false, scale, monitor.size().width, avail_w);
     let x = aligned_x(h_anchor, monitor, width, margin as i32);
     let height = ((geo.min_height + 20.0) * scale).round().max(1.0) as u32;
     let y = if top_anchor {
@@ -5084,16 +5207,32 @@ async fn set_height(
         return Ok(());
     };
     let geo = cached_theme_window(app);
+    let sizing = cached_window_size(app);
     let scale = monitor.scale_factor();
-    let canvas =
-        canvas_bounds_for(&monitor, &geo, top_anchor, h_anchor, anchor_top, anchor_bottom, scale);
+    let canvas = canvas_bounds_for(
+        &monitor,
+        &geo,
+        sizing,
+        top_anchor,
+        h_anchor,
+        anchor_top,
+        anchor_bottom,
+        scale,
+    );
     let canvas_changed = canvas != stored_canvas;
     if canvas_changed {
         apply_window_bounds(&window, canvas.x, canvas.y, canvas.width, canvas.height)?;
     }
     let margin = (EDGE_MARGIN * scale).round();
     let avail_w = (monitor.size().width as f64 - margin * 2.0).max(1.0);
-    let width = theme_width_physical(&geo, expanded, scale, avail_w);
+    let width = window_width_physical(
+        &geo,
+        sizing,
+        expanded,
+        scale,
+        monitor.size().width,
+        avail_w,
+    );
     let x = aligned_x(h_anchor, &monitor, width, margin as i32);
     let min_h = (geo.min_height * scale).round().max(1.0);
     let height_px = (height * scale)
@@ -5252,6 +5391,8 @@ fn place_window(window: &tauri::WebviewWindow) {
     };
     let position = normalize_position(&cfg.position);
     let geo = cached_theme_window(app);
+    let sizing = window_size_from_config(&cfg);
+    store_window_size(app, sizing);
     let scale = monitor.scale_factor();
     let screen = monitor.size();
     let origin = monitor.position();
@@ -5284,6 +5425,7 @@ fn place_window(window: &tauri::WebviewWindow) {
     let canvas = canvas_bounds_for(
         &monitor,
         &geo,
+        sizing,
         top_anchor,
         h_anchor,
         anchor_top,
@@ -5293,6 +5435,7 @@ fn place_window(window: &tauri::WebviewWindow) {
     let visual = collapsed_visual_bounds(
         &monitor,
         &geo,
+        sizing,
         top_anchor,
         h_anchor,
         anchor_top,
@@ -5555,6 +5698,7 @@ pub fn run() {
         .manage(AutoContextEpoch::default())
         .manage(TopAnchor::default())
         .manage(HorizontalAnchor::default())
+        .manage(WindowSizeCache::default())
         .manage(ThemeCache::default())
         .manage(PreviewState::default())
         .manage(PreviewFullscreen::default())
@@ -5588,6 +5732,7 @@ pub fn run() {
             let loaded = load_config(&handle);
             let show_onboarding = loaded.as_ref().map(|c| !c.onboarding_done).unwrap_or(false);
             let cfg = loaded.unwrap_or_default();
+            store_window_size(&handle, window_size_from_config(&cfg));
             let hotkey = if cfg.hotkey.trim().parse::<Shortcut>().is_ok() {
                 cfg.hotkey.trim().to_string()
             } else {
@@ -5813,6 +5958,7 @@ pub fn run() {
             get_settings,
             get_animations,
             set_animations,
+            set_window_size,
             set_autostart,
             set_input,
             set_close_protection,
@@ -6004,6 +6150,37 @@ mod tests {
         assert_eq!(normalize_animations_level(0), 0);
         assert_eq!(normalize_animations_level(3), 3);
         assert_eq!(normalize_animations_level(9), 3);
+    }
+
+    #[test]
+    fn window_size_percentages_are_clamped_and_ordered() {
+        let low = normalize_window_size(5, 99, 5);
+        assert_eq!(low.collapsed_width_pct, WINDOW_WIDTH_MIN_PCT);
+        assert_eq!(low.expanded_width_pct, WINDOW_WIDTH_MAX_PCT);
+        assert_eq!(low.max_height_pct, WINDOW_HEIGHT_MIN_PCT);
+        let ordered = normalize_window_size(60, 30, 120);
+        assert_eq!(ordered.collapsed_width_pct, 60);
+        assert_eq!(ordered.expanded_width_pct, 60);
+        assert_eq!(ordered.max_height_pct, WINDOW_HEIGHT_MAX_PCT);
+        let legacy: Config =
+            serde_json::from_str(r#"{"api_key":"","model":"","hotkey":"Ctrl+Space","system_prompt":""}"#)
+                .unwrap();
+        assert_eq!(window_size_from_config(&legacy), WindowSize::default());
+        assert_eq!(
+            window_width_physical(
+                &resolve_theme_values(&palette_theme_entry("orange", "dark")).window,
+                WindowSize {
+                    collapsed_width_pct: 25,
+                    expanded_width_pct: 50,
+                    max_height_pct: 72,
+                },
+                true,
+                1.0,
+                1920,
+                1904.0,
+            ),
+            960
+        );
     }
 
     #[test]

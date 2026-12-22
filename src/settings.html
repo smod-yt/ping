@@ -502,6 +502,85 @@
                 </div>
                 <p id="theme-mode-error" class="setting-error" role="alert" hidden></p>
               </section>
+              <section class="setting-group" data-cat="appearance" data-setting="window_size">
+                <h2 class="setting-title" data-i18n="settings.window_size.title">Размер окна</h2>
+                <p class="setting-hint" data-i18n="settings.window_size.hint">Размеры задаются в процентах от экрана, поэтому одинаково работают на любом мониторе. Ползунок ширины задаёт ширину свёрнутого и развёрнутого окна, а ограничение высоты — насколько высоко может вырасти чат.</p>
+                <div class="level-slider size-slider" id="window-width-slider">
+                  <div class="size-head">
+                    <span class="size-label" data-i18n="settings.window_size.width_label">Ширина</span>
+                    <span class="size-values">
+                      <span id="win-width-collapsed" class="size-value"></span>
+                      <span id="win-width-expanded" class="size-value"></span>
+                    </span>
+                  </div>
+                  <div class="level-control">
+                    <div
+                      class="level-track size-track"
+                      id="win-width-track"
+                      role="group"
+                      aria-label="Ширина свёрнутого и развёрнутого окна"
+                      data-i18n-aria-label="settings.window_size.width_track_aria"
+                    >
+                      <div class="level-rail" aria-hidden="true"></div>
+                      <div class="level-fill size-fill" id="win-width-fill" aria-hidden="true"></div>
+                      <div
+                        class="level-thumb size-thumb"
+                        id="win-width-collapsed-thumb"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Ширина свёрнутого окна"
+                        data-i18n-aria-label="settings.window_size.collapsed_label"
+                        aria-valuemin="20"
+                        aria-valuemax="90"
+                        aria-valuenow="31"
+                      ></div>
+                      <div
+                        class="level-thumb size-thumb"
+                        id="win-width-expanded-thumb"
+                        role="slider"
+                        tabindex="0"
+                        aria-label="Ширина развёрнутого окна"
+                        data-i18n-aria-label="settings.window_size.expanded_label"
+                        aria-valuemin="20"
+                        aria-valuemax="90"
+                        aria-valuenow="31"
+                      ></div>
+                    </div>
+                    <div class="level-labels size-limits" aria-hidden="true">
+                      <span style="--p: 0">20%</span>
+                      <span style="--p: 1">90%</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="level-slider size-slider" id="window-height-slider">
+                  <div class="size-head">
+                    <span class="size-label" data-i18n="settings.window_size.height_label">Максимальная высота</span>
+                    <span id="win-height-value" class="size-value"></span>
+                  </div>
+                  <div class="level-control">
+                    <div
+                      class="level-track size-track"
+                      id="win-height-track"
+                      role="slider"
+                      tabindex="0"
+                      aria-label="Максимальная высота окна"
+                      data-i18n-aria-label="settings.window_size.height_track_aria"
+                      aria-valuemin="30"
+                      aria-valuemax="95"
+                      aria-valuenow="72"
+                    >
+                      <div class="level-rail" aria-hidden="true"></div>
+                      <div class="level-fill" id="win-height-fill" aria-hidden="true"></div>
+                      <div class="level-thumb" id="win-height-thumb" aria-hidden="true"></div>
+                    </div>
+                    <div class="level-labels size-limits" aria-hidden="true">
+                      <span style="--p: 0">30%</span>
+                      <span style="--p: 1">95%</span>
+                    </div>
+                  </div>
+                </div>
+                <p id="window-size-error" class="setting-error" role="alert" hidden></p>
+              </section>
               <section class="setting-group" data-cat="appearance" data-setting="animations">
                 <h2 class="setting-title" data-i18n="settings.animations.title">Анимации</h2>
                 <p class="setting-hint" data-i18n="settings.animations.hint">Сколько анимаций и переходов использовать в интерфейсе. Отдельные переключатели позволяют отключить крупные группы анимаций.</p>

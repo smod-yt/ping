@@ -140,6 +140,11 @@ const SETTING_KEYWORDS = {
     'animation', 'animations', 'level', 'off', 'minimal', 'balanced', 'max', 'maximum',
     'geometry', 'window', 'stream', 'answer', 'scroll', 'controls', 'buttons', 'effects',
   ],
+  window_size: [
+    'размер', 'размеры', 'окно', 'окна', 'ширина', 'ширину', 'высота', 'высоту', 'свёрнутое', 'свернутое',
+    'развёрнутое', 'развернутое', 'проценты', 'экран', 'чат',
+    'size', 'window', 'width', 'height', 'collapsed', 'expanded', 'percent', 'screen', 'chat',
+  ],
   providers_active: [
     'провайдер', 'модель', 'активный', 'выбор', 'provider', 'model', 'active', 'select',
   ],
@@ -353,6 +358,7 @@ const SETTING_ICONS = {
   system_prompt: '<path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 8h8M8 12h5"/>',
   onboarding: '<g stroke-width="5.53"><path d="M3.89 11.68A8.34 8.34 0 0 1 12.23 20.02"/><path d="M3.89 3.81A16.21 16.21 0 0 1 20.1 20.02"/></g><circle cx="3.89" cy="20.02" r="2.77" fill="currentColor" stroke="none"/>',
   animations: '<path d="M4 15c2.5-5 5-5 7.5 0s5 5 7.5 0"/><path d="M4 9c2.5-5 5-5 7.5 0s5 5 7.5 0" opacity=".45"/>',
+  window_size: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 15h4M12 11V9M12 15l-2-2M12 15l2-2"/>',
   theme: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
   theme_mode: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor" stroke="none"/>',
 };
@@ -542,6 +548,23 @@ const animGeometryToggle = document.getElementById('anim-geometry-toggle');
 const animStreamToggle = document.getElementById('anim-stream-toggle');
 const animControlsToggle = document.getElementById('anim-controls-toggle');
 const animEffectsToggle = document.getElementById('anim-effects-toggle');
+const WINDOW_WIDTH_MIN = 20;
+const WINDOW_WIDTH_MAX = 90;
+const WINDOW_HEIGHT_MIN = 30;
+const WINDOW_HEIGHT_MAX = 95;
+const winSizeError = document.getElementById('window-size-error');
+const winWidthRoot = document.getElementById('window-width-slider');
+const winWidthTrack = document.getElementById('win-width-track');
+const winWidthFill = document.getElementById('win-width-fill');
+const winWidthCollapsedThumb = document.getElementById('win-width-collapsed-thumb');
+const winWidthExpandedThumb = document.getElementById('win-width-expanded-thumb');
+const winWidthCollapsedValue = document.getElementById('win-width-collapsed');
+const winWidthExpandedValue = document.getElementById('win-width-expanded');
+const winHeightRoot = document.getElementById('window-height-slider');
+const winHeightTrack = document.getElementById('win-height-track');
+const winHeightFill = document.getElementById('win-height-fill');
+const winHeightThumb = document.getElementById('win-height-thumb');
+const winHeightValue = document.getElementById('win-height-value');
 
 let activeId = 'providers';
 let state = {
@@ -578,6 +601,7 @@ let state = {
   animationsStream: true,
   animationsControls: true,
   animationsEffects: true,
+  windowSize: { collapsed: 31, expanded: 31, maxHeight: 72 },
 };
 let monitors = [];
 let languages = [];
@@ -601,6 +625,13 @@ let ctxRaw = 0;
 let animDragging = false;
 let animPointerId = null;
 let animRaw = 2;
+let winWidthDragging = null;
+let winWidthPointerId = null;
+let winWidthStart = null;
+let winHeightDragging = false;
+let winHeightPointerId = null;
+let winHeightStart = null;
+let winSizeSaveSeq = 0;
 let animateCategoryNext = false;
 let contextPickerList = 'white';
 let contextPickerTab = 'windows';
@@ -886,6 +917,7 @@ function renderControls() {
   voiceUnavailable.hidden = SPEECH_SUPPORTED;
   renderCloseProtection();
   renderAnimations();
+  renderWindowSize();
   renderAutoContextLevel();
   renderAutoContextTypes();
   renderAutoContextScreen();
@@ -3126,6 +3158,267 @@ function setupAnimationsControls() {
   });
 }
 
+function clampWindowPercent(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function normalizeWindowSizeState() {
+  const current = state.windowSize && typeof state.windowSize === 'object'
+    ? state.windowSize
+    : { collapsed: 31, expanded: 31, maxHeight: 72 };
+  state.windowSize = {
+    collapsed: clampWindowPercent(current.collapsed, WINDOW_WIDTH_MIN, WINDOW_WIDTH_MAX, 31),
+    expanded: clampWindowPercent(current.expanded, 0, WINDOW_WIDTH_MAX, 31),
+    maxHeight: clampWindowPercent(current.maxHeight, WINDOW_HEIGHT_MIN, WINDOW_HEIGHT_MAX, 72),
+  };
+  state.windowSize.expanded = Math.min(
+    WINDOW_WIDTH_MAX,
+    Math.max(state.windowSize.collapsed, state.windowSize.expanded),
+  );
+}
+
+function renderWindowSize() {
+  normalizeWindowSizeState();
+  const { collapsed, expanded, maxHeight } = state.windowSize;
+  const widthPos = (value) =>
+    ((value - WINDOW_WIDTH_MIN) / (WINDOW_WIDTH_MAX - WINDOW_WIDTH_MIN)) * 100;
+  const heightPos = (value) =>
+    ((value - WINDOW_HEIGHT_MIN) / (WINDOW_HEIGHT_MAX - WINDOW_HEIGHT_MIN)) * 100;
+  const cp = widthPos(collapsed);
+  const ep = widthPos(expanded);
+  winWidthCollapsedValue.textContent = t('settings.window_size.collapsed', { value: collapsed });
+  winWidthExpandedValue.textContent = t('settings.window_size.expanded', { value: expanded });
+  winWidthCollapsedThumb.style.left = `${cp}%`;
+  winWidthExpandedThumb.style.left = `${ep}%`;
+  winWidthFill.style.left = `${cp}%`;
+  winWidthFill.style.width = `${Math.max(0, ep - cp)}%`;
+  winWidthCollapsedThumb.setAttribute('aria-label', t('settings.window_size.collapsed_label'));
+  winWidthCollapsedThumb.setAttribute('aria-valuemin', String(WINDOW_WIDTH_MIN));
+  winWidthCollapsedThumb.setAttribute('aria-valuemax', String(expanded));
+  winWidthCollapsedThumb.setAttribute('aria-valuenow', String(collapsed));
+  winWidthCollapsedThumb.setAttribute('aria-valuetext', `${collapsed}%`);
+  winWidthExpandedThumb.setAttribute('aria-label', t('settings.window_size.expanded_label'));
+  winWidthExpandedThumb.setAttribute('aria-valuemin', String(collapsed));
+  winWidthExpandedThumb.setAttribute('aria-valuemax', String(WINDOW_WIDTH_MAX));
+  winWidthExpandedThumb.setAttribute('aria-valuenow', String(expanded));
+  winWidthExpandedThumb.setAttribute('aria-valuetext', `${expanded}%`);
+  const hp = heightPos(maxHeight);
+  winHeightThumb.style.left = `${hp}%`;
+  winHeightFill.style.width = `${hp}%`;
+  winHeightValue.textContent = t('settings.window_size.height_value', { value: maxHeight });
+  winHeightTrack.setAttribute('aria-label', t('settings.window_size.height_track_aria'));
+  winHeightTrack.setAttribute('aria-valuenow', String(maxHeight));
+  winHeightTrack.setAttribute(
+    'aria-valuetext',
+    t('settings.window_size.height_value', { value: maxHeight }),
+  );
+}
+
+function showWindowSizeError(message) {
+  winSizeError.hidden = !message;
+  winSizeError.textContent = message || '';
+}
+
+function saveWindowSize() {
+  normalizeWindowSizeState();
+  const seq = ++winSizeSaveSeq;
+  showWindowSizeError('');
+  invoke('set_window_size', {
+    collapsedWidthPct: state.windowSize.collapsed,
+    expandedWidthPct: state.windowSize.expanded,
+    maxHeightPct: state.windowSize.maxHeight,
+  })
+    .then((next) => {
+      if (seq !== winSizeSaveSeq) return;
+      if (next && typeof next === 'object') {
+        state.windowSize = {
+          collapsed: Number(next.collapsed_width_pct),
+          expanded: Number(next.expanded_width_pct),
+          maxHeight: Number(next.max_height_pct),
+        };
+      }
+      renderWindowSize();
+    })
+    .catch((err) => {
+      if (seq !== winSizeSaveSeq) return;
+      showWindowSizeError(String(err));
+      console.error('Failed to save window size:', err);
+    });
+}
+
+function winWidthRawFromX(clientX) {
+  const rect = winWidthTrack.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+  return WINDOW_WIDTH_MIN + f * (WINDOW_WIDTH_MAX - WINDOW_WIDTH_MIN);
+}
+
+function winHeightRawFromX(clientX) {
+  const rect = winHeightTrack.getBoundingClientRect();
+  const f = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+  return WINDOW_HEIGHT_MIN + f * (WINDOW_HEIGHT_MAX - WINDOW_HEIGHT_MIN);
+}
+
+function winWidthPick(clientX) {
+  const raw = winWidthRawFromX(clientX);
+  const { collapsed, expanded } = state.windowSize;
+  if (raw < collapsed) return 'collapsed';
+  if (raw > expanded) return 'expanded';
+  if (collapsed === expanded) return raw < collapsed ? 'collapsed' : 'expanded';
+  return raw - collapsed <= expanded - raw ? 'collapsed' : 'expanded';
+}
+
+function dragWinWidth(clientX) {
+  if (!winWidthDragging) return;
+  const value = Math.round(winWidthRawFromX(clientX));
+  const size = state.windowSize;
+  if (winWidthDragging === 'collapsed') {
+    size.collapsed = Math.min(size.expanded, Math.max(WINDOW_WIDTH_MIN, value));
+  } else {
+    size.expanded = Math.max(size.collapsed, Math.min(WINDOW_WIDTH_MAX, value));
+  }
+  renderWindowSize();
+}
+
+function endWinWidthDrag(cancelled) {
+  if (!winWidthDragging) return;
+  winWidthDragging = null;
+  winWidthRoot.classList.remove('dragging');
+  try {
+    winWidthTrack.releasePointerCapture(winWidthPointerId);
+  } catch {}
+  winWidthPointerId = null;
+  const start = winWidthStart;
+  winWidthStart = null;
+  if (cancelled) {
+    if (start) state.windowSize = start;
+    renderWindowSize();
+    return;
+  }
+  if (
+    !start ||
+    start.collapsed !== state.windowSize.collapsed ||
+    start.expanded !== state.windowSize.expanded
+  ) {
+    saveWindowSize();
+  }
+}
+
+function dragWinHeight(clientX) {
+  if (!winHeightDragging) return;
+  state.windowSize.maxHeight = Math.round(winHeightRawFromX(clientX));
+  renderWindowSize();
+}
+
+function endWinHeightDrag(cancelled) {
+  if (!winHeightDragging) return;
+  winHeightDragging = false;
+  winHeightRoot.classList.remove('dragging');
+  try {
+    winHeightTrack.releasePointerCapture(winHeightPointerId);
+  } catch {}
+  winHeightPointerId = null;
+  const start = winHeightStart;
+  winHeightStart = null;
+  if (cancelled) {
+    if (start) state.windowSize = start;
+    renderWindowSize();
+    return;
+  }
+  if (!start || start.maxHeight !== state.windowSize.maxHeight) saveWindowSize();
+}
+
+function handleWinWidthKey(e, which) {
+  const size = state.windowSize;
+  const current = which === 'collapsed' ? size.collapsed : size.expanded;
+  const lo = which === 'collapsed' ? WINDOW_WIDTH_MIN : size.collapsed;
+  const hi = which === 'collapsed' ? size.expanded : WINDOW_WIDTH_MAX;
+  let next = current;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+  else if (e.key === 'Home') next = lo;
+  else if (e.key === 'End') next = hi;
+  else return;
+  e.preventDefault();
+  next = Math.min(hi, Math.max(lo, Math.round(next)));
+  if (next === current) return;
+  if (which === 'collapsed') size.collapsed = next;
+  else size.expanded = next;
+  renderWindowSize();
+  saveWindowSize();
+}
+
+function setupWindowSizeControls() {
+  winWidthTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const which = winWidthPick(e.clientX);
+    winWidthDragging = which;
+    winWidthStart = { ...state.windowSize };
+    try {
+      winWidthTrack.setPointerCapture(e.pointerId);
+    } catch {}
+    winWidthPointerId = e.pointerId;
+    winWidthRoot.classList.add('dragging');
+    (which === 'collapsed' ? winWidthCollapsedThumb : winWidthExpandedThumb)
+      .focus({ preventScroll: true });
+    dragWinWidth(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (winWidthDragging && e.pointerId === winWidthPointerId) dragWinWidth(e.clientX);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!winWidthDragging || e.pointerId !== winWidthPointerId) return;
+    dragWinWidth(e.clientX);
+    endWinWidthDrag(false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (winWidthDragging && e.pointerId === winWidthPointerId) endWinWidthDrag(true);
+  });
+  winWidthCollapsedThumb.addEventListener('keydown', (e) => handleWinWidthKey(e, 'collapsed'));
+  winWidthExpandedThumb.addEventListener('keydown', (e) => handleWinWidthKey(e, 'expanded'));
+
+  winHeightTrack.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    winHeightTrack.focus({ preventScroll: true });
+    try {
+      winHeightTrack.setPointerCapture(e.pointerId);
+    } catch {}
+    winHeightDragging = true;
+    winHeightPointerId = e.pointerId;
+    winHeightStart = { ...state.windowSize };
+    winHeightRoot.classList.add('dragging');
+    dragWinHeight(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (winHeightDragging && e.pointerId === winHeightPointerId) dragWinHeight(e.clientX);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!winHeightDragging || e.pointerId !== winHeightPointerId) return;
+    dragWinHeight(e.clientX);
+    endWinHeightDrag(false);
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (winHeightDragging && e.pointerId === winHeightPointerId) endWinHeightDrag(true);
+  });
+  winHeightTrack.addEventListener('keydown', (e) => {
+    let next = state.windowSize.maxHeight;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += 1;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= 1;
+    else if (e.key === 'Home') next = WINDOW_HEIGHT_MIN;
+    else if (e.key === 'End') next = WINDOW_HEIGHT_MAX;
+    else return;
+    e.preventDefault();
+    next = Math.min(WINDOW_HEIGHT_MAX, Math.max(WINDOW_HEIGHT_MIN, Math.round(next)));
+    if (next === state.windowSize.maxHeight) return;
+    state.windowSize.maxHeight = next;
+    renderWindowSize();
+    saveWindowSize();
+  });
+}
+
 function closeRawFromX(clientX) {
   const rect = cpTrack.getBoundingClientRect();
   const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
@@ -4014,6 +4307,11 @@ async function load() {
       animationsStream: settings.animations_stream !== false,
       animationsControls: settings.animations_controls !== false,
       animationsEffects: settings.animations_effects !== false,
+      windowSize: {
+        collapsed: settings.window_width_collapsed_pct,
+        expanded: settings.window_width_expanded_pct,
+        maxHeight: settings.window_max_height_pct,
+      },
     };
     languages = Array.isArray(list) ? list : [];
     themes = Array.isArray(themeInfos) ? themeInfos : [];
@@ -4050,6 +4348,7 @@ setupUiLanguageControls();
 setupThemeControls();
 setupContextControls();
 setupAnimationsControls();
+setupWindowSizeControls();
 setupProviderControls();
 if (settingsRetry) {
   settingsRetry.addEventListener('click', () => {
