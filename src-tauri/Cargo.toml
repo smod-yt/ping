@@ -27,3 +27,6 @@ png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", features = ["windows-native"] }
+
+[patch.crates-io]
+tao = { path = "../vendor/tao" }
