@@ -4007,8 +4007,8 @@ fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
         .iter()
         .map(|app| app.exe.to_lowercase())
         .collect();
-    let _ = window.show();
     strip_native_frame_later(window);
+    let _ = window.show();
     let _ = window.set_focus();
     let _ = window.emit("ping:reset", epoch);
     if capture.allowed {
@@ -4087,7 +4087,7 @@ fn make_no_activate(window: &WebviewWindow) {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
         }
     }
-    strip_native_frame(window);
+    strip_native_frame_later(window);
 }
 
 #[cfg(not(windows))]
@@ -4113,6 +4113,7 @@ fn show_no_activate(window: &WebviewWindow) {
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_SHOWWINDOW: u32 = 0x0040;
+    strip_native_frame_later(window);
     if let Ok(hwnd) = window.hwnd() {
         // The main window is topmost too; reassert menu topmost so the chat doesn't cover it.
         unsafe {
@@ -4127,7 +4128,6 @@ fn show_no_activate(window: &WebviewWindow) {
             );
         }
     }
-    strip_native_frame(window);
 }
 
 #[cfg(not(windows))]
@@ -4163,7 +4163,8 @@ trait BoundsWindow {
 
 // Tao keeps WS_CAPTION/WS_SYSMENU on borderless windows and restores them on every
 // flag update; DWM then paints the native caption inside the transparent shadow margin.
-// Disabling DWM non-client rendering keeps the style tao expects while the caption is not drawn.
+// A WndProc hook strips the caption bits synchronously inside WM_STYLECHANGING/WM_SHOWWINDOW,
+// before the window is painted, so no frame race is possible.
 #[cfg(windows)]
 fn strip_native_frame<W: BoundsWindow>(window: &W) {
     use std::ffi::c_void;
@@ -4252,14 +4253,56 @@ fn strip_native_frame<W: BoundsWindow>(window: &W) {
 }
 
 #[cfg(windows)]
-fn strip_native_frame_force(window: &WebviewWindow) {
-    strip_native_frame(window);
-    let Some(hwnd) = window.bounds_hwnd() else {
-        return;
-    };
+mod frame_hook {
+    use std::collections::HashMap;
     use std::ffi::c_void;
+    use std::sync::{Mutex, OnceLock};
+
+    #[repr(C)]
+    struct StyleStruct {
+        style_old: u32,
+        style_new: u32,
+    }
+
+    const GWL_STYLE: i32 = -16;
+    const GWL_EXSTYLE: i32 = -20;
+    const GWLP_WNDPROC: i32 = -4;
+    const WM_SHOWWINDOW: u32 = 0x0018;
+    const WM_STYLECHANGING: u32 = 0x007C;
+    const WM_NCDESTROY: u32 = 0x0082;
+    const WS_CAPTION: isize = 0x00C0_0000;
+    const WS_THICKFRAME: isize = 0x0004_0000;
+    const WS_SYSMENU: isize = 0x0008_0000;
+    const WS_MINIMIZEBOX: isize = 0x0002_0000;
+    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
+    const WS_POPUP: isize = 0x8000_0000;
+    const WS_EX_WINDOWEDGE: isize = 0x0000_0100;
+    const FRAME_MASK: isize =
+        WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    const DWMWA_NCRENDERING_POLICY: u32 = 2;
+    const DWMNCRP_DISABLED: i32 = 2;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_ERASE: u32 = 0x0004;
+    const RDW_ALLCHILDREN: u32 = 0x0080;
+    const RDW_UPDATENOW: u32 = 0x0100;
+
     #[link(name = "user32")]
     extern "system" {
+        fn CallWindowProcW(
+            prev: isize,
+            hwnd: *mut c_void,
+            msg: u32,
+            wparam: usize,
+            lparam: isize,
+        ) -> isize;
+        fn DefWindowProcW(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize;
+        fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
         fn SetWindowPos(
             hwnd: *mut c_void,
             hwnd_after: *mut c_void,
@@ -4276,37 +4319,141 @@ fn strip_native_frame_force(window: &WebviewWindow) {
             flags: u32,
         ) -> i32;
     }
-    unsafe {
-        SetWindowPos(
-            hwnd,
-            std::ptr::null_mut(),
-            0,
-            0,
-            0,
-            0,
-            0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020,
-        );
-        RedrawWindow(
-            hwnd,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            0x0001 | 0x0004 | 0x0100 | 0x0080,
-        );
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut c_void,
+            attr: u32,
+            value: *const c_void,
+            size: u32,
+        ) -> i32;
+    }
+
+    fn previous_procs() -> &'static Mutex<HashMap<isize, isize>> {
+        static PROCS: OnceLock<Mutex<HashMap<isize, isize>>> = OnceLock::new();
+        PROCS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    fn disable_dwm(hwnd: *mut c_void) {
+        let policy = DWMNCRP_DISABLED;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_NCRENDERING_POLICY,
+                &policy as *const i32 as *const c_void,
+                4,
+            );
+        }
+    }
+
+    fn strip_style(hwnd: *mut c_void) {
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let next = (style & !FRAME_MASK) | WS_POPUP;
+            if next != style {
+                SetWindowLongPtrW(hwnd, GWL_STYLE, next);
+            }
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let next_ex = ex_style & !WS_EX_WINDOWEDGE;
+            if next_ex != ex_style {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_ex);
+            }
+        }
+    }
+
+    unsafe extern "system" fn hook_proc(
+        hwnd: *mut c_void,
+        msg: u32,
+        wparam: usize,
+        lparam: isize,
+    ) -> isize {
+        let prev = previous_procs()
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&(hwnd as isize)).copied())
+            .unwrap_or(0);
+        match msg {
+            WM_STYLECHANGING if lparam != 0 => {
+                let styles = lparam as *mut StyleStruct;
+                if wparam as i32 == GWL_STYLE {
+                    let next = ((*styles).style_new as isize & !FRAME_MASK) | WS_POPUP;
+                    (*styles).style_new = next as u32;
+                } else if wparam as i32 == GWL_EXSTYLE {
+                    (*styles).style_new =
+                        ((*styles).style_new as isize & !WS_EX_WINDOWEDGE) as u32;
+                }
+            }
+            WM_SHOWWINDOW => {
+                strip_style(hwnd);
+                disable_dwm(hwnd);
+            }
+            WM_NCDESTROY => {
+                if prev != 0 {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, prev);
+                    if let Ok(mut map) = previous_procs().lock() {
+                        map.remove(&(hwnd as isize));
+                    }
+                }
+            }
+            _ => {}
+        }
+        if prev == 0 {
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        } else {
+            CallWindowProcW(prev, hwnd, msg, wparam, lparam)
+        }
+    }
+
+    pub fn install(hwnd: *mut c_void) {
+        let key = hwnd as isize;
+        let installed = previous_procs()
+            .lock()
+            .map(|map| map.contains_key(&key))
+            .unwrap_or(true);
+        if !installed {
+            let prev = unsafe {
+                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, hook_proc as *const () as usize as isize)
+            };
+            if prev != 0 {
+                if let Ok(mut map) = previous_procs().lock() {
+                    map.insert(key, prev);
+                }
+            }
+        }
+        disable_dwm(hwnd);
+        strip_style(hwnd);
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            RedrawWindow(
+                hwnd,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN,
+            );
+        }
     }
 }
-
-#[cfg(not(windows))]
-fn strip_native_frame<W: BoundsWindow>(_window: &W) {}
 
 #[cfg(windows)]
 fn strip_native_frame_later(window: &WebviewWindow) {
     let target = window.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let for_thread = target.clone();
-        let _ = target.run_on_main_thread(move || strip_native_frame_force(&for_thread));
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(hwnd) = target.hwnd() {
+            frame_hook::install(hwnd.0 as *mut std::ffi::c_void);
+        }
     });
 }
+
+#[cfg(not(windows))]
+fn strip_native_frame<W: BoundsWindow>(_window: &W) {}
 
 #[cfg(not(windows))]
 fn strip_native_frame_later(_window: &WebviewWindow) {}
@@ -5218,6 +5365,9 @@ fn set_window_visible_native(window: &WebviewWindow, visible: bool) -> bool {
     }
     const SW_HIDE: i32 = 0;
     const SW_SHOW: i32 = 5;
+    if visible {
+        strip_native_frame_later(window);
+    }
     match window.hwnd() {
         Ok(hwnd) => {
             let hwnd = hwnd.0 as *mut c_void;
@@ -5225,7 +5375,6 @@ fn set_window_visible_native(window: &WebviewWindow, visible: bool) -> bool {
                 if visible {
                     ShowWindow(hwnd, SW_SHOW);
                     SetForegroundWindow(hwnd);
-                    strip_native_frame(window);
                 } else {
                     ShowWindow(hwnd, SW_HIDE);
                 }
@@ -5495,8 +5644,8 @@ fn screenshot_ready(app: AppHandle, window: Window) -> Result<(), String> {
     let Some(overlay) = app.get_webview_window("screenshot") else {
         return Ok(());
     };
-    let _ = overlay.show();
     strip_native_frame_later(&overlay);
+    let _ = overlay.show();
     let _ = overlay.set_focus();
     if let Some(main) = app.get_webview_window("main") {
         if !set_window_visible_native(&main, false) {
@@ -5555,8 +5704,8 @@ async fn open_attachment_preview(
     app.state::<DialogOpen>().set(true);
     if let Some(window) = app.get_webview_window("preview") {
         let _ = window.unminimize();
-        let _ = window.show();
         strip_native_frame_later(&window);
+        let _ = window.show();
         let _ = window.set_focus();
         let _ = window.emit("ping:preview-updated", ());
         return Ok(());
@@ -5848,14 +5997,14 @@ fn set_toast_visible(toast: &tauri::WebviewWindow, visible: bool) {
     const SW_HIDE: i32 = 0;
     const SW_SHOWNOACTIVATE: i32 = 4;
     if let Ok(hwnd) = toast.hwnd() {
+        if visible {
+            strip_native_frame_later(toast);
+        }
         unsafe {
             ShowWindow(
                 hwnd.0,
                 if visible { SW_SHOWNOACTIVATE } else { SW_HIDE },
             );
-        }
-        if visible {
-            strip_native_frame_force(toast);
         }
     }
 }
@@ -6036,8 +6185,8 @@ fn toggle_voice(app: &AppHandle) {
 fn open_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.unminimize();
-        let _ = window.show();
         strip_native_frame_later(&window);
+        let _ = window.show();
         let _ = window.set_focus();
         return;
     }
@@ -6070,8 +6219,8 @@ fn open_settings(app: &AppHandle) {
 
 fn open_onboarding(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("onboarding") {
-        let _ = window.show();
         strip_native_frame_later(&window);
+        let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
     }
@@ -6280,6 +6429,9 @@ pub fn run() {
             let handle = app.handle();
             let _ = ensure_custom_theme_file(&handle);
             refresh_theme_cache(&handle);
+            if let Some(main) = app.get_webview_window("main") {
+                strip_native_frame_later(&main);
+            }
             let loaded = load_config(&handle);
             let show_onboarding = loaded.as_ref().map(|c| !c.onboarding_done).unwrap_or(false);
             let cfg = loaded.unwrap_or_default();
