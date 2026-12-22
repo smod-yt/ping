@@ -67,6 +67,7 @@ body.main-page.right-anchor {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  contain: layout style;
   background: var(--bg-canvas);
   border: 1px solid var(--border-subtle);
   border-radius: 26px;
@@ -156,12 +157,14 @@ body.main-page.right-anchor {
   min-height: 0;
   padding: var(--space-content-y) var(--space-content-x) 6px;
   overflow-y: auto;
+  /* Auto-scroll is driven explicitly on rAF and detaches when the user scrolls up. */
   overflow-anchor: none;
   scrollbar-gutter: stable;
 }
 
 .content > * {
   flex-shrink: 0;
+  contain: layout style;
 }
 
 .content[hidden] {
@@ -202,6 +205,28 @@ body.main-page.right-anchor {
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.prompt-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  margin: 0;
+  align-self: auto;
+  pointer-events: none;
+  will-change: transform, opacity;
+  contain: layout style paint;
+}
+
+.prompt.is-flying,
+.prompt.flight-done {
+  animation: none !important;
+}
+
+.prompt.is-flying {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .answer {
@@ -375,6 +400,7 @@ body.main-page.right-anchor {
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: var(--bg-code);
+  contain: layout style;
 }
 
 .code-head {
@@ -556,6 +582,7 @@ body.main-page.right-anchor {
 
 .thoughts {
   margin-bottom: 10px;
+  contain: layout style;
 }
 
 .thoughts[hidden],
@@ -1221,6 +1248,7 @@ body.main-page.right-anchor {
 
 /* Web search progress and sources */
 .web-search {
+  contain: layout style;
   display: flex;
   flex-direction: column;
   gap: 8px;

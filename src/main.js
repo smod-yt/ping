@@ -683,10 +683,21 @@ let geometryImmediate = false;
 let geometryReportInFlight = false;
 let geometryPendingReport = null;
 let geometryLastReportKey = '';
+let geometryReportTimer = 0;
+let geometryLastReportAt = 0;
+let geometryMeasurePending = true;
+let geometryTarget = { expanded: false, outerW: 0, outerH: 0, minH: 0, barHeight: 0, scrollHeight: 0 };
+let geometryLastPanelW = '';
+let geometryLastPanelH = '';
+let geometryLastInputH = '';
+let lastStreamInputAt = 0;
+let highlightRefreshTimer = 0;
+let promptFlight = null;
 let contentPaddingHeight = null;
 let inputHeight = 0;
 let inputTargetHeight = 0;
 const GEOMETRY_TAU = 0.06;
+const GEOMETRY_REPORT_MS = 80;
 let renderedAttachmentIds = new Set();
 let searchChipsKey = '';
 const MAX_INPUT_H = 120;
@@ -795,33 +806,67 @@ function markCitationLinks(root) {
   });
 }
 
-function enhanceCode(root) {
+// Highlighting is memoized by language + source so unchanged blocks are never
+// re-highlighted while the answer streams.
+const highlightCache = new Map();
+
+function highlightCode(raw, fence) {
+  const key = `${fence}\u0000${raw}`;
+  const cached = highlightCache.get(key);
+  if (cached) return cached;
+  const lang = fence && !PLAIN_LANGS.has(fence) ? hljs.getLanguage(fence) : null;
+  let html = null;
+  let langName;
+  if (lang) {
+    html = hljs.highlight(raw, { language: fence, ignoreIllegals: true }).value;
+    langName = lang.name;
+  } else if (fence && !PLAIN_LANGS.has(fence)) {
+    langName = fence;
+  } else if (!fence) {
+    const auto = hljs.highlightAuto(raw);
+    const guess = detectLanguage(raw) || (auto.relevance > 0 ? auto.language : '');
+    const guessLang = guess && hljs.getLanguage(guess);
+    if (guessLang) {
+      html = hljs.highlight(raw, { language: guess, ignoreIllegals: true }).value;
+      langName = guessLang.name;
+    } else {
+      langName = t('main.text_lang');
+    }
+  } else {
+    langName = t('main.text_lang');
+  }
+  const result = { html, langName };
+  if (highlightCache.size >= 96) highlightCache.delete(highlightCache.keys().next().value);
+  highlightCache.set(key, result);
+  return result;
+}
+
+function enhanceCode(root, defer = false) {
+  let deferred = false;
   root.querySelectorAll('pre > code').forEach((codeEl) => {
     const pre = codeEl.parentElement;
     const raw = codeEl.textContent.replace(/\n$/, '');
     const cls = [...codeEl.classList].find((c) => c.startsWith('language-'));
     const fence = cls ? cls.slice('language-'.length).toLowerCase() : '';
-    const lang = fence && !PLAIN_LANGS.has(fence) ? hljs.getLanguage(fence) : null;
-    let html = null;
-    let langName;
-    if (lang) {
-      html = hljs.highlight(raw, { language: fence, ignoreIllegals: true }).value;
-      langName = lang.name;
-    } else if (fence && !PLAIN_LANGS.has(fence)) {
-      langName = fence;
-    } else if (!fence) {
-      const auto = hljs.highlightAuto(raw);
-      const guess = detectLanguage(raw) || (auto.relevance > 0 ? auto.language : '');
-      const guessLang = guess && hljs.getLanguage(guess);
-      if (guessLang) {
-        html = hljs.highlight(raw, { language: guess, ignoreIllegals: true }).value;
-        langName = guessLang.name;
-      } else {
-        langName = t('main.text_lang');
-      }
+    const key = `${fence}\u0000${raw}`;
+    let result;
+    if (defer && !highlightCache.has(key)) {
+      // While tokens arrive quickly, skip highlighting the growing block; the
+      // trailing render after the stream pauses (or ping:done) highlights it once.
+      const lang = fence && !PLAIN_LANGS.has(fence) ? hljs.getLanguage(fence) : null;
+      result = {
+        html: null,
+        langName: lang
+          ? lang.name
+          : fence && !PLAIN_LANGS.has(fence)
+            ? fence
+            : t('main.text_lang'),
+      };
+      deferred = true;
     } else {
-      langName = t('main.text_lang');
+      result = highlightCode(raw, fence);
     }
+    const { html, langName } = result;
     codeEl.textContent = raw;
     if (html !== null) {
       codeEl.innerHTML = DOMPurify.sanitize(html, SANITIZE_OPTS);
@@ -847,6 +892,7 @@ function enhanceCode(root) {
     pre.replaceWith(block);
     block.append(head, pre);
   });
+  return deferred;
 }
 
 async function copyText(text, btn) {
@@ -888,13 +934,19 @@ function cancelSmoothScroll() {
 
 function setScrollTop(value) {
   content.scrollTop = value;
-  lastScrollTop = content.scrollTop;
+  // Reading scrollTop back here would force a synchronous layout after every scroll write.
+  lastScrollTop = value;
 }
 
-function scrollContentToBottom(immediate = false) {
-  if (content.hidden) return;
-  const target = Math.max(0, content.scrollHeight - content.clientHeight);
-  const gap = Math.abs(target - content.scrollTop);
+function cachedScrollEnd() {
+  if (content.hidden) return 0;
+  // Panel border (2) + body padding (20); content fills everything above the bar.
+  const client = Math.max(0, geometryHeight - 22 - geometryTarget.barHeight);
+  return Math.max(0, geometryTarget.scrollHeight - client);
+}
+
+function runAutoScroll(end, immediate, current = content.scrollTop) {
+  const gap = Math.abs(end - current);
   if (
     immediate ||
     !Motion.allows('stream') ||
@@ -904,32 +956,38 @@ function scrollContentToBottom(immediate = false) {
   ) {
     cancelSmoothScroll();
     lastAutoScrollAt = performance.now();
-    setScrollTop(target);
+    setScrollTop(end);
     return;
   }
   if (scrollRaf) return;
   const step = () => {
     scrollRaf = 0;
     if (!stickToBottom || content.hidden) return;
-    const end = Math.max(0, content.scrollHeight - content.clientHeight);
-    const gap = end - content.scrollTop;
+    const goal = cachedScrollEnd();
+    const diff = goal - content.scrollTop;
     lastAutoScrollAt = performance.now();
-    if (gap <= 0.6) {
-      setScrollTop(end);
+    if (diff <= 0.6) {
+      setScrollTop(goal);
       return;
     }
-    if (gap > 24) {
-      setScrollTop(end);
+    if (diff > 24) {
+      setScrollTop(goal);
       return;
     }
-    setScrollTop(content.scrollTop + Math.max(1, gap * 0.45));
-    if (content.scrollTop >= end - 0.5) {
-      setScrollTop(end);
+    setScrollTop(content.scrollTop + Math.max(1, diff * 0.45));
+    if (content.scrollTop >= goal - 0.5) {
+      setScrollTop(goal);
       return;
     }
     scrollRaf = requestAnimationFrame(step);
   };
   scrollRaf = requestAnimationFrame(step);
+}
+
+function scrollContentToBottom(immediate = false) {
+  if (content.hidden) return;
+  const target = Math.max(0, content.scrollHeight - content.clientHeight);
+  runAutoScroll(target, immediate);
 }
 
 function themeWindowGeometry() {
@@ -964,8 +1022,9 @@ function contentMinViewportHeight() {
 function measureGeometry() {
   const expanded = !content.hidden;
   const barHeight = bar.offsetHeight;
+  const scrollHeight = expanded ? content.scrollHeight : 0;
   // Panel border (2) plus the transparent body padding used for the drop shadow.
-  const desiredHeight = (expanded ? content.scrollHeight : 0) + barHeight + 2 + 20;
+  const desiredHeight = scrollHeight + barHeight + 2 + 20;
   const geo = themeWindowGeometry();
   const key = expanded ? 'expanded' : 'collapsed';
   const canvasW = Math.max(1, window.innerWidth);
@@ -983,20 +1042,25 @@ function measureGeometry() {
     Math.max(geo.min_height, barHeight + 2 + 20 + contentMin),
   );
   const outerH = Math.min(canvasH, Math.max(minH, desiredHeight));
-  return { expanded, outerW, outerH, minH };
+  geometryTarget = { expanded, outerW, outerH, minH, barHeight, scrollHeight };
 }
 
 function geometryReportKey(expanded, width, height, animate) {
   return `${expanded ? 1 : 0}:${width.toFixed(2)}:${height.toFixed(2)}:${animate ? 1 : 0}`;
 }
 
-function sendGeometryReport(payload) {
-  if (payload.key === geometryLastReportKey) {
-    geometryPendingReport = null;
-    return;
+function flushGeometryReport() {
+  if (geometryReportTimer) {
+    clearTimeout(geometryReportTimer);
+    geometryReportTimer = 0;
   }
+  if (geometryReportInFlight || !geometryPendingReport) return;
+  const payload = geometryPendingReport;
+  geometryPendingReport = null;
+  if (payload.key === geometryLastReportKey) return;
   geometryReportInFlight = true;
   geometryLastReportKey = payload.key;
+  geometryLastReportAt = performance.now();
   invoke('set_height', {
     height: payload.height,
     expanded: payload.expanded,
@@ -1005,21 +1069,30 @@ function sendGeometryReport(payload) {
     .catch(() => {})
     .finally(() => {
       geometryReportInFlight = false;
-      const next = geometryPendingReport;
-      geometryPendingReport = null;
-      if (next && next.key !== geometryLastReportKey) sendGeometryReport(next);
+      if (geometryPendingReport) flushGeometryReport();
     });
 }
 
+// Batches native window region updates: grow-only targets while animating are
+// sent at most every GEOMETRY_REPORT_MS, the resting target is sent immediately.
 function reportGeometry(expanded, width, height, animate) {
   const key = geometryReportKey(expanded, width, height, animate);
-  if (key === geometryLastReportKey && !geometryPendingReport) return;
-  const payload = { expanded, width, height, animate, key };
-  if (geometryReportInFlight) {
-    geometryPendingReport = payload;
-    return;
+  const pending = geometryPendingReport;
+  if (key === geometryLastReportKey && !pending) return;
+  if (pending && pending.key === key) return;
+  geometryPendingReport = { expanded, width, height, animate, key };
+  if (geometryReportInFlight) return;
+  const changedMode =
+    !animate || (pending && (pending.expanded !== expanded || pending.width !== width));
+  const wait = GEOMETRY_REPORT_MS - (performance.now() - geometryLastReportAt);
+  if (changedMode || wait <= 0) {
+    flushGeometryReport();
+  } else if (!geometryReportTimer) {
+    geometryReportTimer = setTimeout(() => {
+      geometryReportTimer = 0;
+      flushGeometryReport();
+    }, wait);
   }
-  sendGeometryReport(payload);
 }
 
 function geometryFrame(now) {
@@ -1028,65 +1101,74 @@ function geometryFrame(now) {
   geometryImmediate = false;
   const allowAnimate = geometryArmed && Motion.allows('geometry');
   const shouldAnimate = allowAnimate && !immediate;
+  if (geometryMeasurePending || !geometryTarget.outerH) {
+    geometryMeasurePending = false;
+    measureGeometry();
+  }
+  const target = geometryTarget;
   let alpha = 0;
   if (!shouldAnimate) {
     geometryLastFrame = 0;
-    if (inputTargetHeight && inputHeight !== inputTargetHeight) {
-      inputHeight = inputTargetHeight;
-      input.style.height = `${inputHeight}px`;
-    }
+    if (inputTargetHeight > 0) inputHeight = inputTargetHeight;
+    geometryWidth = target.outerW;
+    geometryHeight = target.outerH;
   } else {
     const elapsed = geometryLastFrame ? (now - geometryLastFrame) / 1000 : 0.016;
     geometryLastFrame = now;
     // A same-frame content update must only refresh target/scroll, not advance the spring twice.
     alpha =
       elapsed < 0.004 ? 0 : 1 - Math.exp(-Math.min(0.05, Math.max(0.008, elapsed)) / GEOMETRY_TAU);
-    if (alpha && inputTargetHeight && inputHeight !== inputTargetHeight) {
+    if (alpha && inputTargetHeight > 0 && inputHeight !== inputTargetHeight) {
       inputHeight = approachValue(inputHeight, inputTargetHeight, alpha, 0.5);
-      input.style.height = `${inputHeight.toFixed(2)}px`;
     }
-  }
-  const { expanded, outerW, outerH, minH } = measureGeometry();
-  if (!geometryWidth || !geometryHeight) {
-    geometryWidth = outerW;
-    geometryHeight = outerH;
-  }
-  if (!shouldAnimate) {
-    geometryWidth = outerW;
-    geometryHeight = outerH;
-    geometryLastFrame = 0;
-  } else {
+    // Width jumps straight to the target (no per-frame re-wrap); only height is eased.
+    geometryWidth = target.outerW;
+    if (!geometryHeight) geometryHeight = target.outerH;
     // Attachments/footer growth must never be clipped by the panel edge.
-    if (geometryHeight < minH) geometryHeight = minH;
-    if (alpha) {
-      geometryWidth = approachValue(geometryWidth, outerW, alpha, 0.25);
-      geometryHeight = approachValue(geometryHeight, outerH, alpha, 0.5);
-    }
-    if (geometryHeight < minH) geometryHeight = minH;
+    if (geometryHeight < target.minH) geometryHeight = target.minH;
+    if (alpha) geometryHeight = approachValue(geometryHeight, target.outerH, alpha, 0.5);
+    if (geometryHeight < target.minH) geometryHeight = target.minH;
   }
   const inputPending =
     inputTargetHeight > 0 && Math.abs(inputHeight - inputTargetHeight) > 0.25;
   const running =
     shouldAnimate &&
     (inputPending ||
-      Math.abs(geometryWidth - outerW) > 0.25 ||
-      Math.abs(geometryHeight - outerH) > 0.5);
+      Math.abs(geometryWidth - target.outerW) > 0.25 ||
+      Math.abs(geometryHeight - target.outerH) > 0.5);
   if (shouldAnimate && !running) {
-    geometryWidth = outerW;
-    geometryHeight = outerH;
+    geometryWidth = target.outerW;
+    geometryHeight = target.outerH;
     geometryLastFrame = 0;
   }
-  panel.style.width = `${Math.max(1, geometryWidth - 20).toFixed(2)}px`;
-  panel.style.height = `${Math.max(1, geometryHeight - 20).toFixed(2)}px`;
+  // Reads happen before writes so a frame never mixes layout invalidation with measurement.
+  const scrollTopBefore = content.hidden ? 0 : content.scrollTop;
+  if (inputHeight > 0) {
+    const inputH = `${inputHeight.toFixed(2)}px`;
+    if (geometryLastInputH !== inputH) {
+      geometryLastInputH = inputH;
+      input.style.height = inputH;
+    }
+  }
+  const panelW = `${Math.max(1, geometryWidth - 20).toFixed(2)}px`;
+  const panelH = `${Math.max(1, geometryHeight - 20).toFixed(2)}px`;
+  if (geometryLastPanelW !== panelW) {
+    geometryLastPanelW = panelW;
+    panel.style.width = panelW;
+  }
+  if (geometryLastPanelH !== panelH) {
+    geometryLastPanelH = panelH;
+    panel.style.height = panelH;
+  }
   const wasAnimating = geometryAnimating;
   geometryAnimating = running;
   const topGrow =
-    panel.classList.contains('top-anchor') && outerH < window.innerHeight;
-  if (expanded && stickToBottom && !(topGrow && running)) {
-    scrollContentToBottom(running || wasAnimating || immediate);
+    panel.classList.contains('top-anchor') && target.outerH < window.innerHeight;
+  if (target.expanded && stickToBottom && !(topGrow && running)) {
+    runAutoScroll(cachedScrollEnd(), running || wasAnimating || immediate, scrollTopBefore);
   }
-  reportGeometry(expanded, outerW, outerH, running);
-  if (running) {
+  reportGeometry(target.expanded, target.outerW, target.outerH, running);
+  if (running || geometryMeasurePending) {
     heightRaf = requestAnimationFrame(geometryFrame);
   }
 }
@@ -1097,6 +1179,7 @@ function flushGeometryNow() {
     heightRaf = 0;
   }
   geometryImmediate = false;
+  geometryMeasurePending = true;
   geometryFrame(performance.now());
 }
 
@@ -1110,10 +1193,43 @@ function syncHeight(immediate = false) {
     heightRaf = 0;
   }
   geometryImmediate = true;
+  geometryMeasurePending = true;
   geometryFrame(performance.now());
 }
 
 window.addEventListener('resize', () => syncHeight(true));
+
+// Content growth is measured once per frame via ResizeObserver instead of
+// reading scrollHeight inside every geometry animation frame.
+let contentResizeObserver = null;
+const observedSizeEls = new Set();
+
+function observeSize(el) {
+  if (!el || !contentResizeObserver || observedSizeEls.has(el)) return;
+  observedSizeEls.add(el);
+  contentResizeObserver.observe(el);
+}
+
+function resetObservedSizes() {
+  if (contentResizeObserver) {
+    for (const el of observedSizeEls) contentResizeObserver.unobserve(el);
+  }
+  observedSizeEls.clear();
+  observeSize(bar);
+  observeSize(attachmentsEl);
+  observeSize(attachErrorEl);
+}
+
+function appendContent(el) {
+  content.append(el);
+  observeSize(el);
+  return el;
+}
+
+if (typeof ResizeObserver === 'function') {
+  contentResizeObserver = new ResizeObserver(() => scheduleHeight());
+  resetObservedSizes();
+}
 
 let lastProtected = false;
 let closeArmed = false;
@@ -1180,12 +1296,16 @@ function requestClose() {
 }
 
 function scheduleHeight() {
+  geometryMeasurePending = true;
   if (heightRaf) return;
   heightRaf = requestAnimationFrame(geometryFrame);
 }
 
 function clearAnswerState() {
   hideSourcePopover();
+  clearTimeout(highlightRefreshTimer);
+  highlightRefreshTimer = 0;
+  lastStreamInputAt = 0;
   answerEl = null;
   answerBody = null;
   answerActions = null;
@@ -1612,9 +1732,18 @@ function renderAnswer() {
     const template = document.createElement('template');
     template.innerHTML = answerText ? md(answerText) : '';
     const nextContent = template.content;
+    let deferredHighlight = false;
     if (answerText) {
       markCitationLinks(nextContent);
-      enhanceCode(nextContent);
+      const streamingHot = busy && performance.now() - lastStreamInputAt < 100;
+      deferredHighlight = enhanceCode(nextContent, streamingHot);
+      if (deferredHighlight) {
+        clearTimeout(highlightRefreshTimer);
+        highlightRefreshTimer = setTimeout(() => {
+          highlightRefreshTimer = 0;
+          if (answerEl) renderAnswer();
+        }, 140);
+      }
     }
     morphAnswerChildren(answerBody, nextContent);
     answerBody.hidden = !answerText;
@@ -1646,30 +1775,87 @@ function showError(message) {
   el.className = 'error';
   el.textContent = message;
   content.hidden = false;
-  content.append(el);
+  appendContent(el);
   scheduleHeight();
 }
 
-function flyPromptToCard(text, fromRect, card) {
-  if (!text || !Motion.maxOnly('stream') || typeof card.animate !== 'function') return;
-  const toRect = card.getBoundingClientRect();
-  if (!fromRect.width || !toRect.width) return;
-  const dx = fromRect.left - toRect.left;
-  const dy = fromRect.top - toRect.top;
-  const sx = Math.max(0.25, Math.min(1, fromRect.width / toRect.width));
-  const sy = Math.max(0.25, Math.min(1, fromRect.height / Math.max(toRect.height, 1)));
-  // Animate the real card inside the clipped chat area instead of adding a duplicate
-  // ghost node over the input bar.
-  card.animate(
-    [
-      {
-        transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-        transformOrigin: 'top left',
-      },
-      { transform: 'translate(0, 0) scale(1, 1)', transformOrigin: 'top left' },
-    ],
-    { duration: 360, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
-  );
+function cancelPromptFlight() {
+  if (!promptFlight) return;
+  const state = promptFlight;
+  promptFlight = null;
+  cancelAnimationFrame(state.frame);
+  state.ghost.remove();
+  if (state.card) state.card.classList.remove('is-flying');
+}
+
+// cubic-bezier(0.22, 1, 0.36, 1)
+function flightEase(p) {
+  const x1 = 0.22;
+  const y1 = 1;
+  const x2 = 0.36;
+  const y2 = 1;
+  let t = p;
+  for (let i = 0; i < 6; i++) {
+    const x = 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t;
+    const dx =
+      3 * (1 - t) * (1 - t) * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t * t * (1 - x2);
+    if (Math.abs(x - p) < 1e-4 || Math.abs(dx) < 1e-6) break;
+    t = Math.min(1, Math.max(0, t - (x - p) / dx));
+  }
+  return 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
+}
+
+// FLIP flight: a portal clone animates from the input field rect to the card's
+// live rect (tracked per frame while the window expands), then swaps in-place.
+function flyPromptToCard(fromRect, card) {
+  if (!Motion.allows('geometry')) return;
+  const startRect = card.getBoundingClientRect();
+  if (!fromRect.width || !startRect.width || !startRect.height) return;
+  const ghost = card.cloneNode(true);
+  ghost.className = 'prompt prompt-flight';
+  ghost.setAttribute('aria-hidden', 'true');
+  document.body.append(ghost);
+  const fromW = Math.max(1, fromRect.width);
+  const fromH = Math.max(1, fromRect.height);
+  const duration = Motion.state.level >= 3 ? 280 : 240;
+  card.classList.add('is-flying');
+  const state = { frame: 0, ghost, card };
+  promptFlight = state;
+  const started = performance.now();
+  const finish = () => {
+    if (promptFlight !== state) return;
+    promptFlight = null;
+    cancelAnimationFrame(state.frame);
+    ghost.remove();
+    card.classList.remove('is-flying');
+    card.classList.add('flight-done');
+  };
+  const tick = (now) => {
+    if (promptFlight !== state) return;
+    const toRect = card.getBoundingClientRect();
+    if (!toRect.width || !toRect.height) {
+      finish();
+      return;
+    }
+    const p = Math.min(1, Math.max(0, (now - started) / duration));
+    const e = flightEase(p);
+    const x = fromRect.left + (toRect.left - fromRect.left) * e;
+    const y = fromRect.top + (toRect.top - fromRect.top) * e;
+    const w = fromW + (toRect.width - fromW) * e;
+    const h = fromH + (toRect.height - fromH) * e;
+    ghost.style.left = `${toRect.left}px`;
+    ghost.style.top = `${toRect.top}px`;
+    ghost.style.width = `${toRect.width}px`;
+    ghost.style.height = `${toRect.height}px`;
+    ghost.style.transform = `translate3d(${(x - toRect.left).toFixed(2)}px, ${(y - toRect.top).toFixed(2)}px, 0) scale(${(w / toRect.width).toFixed(4)}, ${(h / toRect.height).toFixed(4)})`;
+    ghost.style.opacity = String(0.55 + 0.45 * Math.min(1, p / 0.35));
+    if (p >= 1) {
+      finish();
+      return;
+    }
+    state.frame = requestAnimationFrame(tick);
+  };
+  tick(started);
 }
 
 async function send() {
@@ -1788,8 +1974,7 @@ async function send() {
     card.append(namesEl);
   }
   content.hidden = false;
-  content.append(card);
-  flyPromptToCard(text, inputRect, card);
+  appendContent(card);
 
   clearAnswerState();
   answerEl = document.createElement('div');
@@ -1802,11 +1987,13 @@ async function send() {
   answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button">${COPY_ICON}</button>`;
   answerActions.querySelector('.answer-copy').title = t('main.answer_copy_title');
   answerEl.append(answerBody, answerActions);
-  content.append(answerEl);
+  appendContent(answerEl);
 
   updatePlaceholder();
   setBusy(true);
-  scheduleHeight();
+  // Start the panel/window expansion in the same frame as the message flight.
+  flushGeometryNow();
+  flyPromptToCard(inputRect, card);
 
   try {
     pruneHistoryAttachments(messages);
@@ -1835,6 +2022,10 @@ function reset(epoch) {
   disarmClose();
   clearTimeout(flashToastTimer);
   geometryArmed = false;
+  geometryLastPanelW = '';
+  geometryLastPanelH = '';
+  geometryLastInputH = '';
+  cancelPromptFlight();
   messages = [];
   busy = false;
   clearAttachments();
@@ -1842,6 +2033,7 @@ function reset(epoch) {
   invoke('set_dialog_open', { on: false }).catch(() => {});
   clearAnswerState();
   content.innerHTML = '';
+  resetObservedSizes();
   content.hidden = true;
   content.scrollTop = 0;
   input.value = '';
@@ -2137,31 +2329,37 @@ listen('ping:confirm', requestClose);
 listen('ping:chunk', (event) => {
   answerText += event.payload;
   searchActive = false;
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:reasoning', (event) => {
   reasoningText += event.payload;
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:status', (event) => {
   statusText = event.payload;
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:search', (event) => {
   searchActive = Boolean(event.payload && event.payload.active);
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:search_log', (event) => {
   searchLogText += event.payload;
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 
 listen('ping:sources', (event) => {
   sources = normalizeSources(event.payload);
+  lastStreamInputAt = performance.now();
   renderAnswer();
 });
 

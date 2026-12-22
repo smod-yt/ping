@@ -666,6 +666,31 @@ fn union_region(a: ResizeTarget, b: ResizeTarget) -> ResizeTarget {
     }
 }
 
+// Extends the animated region clip on its growing edge. The area outside the panel is
+// transparent, so this padding is invisible and covers throttled height reports.
+fn grown_region_rect(
+    rect: ResizeTarget,
+    canvas: ResizeTarget,
+    top_anchor: bool,
+    lookahead: u32,
+) -> ResizeTarget {
+    if top_anchor {
+        let bottom = (rect.y + rect.height as i32 + lookahead as i32).min(canvas.height as i32);
+        ResizeTarget {
+            height: (bottom - rect.y).max(1) as u32,
+            ..rect
+        }
+    } else {
+        let top = (rect.y - lookahead as i32).max(0);
+        let bottom = rect.y + rect.height as i32;
+        ResizeTarget {
+            y: top,
+            height: (bottom - top).max(1) as u32,
+            ..rect
+        }
+    }
+}
+
 // Whether the window is anchored by its top edge (grows downward) or bottom edge (grows upward).
 #[derive(Default)]
 struct TopAnchor(AtomicBool);
@@ -5652,23 +5677,32 @@ async fn set_height(
         width: target.width,
         height: target.height,
     };
-    let region =
-        if animate.unwrap_or(false) && !canvas_changed {
-            stored_region.map(|old| union_region(old, rect)).unwrap_or(rect)
-        } else {
-            rect
-        };
+    let lookahead = (200.0 * scale).round().max(1.0) as u32;
+    let region = if animate.unwrap_or(false) && !canvas_changed {
+        let padded = grown_region_rect(rect, canvas, top_anchor, lookahead);
+        stored_region
+            .map(|old| union_region(old, padded))
+            .unwrap_or(padded)
+    } else {
+        rect
+    };
+    let mut visual_changed = canvas_changed;
+    let mut region_changed = canvas_changed;
     {
         let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+        visual_changed = visual_changed || guard.visual != Some(target);
+        region_changed = region_changed || guard.region != Some(region);
         guard.canvas = Some(canvas);
         guard.visual = Some(target);
         guard.region = Some(region);
     }
-    if canvas_changed || stored_region != Some(region) {
+    if region_changed {
         set_window_region(&window, region.x, region.y, region.width, region.height);
     }
-    place_toast(app);
-    reposition_menu_windows(app);
+    if visual_changed {
+        place_toast(app);
+        reposition_menu_windows(app);
+    }
     Ok(())
 }
 
@@ -6476,6 +6510,64 @@ mod tests {
                 y: 650,
             }
         );
+    }
+
+    #[test]
+    fn grown_region_pads_only_the_growing_edge_within_canvas() {
+        let canvas = ResizeTarget {
+            width: 600,
+            height: 1000,
+            x: 0,
+            y: 0,
+        };
+        let rect = ResizeTarget {
+            width: 600,
+            height: 72,
+            x: 0,
+            y: 928,
+        };
+        // Bottom-anchored: grows upward, clamped at the canvas top.
+        let up = grown_region_rect(rect, canvas, false, 120);
+        assert_eq!(
+            up,
+            ResizeTarget {
+                width: 600,
+                height: 192,
+                x: 0,
+                y: 808,
+            }
+        );
+        let shallow = ResizeTarget {
+            width: 600,
+            height: 40,
+            x: 0,
+            y: 20,
+        };
+        assert_eq!(grown_region_rect(shallow, canvas, false, 120).y, 0);
+        // Top-anchored: grows downward, clamped at the canvas bottom.
+        let near_top = ResizeTarget {
+            width: 600,
+            height: 72,
+            x: 0,
+            y: 100,
+        };
+        let down = grown_region_rect(near_top, canvas, true, 120);
+        assert_eq!(
+            down,
+            ResizeTarget {
+                width: 600,
+                height: 192,
+                x: 0,
+                y: 100,
+            }
+        );
+        let deep = ResizeTarget {
+            width: 600,
+            height: 72,
+            x: 0,
+            y: 940,
+        };
+        assert_eq!(grown_region_rect(deep, canvas, true, 120).height, 60);
     }
 
     #[test]
