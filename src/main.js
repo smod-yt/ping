@@ -717,6 +717,7 @@ let geometryAnimating = false;
 let geometryImmediate = false;
 let geometryReportInFlight = false;
 let geometryPendingReport = null;
+let geometryWaiters = [];
 let geometryLastReportKey = '';
 let geometryLastReportHeight = 0;
 let geometryReportTimer = 0;
@@ -1235,15 +1236,35 @@ function geometryReportKey(expanded, width, height, animate) {
   return `${expanded ? 1 : 0}:${width.toFixed(2)}:${height.toFixed(2)}:${animate ? 1 : 0}`;
 }
 
+function settleGeometryWaiters() {
+  if (geometryReportInFlight || geometryPendingReport || geometryReportTimer) return;
+  const waiters = geometryWaiters;
+  geometryWaiters = [];
+  for (const resolve of waiters) resolve();
+}
+
+function afterGeometryReport() {
+  if (!geometryReportInFlight && !geometryPendingReport && !geometryReportTimer) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => geometryWaiters.push(resolve));
+}
+
 function flushGeometryReport() {
   if (geometryReportTimer) {
     clearTimeout(geometryReportTimer);
     geometryReportTimer = 0;
   }
-  if (geometryReportInFlight || !geometryPendingReport) return;
+  if (geometryReportInFlight || !geometryPendingReport) {
+    settleGeometryWaiters();
+    return;
+  }
   const payload = geometryPendingReport;
   geometryPendingReport = null;
-  if (payload.key === geometryLastReportKey) return;
+  if (payload.key === geometryLastReportKey) {
+    settleGeometryWaiters();
+    return;
+  }
   geometryReportInFlight = true;
   geometryLastReportKey = payload.key;
   geometryLastReportHeight = payload.height;
@@ -1257,6 +1278,7 @@ function flushGeometryReport() {
     .finally(() => {
       geometryReportInFlight = false;
       if (geometryPendingReport) flushGeometryReport();
+      else settleGeometryWaiters();
     });
 }
 
@@ -2055,9 +2077,13 @@ function cancelPromptFlight() {
   if (!promptFlight) return;
   const state = promptFlight;
   promptFlight = null;
-  cancelAnimationFrame(state.frame);
-  state.ghost.remove();
-  if (state.card) state.card.classList.remove('is-flying');
+  if (state.frame) cancelAnimationFrame(state.frame);
+  if (state.ghost) state.ghost.remove();
+  if (state.card) {
+    state.card.classList.remove('is-flying');
+    state.card.classList.remove('flight-done');
+    state.card.style.opacity = '';
+  }
 }
 
 // cubic-bezier(0.22, 1, 0.36, 1)
@@ -2077,57 +2103,200 @@ function flightEase(p) {
   return 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t;
 }
 
-// FLIP flight: a portal clone animates from the input field rect to the card's
-// live rect (tracked per frame while the window expands), then swaps in-place.
-function flyPromptToCard(fromRect, card) {
+function boxEdges(el) {
+  const cs = getComputedStyle(el);
+  const n = (value) => parseFloat(value) || 0;
+  return {
+    paddingTop: n(cs.paddingTop),
+    paddingRight: n(cs.paddingRight),
+    paddingBottom: n(cs.paddingBottom),
+    paddingLeft: n(cs.paddingLeft),
+    borderTop: n(cs.borderTopWidth),
+    borderRight: n(cs.borderRightWidth),
+    borderBottom: n(cs.borderBottomWidth),
+    borderLeft: n(cs.borderLeftWidth),
+  };
+}
+
+function inputTextLineCount(el, text) {
+  if (!text) return 0;
+  const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  return Math.max(1, Math.round(el.scrollHeight / lineHeight));
+}
+
+function textLineCount(el) {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const tops = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    if (!node.nodeValue.trim()) continue;
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const top = Math.round(rect.top * 2) / 2;
+      if (!tops.some((seen) => Math.abs(seen - top) < 1)) tops.push(top);
+    }
+  }
+  return tops.length;
+}
+
+// Measures the final chip at the expanded width/height derived from the current
+// settings without disturbing the geometry spring that is already running.
+function measurePromptFlightTarget(card, fromLines) {
+  const geo = themeWindowGeometry();
+  const canvasW = Math.max(1, window.innerWidth);
+  const canvasH = Math.max(1, window.innerHeight);
+  const wantedW = Math.min(
+    geo.expanded_max_width,
+    Math.max(geo.expanded_min_width, geo.expanded_width),
+  );
+  const outerW = Math.min(canvasW, wantedW);
+  const prevPanelW = panel.style.width;
+  const prevPanelH = panel.style.height;
+  const prevInputH = input.style.height;
+  const prevScrollTop = content.scrollTop;
+  panel.style.width = `${Math.max(1, outerW - 20)}px`;
+  panel.style.height = `${Math.max(1, canvasH - 20)}px`;
+  input.style.height = `${Math.max(1, inputTargetHeight)}px`;
+  const barHeight = bar.offsetHeight;
+  const scrollHeight = content.scrollHeight;
+  const desiredHeight = scrollHeight + barHeight + 2 + 20;
+  const contentMin = contentMinViewportHeight();
+  const minH = Math.min(
+    canvasH,
+    Math.max(geo.min_height, barHeight + 2 + 20 + contentMin),
+  );
+  const outerH = Math.min(canvasH, Math.max(minH, desiredHeight));
+  panel.style.height = `${Math.max(1, outerH - 20)}px`;
+  if (stickToBottom) {
+    content.scrollTop = Math.max(0, content.scrollHeight - content.clientHeight);
+  }
+  const toRect = card.getBoundingClientRect();
+  const lines = textLineCount(card);
+  const overflows =
+    card.scrollWidth > card.clientWidth + 0.5 ||
+    card.scrollHeight > card.clientHeight + 0.5;
+  const fromBox = boxEdges(input);
+  const toBox = boxEdges(card);
+  panel.style.width = prevPanelW;
+  panel.style.height = prevPanelH;
+  input.style.height = prevInputH;
+  content.scrollTop = prevScrollTop;
+  return {
+    toRect: {
+      left: toRect.left,
+      top: toRect.top,
+      width: toRect.width,
+      height: toRect.height,
+    },
+    crossfade: overflows || lines > 1 || lines !== fromLines,
+    fromBox,
+    toBox,
+  };
+}
+
+function flightCrossfade(p) {
+  const start = 0.7;
+  if (p <= start) return 0;
+  const t = Math.min(1, (p - start) / (1 - start));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+// FLIP flight: a portal clone morphs from the captured input rect to the chip
+// using live layout geometry (never scaling text horizontally). It waits on
+// the input rect (inside the current window region) until SetWindowRgn has
+// covered the expanded panel; the final 30% crossfades when wrapping changes
+// or the text is longer than a single chip line.
+function flyPromptToCard(fromRect, card, target) {
   if (!Motion.allows('geometry')) return;
-  const startRect = card.getBoundingClientRect();
-  if (!fromRect.width || !startRect.width || !startRect.height) return;
+  if (
+    !fromRect.width ||
+    !fromRect.height ||
+    !target.toRect.width ||
+    !target.toRect.height
+  ) {
+    return;
+  }
+  cancelPromptFlight();
+  const duration = Motion.state.level >= 3 ? 280 : 240;
+  const fromW = Math.max(1, fromRect.width);
+  const fromH = Math.max(1, fromRect.height);
   const ghost = card.cloneNode(true);
   ghost.className = 'prompt prompt-flight';
   ghost.setAttribute('aria-hidden', 'true');
-  document.body.append(ghost);
-  const fromW = Math.max(1, fromRect.width);
-  const fromH = Math.max(1, fromRect.height);
-  const duration = Motion.state.level >= 3 ? 280 : 240;
-  card.classList.add('is-flying');
-  const state = { frame: 0, ghost, card };
+  const state = { frame: 0, ghost, card, started: 0 };
   promptFlight = state;
-  const started = performance.now();
+  card.classList.add('is-flying');
+  const fromBox = target.fromBox;
+  const toBox = target.toBox;
+
+  const placeGhost = (toRect, p) => {
+    const e = flightEase(p);
+    const x = lerp(fromRect.left, toRect.left, e);
+    const y = lerp(fromRect.top, toRect.top, e);
+    const w = lerp(fromW, toRect.width, e);
+    const h = lerp(fromH, toRect.height, e);
+    ghost.style.width = `${w.toFixed(2)}px`;
+    ghost.style.height = `${h.toFixed(2)}px`;
+    ghost.style.padding = `${lerp(fromBox.paddingTop, toBox.paddingTop, e).toFixed(2)}px ${lerp(fromBox.paddingRight, toBox.paddingRight, e).toFixed(2)}px ${lerp(fromBox.paddingBottom, toBox.paddingBottom, e).toFixed(2)}px ${lerp(fromBox.paddingLeft, toBox.paddingLeft, e).toFixed(2)}px`;
+    ghost.style.borderWidth = `${lerp(fromBox.borderTop, toBox.borderTop, e).toFixed(2)}px ${lerp(fromBox.borderRight, toBox.borderRight, e).toFixed(2)}px ${lerp(fromBox.borderBottom, toBox.borderBottom, e).toFixed(2)}px ${lerp(fromBox.borderLeft, toBox.borderLeft, e).toFixed(2)}px`;
+    ghost.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+    ghost.style.setProperty('--flight-cover', `${(e * 100).toFixed(1)}%`);
+    const cross = target.crossfade ? flightCrossfade(p) : 0;
+    ghost.style.opacity = (1 - cross).toFixed(3);
+    return cross;
+  };
+
   const finish = () => {
     if (promptFlight !== state) return;
     promptFlight = null;
-    cancelAnimationFrame(state.frame);
+    if (state.frame) cancelAnimationFrame(state.frame);
     ghost.remove();
     card.classList.remove('is-flying');
+    card.style.opacity = '';
     card.classList.add('flight-done');
   };
+
   const tick = (now) => {
     if (promptFlight !== state) return;
     const toRect = card.getBoundingClientRect();
-    if (!toRect.width || !toRect.height) {
+    if (!toRect.width || !toRect.height || !card.isConnected) {
       finish();
       return;
     }
-    const p = Math.min(1, Math.max(0, (now - started) / duration));
-    const e = flightEase(p);
-    const x = fromRect.left + (toRect.left - fromRect.left) * e;
-    const y = fromRect.top + (toRect.top - fromRect.top) * e;
-    const w = fromW + (toRect.width - fromW) * e;
-    const h = fromH + (toRect.height - fromH) * e;
-    ghost.style.left = `${toRect.left}px`;
-    ghost.style.top = `${toRect.top}px`;
-    ghost.style.width = `${toRect.width}px`;
-    ghost.style.height = `${toRect.height}px`;
-    ghost.style.transform = `translate3d(${(x - toRect.left).toFixed(2)}px, ${(y - toRect.top).toFixed(2)}px, 0) scale(${(w / toRect.width).toFixed(4)}, ${(h / toRect.height).toFixed(4)})`;
-    ghost.style.opacity = String(0.55 + 0.45 * Math.min(1, p / 0.35));
+    const p = Math.min(1, Math.max(0, (now - state.started) / duration));
+    const cross = placeGhost(toRect, p);
+    if (target.crossfade && cross > 0) {
+      if (card.classList.contains('is-flying')) card.classList.remove('is-flying');
+      card.style.opacity = cross.toFixed(3);
+    }
     if (p >= 1) {
       finish();
       return;
     }
     state.frame = requestAnimationFrame(tick);
   };
-  tick(started);
+
+  const begin = () => {
+    if (promptFlight !== state) return;
+    if (!card.isConnected) {
+      cancelPromptFlight();
+      return;
+    }
+    state.started = performance.now();
+    state.frame = requestAnimationFrame(tick);
+  };
+
+  // Position before appending so the clone never paints at the origin. It
+  // waits on the input rect until SetWindowRgn covers the expanded panel.
+  placeGhost(target.toRect, 0);
+  document.body.append(ghost);
+  afterGeometryReport().then(begin);
 }
 
 async function send() {
@@ -2168,6 +2337,7 @@ async function send() {
   disarmClose();
   stopListening();
   const inputRect = input.getBoundingClientRect();
+  const fromLines = inputTextLineCount(input, text);
   const savedText = input.value;
   const savedAttachments = pendingAttachments.slice();
   input.value = '';
@@ -2265,7 +2435,10 @@ async function send() {
   setBusy(true);
   // Start the panel/window expansion in the same frame as the message flight.
   flushGeometryNow();
-  flyPromptToCard(inputRect, card);
+  if (Motion.allows('geometry')) {
+    const flightTarget = measurePromptFlightTarget(card, fromLines);
+    flyPromptToCard(inputRect, card, flightTarget);
+  }
 
   try {
     pruneHistoryAttachments(messages);
