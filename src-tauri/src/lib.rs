@@ -4328,15 +4328,29 @@ fn watch_menu_outside_click(app: AppHandle, label: String) {
         let token = MENU_OUTSIDE_WATCH.fetch_add(1, Ordering::SeqCst) + 1;
         tauri::async_runtime::spawn(async move {
             let mut was_down = mouse_buttons_down();
+            let mut was_menu_open = true;
             loop {
                 tokio::time::sleep(Duration::from_millis(16)).await;
-                if MENU_OUTSIDE_WATCH.load(Ordering::SeqCst) != token || !menu_is_open(&app) {
+                if MENU_OUTSIDE_WATCH.load(Ordering::SeqCst) != token {
                     return;
                 }
+                let Some(main) = app.get_webview_window("main") else {
+                    return;
+                };
+                if !main.is_visible().unwrap_or(false) {
+                    return;
+                }
+                let menu_open = menu_is_open(&app);
+                if !menu_open && !MENU_OUTSIDE_CLOSE.load(Ordering::SeqCst) {
+                    return;
+                }
+                // The focus handler may close the menu before this tick sees the press.
+                let menu_closed_by_focus = was_menu_open && !menu_open;
+                was_menu_open = menu_open;
                 let down = mouse_buttons_down();
                 let pressed = down && !was_down;
                 was_down = down;
-                if !pressed {
+                if !pressed || menu_closed_by_focus {
                     continue;
                 }
                 let Some(point) = cursor_position() else {
@@ -4344,6 +4358,7 @@ fn watch_menu_outside_click(app: AppHandle, label: String) {
                 };
                 let in_menu = app
                     .get_webview_window(&label)
+                    .filter(|window| window.is_visible().unwrap_or(false))
                     .and_then(|window| window_screen_rect(&window))
                     .map(|rect| {
                         point.x >= rect.left
@@ -4355,15 +4370,18 @@ fn watch_menu_outside_click(app: AppHandle, label: String) {
                 if in_menu {
                     continue;
                 }
-                if app
-                    .get_webview_window("main")
-                    .map(|window| window_hit_at(&window, point))
-                    .unwrap_or(false)
-                {
+                if window_hit_at(&main, point) {
+                    if !menu_open {
+                        return;
+                    }
                     continue;
                 }
-                MENU_OUTSIDE_CLOSE.store(true, Ordering::SeqCst);
-                close_menu_windows(&app);
+                if menu_open {
+                    MENU_OUTSIDE_CLOSE.store(true, Ordering::SeqCst);
+                    close_menu_windows(&app);
+                    continue;
+                }
+                request_close(&app);
                 return;
             }
         });
@@ -6156,8 +6174,7 @@ pub fn run() {
                     {
                         return;
                     }
-                    let dismissed_outside = MENU_OUTSIDE_CLOSE.swap(false, Ordering::SeqCst);
-                    // Clicking inside a popup menu (or its webview/select) must not close the input window.
+                    // Clicking inside or outside a popup menu must not close the input window.
                     if menu_is_open(app) {
                         if foreground_is_own_process() {
                             return;
@@ -6166,10 +6183,11 @@ pub fn run() {
                         if foreground_is_own_process() {
                             return;
                         }
+                        MENU_OUTSIDE_CLOSE.store(true, Ordering::SeqCst);
                         close_menu_windows(app);
                         return;
                     }
-                    if dismissed_outside {
+                    if MENU_OUTSIDE_CLOSE.load(Ordering::SeqCst) {
                         return;
                     }
                     if app.state::<Listening>().0.load(Ordering::SeqCst) {
