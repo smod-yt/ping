@@ -704,7 +704,7 @@ let heightRaf = 0;
 let renderRaf = 0;
 let stickToBottom = true;
 let lastScrollTop = 0;
-let scrollRaf = 0;
+let scrollPending = false;
 let lastAutoScrollAt = 0;
 let geometryArmed = false;
 let geometryWidth = 0;
@@ -715,6 +715,7 @@ let geometryImmediate = false;
 let geometryReportInFlight = false;
 let geometryPendingReport = null;
 let geometryLastReportKey = '';
+let geometryLastReportHeight = 0;
 let geometryReportTimer = 0;
 let geometryLastReportAt = 0;
 let geometryMeasurePending = true;
@@ -1067,9 +1068,7 @@ async function copyText(text, btn) {
 }
 
 function cancelSmoothScroll() {
-  if (!scrollRaf) return;
-  cancelAnimationFrame(scrollRaf);
-  scrollRaf = 0;
+  scrollPending = false;
 }
 
 function setScrollTop(value) {
@@ -1085,44 +1084,48 @@ function cachedScrollEnd() {
   return Math.max(0, geometryTarget.scrollHeight - client);
 }
 
-function runAutoScroll(end, immediate, current = content.scrollTop) {
-  const gap = Math.abs(end - current);
+// Advances smooth auto-scroll one step inside geometryFrame so panel and scroll share a frame.
+function stepAutoScroll(now, immediate, current) {
+  if (!stickToBottom || content.hidden) {
+    scrollPending = false;
+    return;
+  }
+  const goal = cachedScrollEnd();
+  const diff = goal - current;
   if (
     immediate ||
     !Motion.allows('stream') ||
     Motion.reducedOS() ||
-    gap < 2
+    Math.abs(diff) <= 0.6
   ) {
-    cancelSmoothScroll();
-    lastAutoScrollAt = performance.now();
-    setScrollTop(end);
+    if (Math.abs(diff) > 0.02) {
+      lastAutoScrollAt = now;
+      setScrollTop(goal);
+    }
+    scrollPending = false;
     return;
   }
-  if (scrollRaf) return;
-  const step = () => {
-    scrollRaf = 0;
-    if (!stickToBottom || content.hidden) return;
-    const goal = cachedScrollEnd();
-    const diff = goal - content.scrollTop;
-    lastAutoScrollAt = performance.now();
-    if (diff <= 0.6) {
-      setScrollTop(goal);
-      return;
-    }
-    setScrollTop(content.scrollTop + Math.max(1, diff * 0.45));
-    if (content.scrollTop >= goal - 0.5) {
-      setScrollTop(goal);
-      return;
-    }
-    scrollRaf = requestAnimationFrame(step);
-  };
-  scrollRaf = requestAnimationFrame(step);
+  lastAutoScrollAt = now;
+  const step = diff * 0.45;
+  let next = current + (Math.abs(step) < 1 ? Math.sign(diff) : step);
+  if ((diff > 0 && next >= goal - 0.5) || (diff < 0 && next <= goal + 0.5)) {
+    next = goal;
+  }
+  setScrollTop(next);
+  scrollPending = Math.abs(goal - next) > 0.6;
 }
 
 function scrollContentToBottom(immediate = false) {
   if (content.hidden) return;
-  const target = Math.max(0, content.scrollHeight - content.clientHeight);
-  runAutoScroll(target, immediate);
+  if (immediate || !Motion.allows('stream') || Motion.reducedOS()) {
+    const target = Math.max(0, content.scrollHeight - content.clientHeight);
+    cancelSmoothScroll();
+    lastAutoScrollAt = performance.now();
+    setScrollTop(target);
+    return;
+  }
+  scrollPending = true;
+  scheduleHeight();
 }
 
 function themeWindowGeometry() {
@@ -1205,6 +1208,7 @@ function flushGeometryReport() {
   if (payload.key === geometryLastReportKey) return;
   geometryReportInFlight = true;
   geometryLastReportKey = payload.key;
+  geometryLastReportHeight = payload.height;
   geometryLastReportAt = performance.now();
   invoke('set_height', {
     height: payload.height,
@@ -1218,8 +1222,8 @@ function flushGeometryReport() {
     });
 }
 
-// Batches native window region updates: grow-only targets while animating are
-// sent at most every GEOMETRY_REPORT_MS, the resting target is sent immediately.
+// Reports window region size as soon as the target grows so the region never trails
+// the animating panel; shrinking targets are batched, the resting target is sent at once.
 function reportGeometry(expanded, width, height, animate) {
   const key = geometryReportKey(expanded, width, height, animate);
   const pending = geometryPendingReport;
@@ -1227,10 +1231,11 @@ function reportGeometry(expanded, width, height, animate) {
   if (pending && pending.key === key) return;
   geometryPendingReport = { expanded, width, height, animate, key };
   if (geometryReportInFlight) return;
+  const grew = height > geometryLastReportHeight + 0.01;
   const changedMode =
     !animate || (pending && (pending.expanded !== expanded || pending.width !== width));
   const wait = GEOMETRY_REPORT_MS - (performance.now() - geometryLastReportAt);
-  if (changedMode || wait <= 0) {
+  if (changedMode || grew || wait <= 0) {
     flushGeometryReport();
   } else if (!geometryReportTimer) {
     geometryReportTimer = setTimeout(() => {
@@ -1306,15 +1311,16 @@ function geometryFrame(now) {
     geometryLastPanelH = panelH;
     panel.style.height = panelH;
   }
-  const wasAnimating = geometryAnimating;
   geometryAnimating = running;
   const topGrow =
     panel.classList.contains('top-anchor') && target.outerH < window.innerHeight;
   if (target.expanded && stickToBottom && !(topGrow && running)) {
-    runAutoScroll(cachedScrollEnd(), running || wasAnimating || immediate, scrollTopBefore);
+    stepAutoScroll(now, immediate, scrollTopBefore);
+  } else {
+    scrollPending = false;
   }
   reportGeometry(target.expanded, target.outerW, target.outerH, running);
-  if (running || geometryMeasurePending) {
+  if (running || geometryMeasurePending || scrollPending) {
     heightRaf = requestAnimationFrame(geometryFrame);
   }
 }
@@ -1593,29 +1599,56 @@ function clipReveal(el, prevHeight, newHeight, slide = false) {
   ) {
     return;
   }
-  if (el._streamReveal) {
+  let carry = 0;
+  let slideFrom = slide ? 4 : 0;
+  const old = el._streamReveal;
+  if (old) {
+    let linear = 0;
+    if (old.playState === 'finished') linear = 1;
+    else {
+      const time = Number(old.currentTime);
+      if (Number.isFinite(time)) {
+        const duration = el._streamRevealDuration || 160;
+        linear = Math.min(1, Math.max(0, time / duration));
+      }
+    }
+    const progress = linear >= 1 ? 1 : flightEase(linear);
+    carry = (el._streamRevealHidden || 0) * (1 - progress);
+    if (el._streamRevealSlide) slideFrom = Math.max(slideFrom, 4 * (1 - progress));
     try {
-      el._streamReveal.cancel();
+      old.cancel();
     } catch {}
     el._streamReveal = null;
   }
-  const hidden = Math.max(0, newHeight - prevHeight);
-  const frames = slide
+  const hidden = Math.max(0, newHeight - prevHeight) + carry;
+  if (hidden <= 0.5) return;
+  const animateTransform = slide || slideFrom > 0.01;
+  const frames = animateTransform
     ? [
-        { clipPath: `inset(0px 0px ${hidden}px 0px)`, transform: 'translateY(4px)' },
+        {
+          clipPath: `inset(0px 0px ${hidden}px 0px)`,
+          transform: `translateY(${slideFrom}px)`,
+        },
         { clipPath: 'inset(0px 0px 0px 0px)', transform: 'translateY(0px)' },
       ]
     : [
         { clipPath: `inset(0px 0px ${hidden}px 0px)` },
         { clipPath: 'inset(0px 0px 0px 0px)' },
       ];
+  const duration = Motion.state.level >= 3 ? 200 : 160;
   const anim = el.animate(frames, {
-    duration: Motion.state.level >= 3 ? 200 : 160,
+    duration,
     easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
   });
   el._streamReveal = anim;
+  el._streamRevealHidden = hidden;
+  el._streamRevealSlide = animateTransform;
+  el._streamRevealDuration = duration;
   const clear = () => {
-    if (el._streamReveal === anim) el._streamReveal = null;
+    if (el._streamReveal !== anim) return;
+    el._streamReveal = null;
+    el._streamRevealHidden = 0;
+    el._streamRevealSlide = false;
   };
   anim.onfinish = clear;
   anim.oncancel = clear;
@@ -2363,10 +2396,10 @@ content.addEventListener('scroll', () => {
   const top = content.scrollTop;
   const gap = content.scrollHeight - top - content.clientHeight;
   const autoScroll =
-    geometryAnimating || scrollRaf || performance.now() - lastAutoScrollAt < 180;
+    geometryAnimating || scrollPending || performance.now() - lastAutoScrollAt < 180;
   if (gap <= 1) {
     stickToBottom = true;
-  } else if (!autoScroll && top < lastScrollTop - 0.5) {
+  } else if (top < lastScrollTop - 0.5) {
     stickToBottom = false;
     cancelSmoothScroll();
   } else if (!autoScroll && stickToBottom) {
