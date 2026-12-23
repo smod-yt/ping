@@ -4122,18 +4122,39 @@ fn close_menu_windows(app: &AppHandle) {
         .lock()
         .map(|mut guard| guard.take().is_some())
         .unwrap_or(false);
-    let mut hidden = false;
+    let mut was_visible = false;
     for label in ["attach_menu", "quick_menu"] {
         if let Some(window) = app.get_webview_window(label) {
+            was_visible = was_visible || window.is_visible().unwrap_or(false);
             hide_no_activate(&window);
-            hidden = true;
         }
     }
-    if hidden || had_current {
+    if was_visible || had_current {
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.emit("ping:menu_state", Value::Null);
         }
     }
+}
+
+fn build_menu_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, tauri::Error> {
+    let window = tauri::WebviewWindowBuilder::new(
+        app,
+        label,
+        tauri::WebviewUrl::App("menu.html".into()),
+    )
+    .title("Ping Menu")
+    .inner_size(320.0, 120.0)
+    .resizable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .visible(false)
+    .build()?;
+    make_no_activate(&window);
+    Ok(window)
 }
 
 fn reposition_menu_windows(app: &AppHandle) {
@@ -4208,25 +4229,8 @@ async fn toggle_menu(
     if let Ok(mut guard) = app.state::<MenuState>().0.lock() {
         *guard = Some((label.to_string(), anchor));
     }
-    let built = tauri::WebviewWindowBuilder::new(
-        &app,
-        label,
-        tauri::WebviewUrl::App("menu.html".into()),
-    )
-    .title("Ping Menu")
-    .inner_size(320.0, 120.0)
-    .resizable(false)
-    .decorations(false)
-    .transparent(true)
-    .shadow(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .focused(false)
-    .visible(false)
-    .build();
-    match built {
-        Ok(window) => {
-            make_no_activate(&window);
+    match build_menu_window(&app, label) {
+        Ok(_window) => {
             let _ = main.emit("ping:menu_state", kind);
             Ok(())
         }
@@ -4236,6 +4240,134 @@ async fn toggle_menu(
             }
             Err(format!("menu: {err}"))
         }
+    }
+}
+
+static MENU_OUTSIDE_WATCH: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct WinPoint {
+    x: i32,
+    y: i32,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct WinRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[cfg(windows)]
+fn mouse_buttons_down() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(vk: i32) -> i16;
+    }
+    [0x01, 0x02, 0x04, 0x05, 0x06]
+        .iter()
+        .any(|&vk| unsafe { GetAsyncKeyState(vk) } < 0)
+}
+
+#[cfg(windows)]
+fn cursor_position() -> Option<WinPoint> {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(point: *mut WinPoint) -> i32;
+    }
+    let mut point = WinPoint { x: 0, y: 0 };
+    (unsafe { GetCursorPos(&mut point) } != 0).then_some(point)
+}
+
+#[cfg(windows)]
+fn window_screen_rect(window: &WebviewWindow) -> Option<WinRect> {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
+    }
+    let hwnd = window.hwnd().ok()?;
+    let mut rect = WinRect {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    (unsafe { GetWindowRect(hwnd.0 as *mut c_void, &mut rect) } != 0).then_some(rect)
+}
+
+#[cfg(windows)]
+fn window_hit_at(window: &WebviewWindow, point: WinPoint) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn WindowFromPoint(point: WinPoint) -> *mut c_void;
+        fn GetAncestor(hwnd: *mut c_void, flags: u32) -> *mut c_void;
+    }
+    const GA_ROOT: u32 = 2;
+    let Ok(hwnd) = window.hwnd() else {
+        return false;
+    };
+    let target = hwnd.0 as *mut c_void;
+    unsafe {
+        let hit = WindowFromPoint(point);
+        !hit.is_null() && GetAncestor(hit, GA_ROOT) == target
+    }
+}
+
+// Menus are non-activating, so main's focus loss is not a reliable outside click signal.
+fn watch_menu_outside_click(app: AppHandle, label: String) {
+    #[cfg(windows)]
+    {
+        let token = MENU_OUTSIDE_WATCH.fetch_add(1, Ordering::SeqCst) + 1;
+        tauri::async_runtime::spawn(async move {
+            let mut was_down = mouse_buttons_down();
+            loop {
+                tokio::time::sleep(Duration::from_millis(16)).await;
+                if MENU_OUTSIDE_WATCH.load(Ordering::SeqCst) != token || !menu_is_open(&app) {
+                    return;
+                }
+                let down = mouse_buttons_down();
+                let pressed = down && !was_down;
+                was_down = down;
+                if !pressed {
+                    continue;
+                }
+                let Some(point) = cursor_position() else {
+                    continue;
+                };
+                let in_menu = app
+                    .get_webview_window(&label)
+                    .and_then(|window| window_screen_rect(&window))
+                    .map(|rect| {
+                        point.x >= rect.left
+                            && point.x < rect.right
+                            && point.y >= rect.top
+                            && point.y < rect.bottom
+                    })
+                    .unwrap_or(false);
+                if in_menu {
+                    continue;
+                }
+                if app
+                    .get_webview_window("main")
+                    .map(|window| window_hit_at(&window, point))
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                close_menu_windows(&app);
+                return;
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, label);
     }
 }
 
@@ -4264,6 +4396,7 @@ fn menu_ready(app: AppHandle, window: WebviewWindow, width: f64, height: f64) ->
             .map_err(|e| e.to_string())?;
     }
     show_no_activate(&window);
+    watch_menu_outside_click(app, window.label().to_string());
     Ok(())
 }
 
@@ -5942,6 +6075,9 @@ pub fn run() {
             .focusable(false)
             .build()?;
             let _ = toast.set_ignore_cursor_events(true);
+            for label in ["attach_menu", "quick_menu"] {
+                let _ = build_menu_window(handle, label);
+            }
             // Text checkmark instead of CheckMenuItem: native check state did not render in the Windows tray menu.
             let autostart_item = MenuItem::with_id(
                 app,
