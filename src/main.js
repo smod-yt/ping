@@ -1608,7 +1608,7 @@ function clipReveal(el, prevHeight, newHeight, slide = false) {
     else {
       const time = Number(old.currentTime);
       if (Number.isFinite(time)) {
-        const duration = el._streamRevealDuration || 160;
+        const duration = el._streamRevealDuration || 340;
         linear = Math.min(1, Math.max(0, time / duration));
       }
     }
@@ -1635,7 +1635,8 @@ function clipReveal(el, prevHeight, newHeight, slide = false) {
         { clipPath: `inset(0px 0px ${hidden}px 0px)` },
         { clipPath: 'inset(0px 0px 0px 0px)' },
       ];
-  const duration = Motion.state.level >= 3 ? 200 : 160;
+  // Matches the geometry spring's visible pace (tau 0.06 s) with this easing.
+  const duration = Motion.state.level >= 3 ? 420 : 340;
   const anim = el.animate(frames, {
     duration,
     easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
