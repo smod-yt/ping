@@ -2246,7 +2246,6 @@ function flyPromptToCard(fromRect, card, target) {
     ghost.style.padding = `${lerp(fromBox.paddingTop, toBox.paddingTop, e).toFixed(2)}px ${lerp(fromBox.paddingRight, toBox.paddingRight, e).toFixed(2)}px ${lerp(fromBox.paddingBottom, toBox.paddingBottom, e).toFixed(2)}px ${lerp(fromBox.paddingLeft, toBox.paddingLeft, e).toFixed(2)}px`;
     ghost.style.borderWidth = `${lerp(fromBox.borderTop, toBox.borderTop, e).toFixed(2)}px ${lerp(fromBox.borderRight, toBox.borderRight, e).toFixed(2)}px ${lerp(fromBox.borderBottom, toBox.borderBottom, e).toFixed(2)}px ${lerp(fromBox.borderLeft, toBox.borderLeft, e).toFixed(2)}px`;
     ghost.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
-    ghost.style.setProperty('--flight-cover', `${(e * 100).toFixed(1)}%`);
     const cross = target.crossfade ? flightCrossfade(p) : 0;
     ghost.style.opacity = (1 - cross).toFixed(3);
     return cross;

@@ -210,8 +210,6 @@ body.main-page.right-anchor {
   overflow: visible;
   pointer-events: none;
   will-change: transform, opacity;
-  background: color-mix(in srgb, var(--bg-surface) var(--flight-cover, 100%), transparent);
-  border-color: color-mix(in srgb, var(--border-subtle) var(--flight-cover, 100%), transparent);
 }
 
 .prompt.is-flying,
