@@ -3524,6 +3524,7 @@ fn auto_context_screenshot(
 fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     app.state::<Closing>().0.store(0, Ordering::SeqCst);
     app.state::<Protected>().0.store(false, Ordering::SeqCst);
+    MENU_OUTSIDE_CLOSE.store(false, Ordering::SeqCst);
     close_menu_windows(app);
     place_window(window);
     let cfg = read_config_file(app).unwrap_or_default();
@@ -4244,6 +4245,7 @@ async fn toggle_menu(
 }
 
 static MENU_OUTSIDE_WATCH: AtomicU64 = AtomicU64::new(0);
+static MENU_OUTSIDE_CLOSE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(windows)]
 #[derive(Clone, Copy)]
@@ -4360,6 +4362,7 @@ fn watch_menu_outside_click(app: AppHandle, label: String) {
                 {
                     continue;
                 }
+                MENU_OUTSIDE_CLOSE.store(true, Ordering::SeqCst);
                 close_menu_windows(&app);
                 return;
             }
@@ -6143,6 +6146,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             match (window.label(), event) {
+                ("main", tauri::WindowEvent::Focused(true)) => {
+                    MENU_OUTSIDE_CLOSE.store(false, Ordering::SeqCst);
+                }
                 ("main", tauri::WindowEvent::Focused(false)) => {
                     let app = window.app_handle();
                     if app.state::<DialogOpen>().is_open()
@@ -6150,6 +6156,7 @@ pub fn run() {
                     {
                         return;
                     }
+                    let dismissed_outside = MENU_OUTSIDE_CLOSE.swap(false, Ordering::SeqCst);
                     // Clicking inside a popup menu (or its webview/select) must not close the input window.
                     if menu_is_open(app) {
                         if foreground_is_own_process() {
@@ -6159,8 +6166,12 @@ pub fn run() {
                         if foreground_is_own_process() {
                             return;
                         }
+                        close_menu_windows(app);
+                        return;
                     }
-                    close_menu_windows(app);
+                    if dismissed_outside {
+                        return;
+                    }
                     if app.state::<Listening>().0.load(Ordering::SeqCst) {
                         return;
                     }
