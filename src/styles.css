@@ -669,6 +669,8 @@ body.main-page.right-anchor {
 }
 
 .ping-signal {
+  position: sticky;
+  bottom: 3px;
   display: inline-flex;
   align-self: flex-start;
   margin: 2px 0 0 2px;

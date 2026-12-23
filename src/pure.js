@@ -220,6 +220,33 @@
     return end;
   }
 
+  // Advances already-committable streamed text in bounded slices so a burst
+  // (e.g. a whole list arriving in one chunk) renders over successive frames.
+  function streamCommitStep(text, from, target) {
+    const value = String(text || '');
+    const start = Math.max(0, Math.min(value.length, Math.floor(Number(from) || 0)));
+    const end = Math.max(start, Math.min(value.length, Math.floor(Number(target) || 0)));
+    if (end <= start) return start;
+    const rest = value.slice(start, end);
+    const limit = 120;
+    const nl = rest.indexOf('\n');
+    // Keep table rows whole; splitting them would briefly render a broken row.
+    if (/^\s*\|/.test(rest)) return start + (nl >= 0 ? nl + 1 : rest.length);
+    if (nl >= 0 && nl + 1 <= limit) return start + nl + 1;
+    const head = rest.slice(0, Math.min(rest.length, nl >= 0 ? nl + 1 : limit));
+    const probe = head.slice(0, limit);
+    const sentence = /[.!?…](?:["'»”)\]]*)\s+/g;
+    let cut = 0;
+    let match;
+    while ((match = sentence.exec(probe))) {
+      if (match[0].startsWith('.') && /^\s*\d+$/.test(probe.slice(0, match.index))) continue;
+      cut = match.index + match[0].length;
+    }
+    if (!cut) cut = probe.lastIndexOf(' ') + 1;
+    if (cut <= 0) cut = Math.min(limit, rest.length);
+    return start + cut;
+  }
+
   // Decides how a screenshot hotkey should update the pending screenshot attachment(s).
   function screenshotHotkeyPlan(attachments, action) {
     const hasScreenshot = attachments.some((att) => att && att.isScreenshot);
@@ -235,6 +262,7 @@
     formatContextBlock,
     formatContextTooltip,
     streamCommitEnd,
+    streamCommitStep,
     screenshotHotkeyPlan,
   };
 });

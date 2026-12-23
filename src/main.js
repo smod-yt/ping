@@ -71,6 +71,7 @@ const {
   formatContextBlock,
   formatContextTooltip,
   streamCommitEnd,
+  streamCommitStep,
   screenshotHotkeyPlan,
 } = window.PingPure;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
@@ -705,7 +706,9 @@ let renderRaf = 0;
 let stickToBottom = true;
 let lastScrollTop = 0;
 let scrollPending = false;
+let scrollFrameAt = 0;
 let lastAutoScrollAt = 0;
+let answerCommitEnd = 0;
 let geometryArmed = false;
 let geometryWidth = 0;
 let geometryHeight = 0;
@@ -1077,27 +1080,61 @@ function setScrollTop(value) {
   lastScrollTop = value;
 }
 
-function cachedScrollEnd() {
+// Remaining bottom clip of a line still revealing; used to keep scroll and the
+// bottom indicator on the unclipped edge instead of the final layout edge.
+function revealRemaining(el) {
+  const anim = el && el._streamReveal;
+  if (!anim) return 0;
+  let linear = 0;
+  if (anim.playState === 'finished') linear = 1;
+  else {
+    const time = Number(anim.currentTime);
+    if (Number.isFinite(time)) {
+      linear = Math.min(1, Math.max(0, time / (el._streamRevealDuration || 340)));
+    }
+  }
+  if (linear >= 1) return 0;
+  return Math.max(0, (el._streamRevealHidden || 0) * (1 - flightEase(linear)));
+}
+
+// Bottom clip still hidden by any growing answer block; scroll and the sticky
+// indicator follow the revealed edge instead of the final layout edge.
+function pendingRevealHidden() {
+  if (!answerEl) return 0;
+  let hidden = 0;
+  if (answerBody && !answerBody.hidden) {
+    for (const el of answerBody.children) {
+      const remaining = revealRemaining(el);
+      if (remaining > hidden) hidden = remaining;
+    }
+  }
+  if (hidden > 0.01) return hidden;
+  if (thoughtsEl && !thoughtsEl.hidden && thoughtsOpen && thoughtsText) {
+    return revealRemaining(thoughtsText);
+  }
+  if (webSearchEl && !webSearchEl.hidden && searchOpen && searchLogTextEl) {
+    return revealRemaining(searchLogTextEl);
+  }
+  return 0;
+}
+
+function cachedScrollEnd(revealHidden = 0) {
   if (content.hidden) return 0;
   // Panel border (2) + body padding (20); content fills everything above the bar.
   const client = Math.max(0, geometryHeight - 22 - geometryTarget.barHeight);
-  return Math.max(0, geometryTarget.scrollHeight - client);
+  return Math.max(0, geometryTarget.scrollHeight - revealHidden - client);
 }
 
 // Advances smooth auto-scroll one step inside geometryFrame so panel and scroll share a frame.
-function stepAutoScroll(now, immediate, current) {
+function stepAutoScroll(now, immediate, current, alpha, revealHidden) {
   if (!stickToBottom || content.hidden) {
     scrollPending = false;
     return;
   }
-  const goal = cachedScrollEnd();
+  const goal = cachedScrollEnd(revealHidden);
   const diff = goal - current;
-  if (
-    immediate ||
-    !Motion.allows('stream') ||
-    Motion.reducedOS() ||
-    Math.abs(diff) <= 0.6
-  ) {
+  const smooth = Motion.allows('stream') && !Motion.reducedOS();
+  if (immediate || !smooth || Math.abs(diff) <= 0.6) {
     if (Math.abs(diff) > 0.02) {
       lastAutoScrollAt = now;
       setScrollTop(goal);
@@ -1105,12 +1142,13 @@ function stepAutoScroll(now, immediate, current) {
     scrollPending = false;
     return;
   }
-  lastAutoScrollAt = now;
-  const step = diff * 0.45;
-  let next = current + (Math.abs(step) < 1 ? Math.sign(diff) : step);
-  if ((diff > 0 && next >= goal - 0.5) || (diff < 0 && next <= goal + 0.5)) {
-    next = goal;
+  if (alpha <= 0) {
+    scrollPending = true;
+    return;
   }
+  lastAutoScrollAt = now;
+  let next = current + diff * alpha;
+  if (Math.abs(goal - next) <= 0.5) next = goal;
   setScrollTop(next);
   scrollPending = Math.abs(goal - next) > 0.6;
 }
@@ -1256,6 +1294,12 @@ function geometryFrame(now) {
     measureGeometry();
   }
   const target = geometryTarget;
+  const frameElapsed = scrollFrameAt ? (now - scrollFrameAt) / 1000 : 0.016;
+  scrollFrameAt = now;
+  const scrollAlpha =
+    frameElapsed < 0.004
+      ? 0
+      : 1 - Math.exp(-Math.min(0.05, Math.max(0.008, frameElapsed)) / GEOMETRY_TAU);
   let alpha = 0;
   if (!shouldAnimate) {
     geometryLastFrame = 0;
@@ -1294,6 +1338,7 @@ function geometryFrame(now) {
   }
   // Reads happen before writes so a frame never mixes layout invalidation with measurement.
   const scrollTopBefore = content.hidden ? 0 : content.scrollTop;
+  const revealHidden = pendingRevealHidden();
   if (inputHeight > 0) {
     const inputH = `${inputHeight.toFixed(2)}px`;
     if (geometryLastInputH !== inputH) {
@@ -1315,13 +1360,15 @@ function geometryFrame(now) {
   const topGrow =
     panel.classList.contains('top-anchor') && target.outerH < window.innerHeight;
   if (target.expanded && stickToBottom && !(topGrow && running)) {
-    stepAutoScroll(now, immediate, scrollTopBefore);
+    stepAutoScroll(now, immediate, scrollTopBefore, scrollAlpha, revealHidden);
   } else {
     scrollPending = false;
   }
   reportGeometry(target.expanded, target.outerW, target.outerH, running);
-  if (running || geometryMeasurePending || scrollPending) {
+  if (running || geometryMeasurePending || scrollPending || revealHidden > 0.01) {
     heightRaf = requestAnimationFrame(geometryFrame);
+  } else {
+    scrollFrameAt = 0;
   }
 }
 
@@ -1463,6 +1510,7 @@ function clearAnswerState() {
   answerActions = null;
   answerText = '';
   answerRenderedText = '';
+  answerCommitEnd = 0;
   reasoningText = '';
   reasoningRenderedText = '';
   statusText = '';
@@ -1913,6 +1961,15 @@ function renderAnswer() {
   renderRaf = requestAnimationFrame(() => {
     renderRaf = 0;
     if (!answerEl) return;
+    if (answerCommitEnd > answerRenderedText.length) {
+      const from = answerRenderedText.length;
+      const end = streamCommitStep(answerText, from, answerCommitEnd);
+      if (end > from) {
+        answerRenderedText = answerText.slice(0, Math.min(end, answerCommitEnd));
+      }
+      if (answerCommitEnd > answerRenderedText.length) renderAnswer();
+      if (answerCommitEnd < answerRenderedText.length) answerCommitEnd = answerRenderedText.length;
+    }
 
     // Thoughts stay in the chat after the answer; while waiting for the first
     // token the header itself pulses instead of showing a separate status line.
@@ -1970,6 +2027,7 @@ function renderAnswer() {
 
 function flushStreamText() {
   answerRenderedText = answerText;
+  answerCommitEnd = answerRenderedText.length;
   reasoningRenderedText = reasoningText;
   searchRenderedText = searchLogText;
 }
@@ -2545,9 +2603,8 @@ listen('ping:chunk', (event) => {
   const wasSearching = searchActive;
   searchActive = false;
   const end = streamCommitEnd(answerText, false);
-  const committed = end > answerRenderedText.length;
-  if (committed) answerRenderedText = answerText.slice(0, end);
-  if (committed || wasSearching) renderAnswer();
+  if (end > answerCommitEnd) answerCommitEnd = end;
+  if (answerCommitEnd > answerRenderedText.length || wasSearching) renderAnswer();
 });
 
 listen('ping:reasoning', (event) => {

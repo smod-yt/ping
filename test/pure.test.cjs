@@ -7,6 +7,7 @@ const {
   formatContextBlock,
   formatContextTooltip,
   streamCommitEnd,
+  streamCommitStep,
   screenshotHotkeyPlan,
 } = require('../src/pure.js');
 
@@ -154,6 +155,49 @@ test('streamCommitEnd releases complete lines and sentences, keeping code/table 
   const longLine = `${'word '.repeat(40)}end`;
   assert.ok(streamCommitEnd(longLine, false) >= 180);
   assert.ok(longLine.startsWith(longLine.slice(0, streamCommitEnd(longLine, false))));
+});
+
+test('streamCommitStep releases bursts by whole list lines and splits long items', () => {
+  const list = [
+    '- First item',
+    '  - Nested detail one',
+    '  - Nested detail two',
+    '1. Next item',
+  ].join('\n') + '\n';
+  let at = 0;
+  const steps = [];
+  while (at < list.length) {
+    const next = streamCommitStep(list, at, list.length);
+    assert.ok(next > at);
+    assert.equal(list[next - 1], '\n');
+    assert.equal(next - at, list.slice(at, next).length);
+    steps.push(list.slice(at, next));
+    at = next;
+  }
+  assert.deepEqual(steps, [
+    '- First item\n',
+    '  - Nested detail one\n',
+    '  - Nested detail two\n',
+    '1. Next item\n',
+  ]);
+
+  const longItem = `1. ${'Long sentence starts here. '.repeat(12)}`;
+  const first = streamCommitStep(longItem, 0, longItem.length);
+  assert.ok(first > 0 && first < longItem.length);
+  assert.ok(first <= 160);
+  assert.ok(longItem.slice(0, first).endsWith(' '));
+  assert.ok(longItem.slice(0, first).length > '1. Long sentence starts here. '.length);
+  assert.equal(streamCommitStep(longItem, first, longItem.length) > first, true);
+  const longWordLine = 'word '.repeat(80);
+  const wordCut = streamCommitStep(longWordLine, 0, longWordLine.length);
+  assert.ok(wordCut > 0 && wordCut <= 120);
+  assert.ok(longWordLine.slice(0, wordCut).endsWith(' '));
+  const noSpaceLine = 'x'.repeat(300);
+  assert.equal(streamCommitStep(noSpaceLine, 0, noSpaceLine.length), 120);
+  const tableRow = `| ${'cell '.repeat(40)}|\n`;
+  assert.equal(streamCommitStep(tableRow, 0, tableRow.length), tableRow.length);
+  assert.equal(streamCommitStep('abc', 3, 3), 3);
+  assert.equal(streamCommitStep('abc', 5, 5), 3);
 });
 
 test('screenshotHotkeyPlan implements add, replace and remove modes', () => {
