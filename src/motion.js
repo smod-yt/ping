@@ -88,6 +88,7 @@ const Motion = (() => {
     const feature = opts.feature || 'controls';
     const minLevel = opts.minLevel == null ? 2 : opts.minLevel;
     const fancy = state.level >= 3;
+    const fade = opts.fade !== false;
     const canAnimate = allows(feature, minLevel) && typeof el.animate === 'function';
     if (open) {
       if (!el.hidden) return;
@@ -98,13 +99,16 @@ const Motion = (() => {
       const ms = opts.duration || (fancy ? 220 : 160);
       el.style.overflow = 'hidden';
       el.style.height = '0px';
-      const anim = el.animate(
-        [
-          { height: '0px', opacity: 0 },
-          { height: `${height}px`, opacity: 1 },
-        ],
-        { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      );
+      const frames = fade
+        ? [
+            { height: '0px', opacity: 0 },
+            { height: `${height}px`, opacity: 1 },
+          ]
+        : [{ height: '0px' }, { height: `${height}px` }];
+      const anim = el.animate(frames, {
+        duration: ms,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      });
       el._revealAnim = anim;
       anim.onfinish = () => {
         if (el._revealAnim !== anim) return;
@@ -125,13 +129,16 @@ const Motion = (() => {
       }
       const ms = opts.duration || (fancy ? 180 : 120);
       el.style.overflow = 'hidden';
-      const anim = el.animate(
-        [
-          { height: `${height}px`, opacity: 1 },
-          { height: '0px', opacity: 0 },
-        ],
-        { duration: ms, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
-      );
+      const frames = fade
+        ? [
+            { height: `${height}px`, opacity: 1 },
+            { height: '0px', opacity: 0 },
+          ]
+        : [{ height: `${height}px` }, { height: '0px' }];
+      const anim = el.animate(frames, {
+        duration: ms,
+        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+      });
       el._revealAnim = anim;
       anim.onfinish = () => {
         if (el._revealAnim !== anim) return;

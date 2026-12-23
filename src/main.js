@@ -70,6 +70,7 @@ const {
   linkCitations,
   formatContextBlock,
   formatContextTooltip,
+  streamCommitEnd,
   screenshotHotkeyPlan,
 } = window.PingPure;
 const TOP_POSITIONS = new Set(['center-above', 'top-center', 'top-left', 'top-right']);
@@ -672,7 +673,9 @@ let answerEl = null;
 let answerBody = null;
 let answerActions = null;
 let answerText = '';
+let answerRenderedText = '';
 let reasoningText = '';
+let reasoningRenderedText = '';
 let statusText = '';
 let thoughtsEl = null;
 let thoughtsToggle = null;
@@ -684,6 +687,7 @@ let thoughtsStick = true;
 let sources = [];
 let searchActive = false;
 let searchLogText = '';
+let searchRenderedText = '';
 let searchOpen = false;
 let searchStick = true;
 let webSearchEl = null;
@@ -1087,8 +1091,7 @@ function runAutoScroll(end, immediate, current = content.scrollTop) {
     immediate ||
     !Motion.allows('stream') ||
     Motion.reducedOS() ||
-    gap < 2 ||
-    gap > 24
+    gap < 2
   ) {
     cancelSmoothScroll();
     lastAutoScrollAt = performance.now();
@@ -1103,10 +1106,6 @@ function runAutoScroll(end, immediate, current = content.scrollTop) {
     const diff = goal - content.scrollTop;
     lastAutoScrollAt = performance.now();
     if (diff <= 0.6) {
-      setScrollTop(goal);
-      return;
-    }
-    if (diff > 24) {
       setScrollTop(goal);
       return;
     }
@@ -1457,7 +1456,9 @@ function clearAnswerState() {
   answerBody = null;
   answerActions = null;
   answerText = '';
+  answerRenderedText = '';
   reasoningText = '';
+  reasoningRenderedText = '';
   statusText = '';
   thoughtsEl = null;
   thoughtsToggle = null;
@@ -1469,6 +1470,7 @@ function clearAnswerState() {
   sources = [];
   searchActive = false;
   searchLogText = '';
+  searchRenderedText = '';
   searchOpen = false;
   searchStick = true;
   webSearchEl = null;
@@ -1568,7 +1570,7 @@ function ensureWebSearch() {
 }
 
 function revealChatBlock(el, open) {
-  Motion.reveal(el, open, { feature: 'stream' });
+  Motion.reveal(el, open, { feature: 'stream', fade: false });
   if (!el || !el._revealAnim) {
     scheduleHeight();
     return;
@@ -1580,68 +1582,74 @@ function revealChatBlock(el, open) {
   requestAnimationFrame(tick);
 }
 
+function clipReveal(el, prevHeight, newHeight, slide = false) {
+  if (
+    !el ||
+    !Motion.allows('stream') ||
+    Motion.reducedOS() ||
+    typeof el.animate !== 'function' ||
+    newHeight <= 0 ||
+    newHeight <= prevHeight + 0.5
+  ) {
+    return;
+  }
+  if (el._streamReveal) {
+    try {
+      el._streamReveal.cancel();
+    } catch {}
+    el._streamReveal = null;
+  }
+  const hidden = Math.max(0, newHeight - prevHeight);
+  const frames = slide
+    ? [
+        { clipPath: `inset(0px 0px ${hidden}px 0px)`, transform: 'translateY(4px)' },
+        { clipPath: 'inset(0px 0px 0px 0px)', transform: 'translateY(0px)' },
+      ]
+    : [
+        { clipPath: `inset(0px 0px ${hidden}px 0px)` },
+        { clipPath: 'inset(0px 0px 0px 0px)' },
+      ];
+  const anim = el.animate(frames, {
+    duration: Motion.state.level >= 3 ? 200 : 160,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  });
+  el._streamReveal = anim;
+  const clear = () => {
+    if (el._streamReveal === anim) el._streamReveal = null;
+  };
+  anim.onfinish = clear;
+  anim.oncancel = clear;
+}
+
+// Reveals new/grown lines by clipping their container (no text opacity fades).
 function setStreamText(el, text) {
   if (!el) return;
   const value = text || '';
   const prev = typeof el._streamText === 'string' ? el._streamText : '';
   if (prev === value) return;
+  const grew = prev && value.startsWith(prev);
+  const prevHeight = typeof el._streamHeight === 'number' ? el._streamHeight : 0;
   el._streamText = value;
-  if (!prev || !value.startsWith(prev) || !Motion.allows('stream')) {
-    el.textContent = value;
-    el._baseNode = el.firstChild;
-    return;
-  }
-  if (!el._baseNode || el._baseNode.parentNode !== el) {
-    el.textContent = '';
-    el._baseNode = document.createTextNode('');
-    el.append(el._baseNode);
-  }
-  el._baseNode.data = prev;
-  const oldTail = el.querySelector(':scope > .stream-tail');
-  if (oldTail) oldTail.remove();
-  const delta = value.slice(prev.length);
-  if (!delta) return;
-  const tail = document.createElement('span');
-  tail.className = 'stream-tail';
-  tail.textContent = delta;
-  el.append(tail);
+  el.textContent = value;
+  const height = el.getBoundingClientRect().height;
+  el._streamHeight = height;
+  if (!Motion.allows('stream')) return;
+  if (grew && prevHeight > 0 && height > prevHeight + 0.5) clipReveal(el, prevHeight, height, false);
+  else if (!prev && value && height > 0) clipReveal(el, 0, height, true);
 }
 
 function appendStreamText(parent, text, beforeNode = null) {
   if (!text) return null;
-  let node;
-  if (Motion.allows('stream')) {
-    node = document.createElement('span');
-    node.className = 'stream-tail';
-    node.textContent = text;
-    node.addEventListener(
-      'animationend',
-      () => {
-        if (!node.isConnected) return;
-        const prev = node.previousSibling;
-        if (prev && prev.nodeType === 3) {
-          prev.data += node.textContent || '';
-          node.remove();
-        } else {
-          node.replaceWith(document.createTextNode(node.textContent || ''));
-        }
-      },
-      { once: true },
-    );
-  } else {
-    node = document.createTextNode(text);
-  }
+  const node = document.createTextNode(text);
   if (beforeNode) parent.insertBefore(node, beforeNode);
   else parent.appendChild(node);
   return node;
 }
 
-function tokenList(parent, old) {
+function tokenList(parent) {
   const tokens = [];
   for (const node of [...parent.childNodes]) {
-    const isText =
-      node.nodeType === 3 || (old && node.nodeType === 1 && node.classList.contains('stream-tail'));
-    if (isText) {
+    if (node.nodeType === 3) {
       const last = tokens[tokens.length - 1];
       if (last && last.type === 'text') {
         last.nodes.push(node);
@@ -1667,23 +1675,15 @@ function tokenNextSibling(token) {
 }
 
 function syncElementAttributes(oldEl, newEl) {
-  const keepEnter = oldEl.classList.contains('stream-enter');
   for (const attr of [...oldEl.attributes]) {
     if (!newEl.hasAttribute(attr.name)) oldEl.removeAttribute(attr.name);
   }
   for (const attr of [...newEl.attributes]) oldEl.setAttribute(attr.name, attr.value);
-  if (keepEnter) oldEl.classList.add('stream-enter');
-}
-
-function markStreamEnter(el) {
-  if (!Motion.allows('stream') || el.nodeType !== 1) return;
-  if (el.classList.contains('code-block') || el.querySelector('.code-block')) return;
-  el.classList.add('stream-enter');
 }
 
 function morphAnswerChildren(oldParent, newParent) {
-  const oldTokens = tokenList(oldParent, true);
-  const newTokens = tokenList(newParent, false);
+  const oldTokens = tokenList(oldParent);
+  const newTokens = tokenList(newParent);
   const max = Math.max(oldTokens.length, newTokens.length);
   for (let i = 0; i < max; i++) {
     const oldToken = oldTokens[i];
@@ -1692,9 +1692,7 @@ function morphAnswerChildren(oldParent, newParent) {
       if (newToken.type === 'text') {
         appendStreamText(oldParent, newToken.text);
       } else {
-        const clone = newToken.node.cloneNode(true);
-        markStreamEnter(clone);
-        oldParent.appendChild(clone);
+        oldParent.appendChild(newToken.node.cloneNode(true));
       }
       continue;
     }
@@ -1738,7 +1736,6 @@ function morphAnswerChildren(oldParent, newParent) {
         continue;
       }
       const clone = newNode.cloneNode(true);
-      markStreamEnter(clone);
       oldParent.insertBefore(clone, oldNode);
       oldNode.remove();
       continue;
@@ -1747,9 +1744,7 @@ function morphAnswerChildren(oldParent, newParent) {
     if (newToken.type === 'text') {
       appendStreamText(oldParent, newToken.text, ref);
     } else {
-      const clone = newToken.node.cloneNode(true);
-      markStreamEnter(clone);
-      oldParent.insertBefore(clone, ref);
+      oldParent.insertBefore(newToken.node.cloneNode(true), ref);
     }
   }
 }
@@ -1769,8 +1764,8 @@ function renderWebSearch() {
     ? t('main.web_search_searching')
     : t('main.web_search_log_label');
   searchLabelEl.classList.toggle('shimmer', searchActive);
-  Motion.reveal(searchBodyEl, searchOpen, { feature: 'stream' });
-  setStreamText(searchLogTextEl, searchLogText);
+  Motion.reveal(searchBodyEl, searchOpen, { feature: 'stream', fade: false });
+  setStreamText(searchLogTextEl, searchRenderedText);
   if (searchOpen && busy && searchStick) searchLogEl.scrollTop = searchLogEl.scrollHeight;
   const showSources = sources.length > 0;
   webSearchResultsEl.hidden = !showSources;
@@ -1860,6 +1855,25 @@ function ensureThoughts() {
   thoughtsText = el.querySelector('.thoughts-text');
 }
 
+function revealAnswerBlocks() {
+  const animate = Motion.allows('stream') && !Motion.reducedOS();
+  const pending = [];
+  for (const el of answerBody.children) {
+    const text = el.textContent || '';
+    const seen = el._streamSeenText;
+    const prevHeight = el._streamSeenHeight || 0;
+    const height = el.getBoundingClientRect().height;
+    el._streamSeenText = text;
+    el._streamSeenHeight = height;
+    if (!animate || height <= 0) continue;
+    if (seen === undefined) pending.push([el, 0, height]);
+    else if (seen !== text && height > prevHeight + 0.5) pending.push([el, prevHeight, height]);
+  }
+  for (const [el, prevHeight, height] of pending) {
+    clipReveal(el, prevHeight, height, prevHeight === 0);
+  }
+}
+
 function renderAnswer() {
   if (renderRaf) return;
   renderRaf = requestAnimationFrame(() => {
@@ -1873,29 +1887,31 @@ function renderAnswer() {
     if (thoughtsEl) {
       thoughtsEl.hidden = !showThoughts;
       if (showThoughts) {
-        const thinking = busy && !answerText;
+        const thinking = busy && !answerRenderedText;
         thoughtsLabel.textContent = thinking ? t('main.thoughts_thinking') : t('main.thoughts_label');
         thoughtsLabel.classList.toggle('shimmer', thinking);
         thoughtsToggle.setAttribute('aria-expanded', String(thoughtsOpen));
         thoughtsEl.classList.toggle('open', thoughtsOpen);
-        setStreamText(thoughtsText, reasoningText || statusText);
-        Motion.reveal(thoughtsBody, thoughtsOpen, { feature: 'stream' });
+        setStreamText(thoughtsText, reasoningRenderedText || statusText);
+        Motion.reveal(thoughtsBody, thoughtsOpen, { feature: 'stream', fade: false });
         if (thoughtsOpen && busy && thoughtsStick) thoughtsBody.scrollTop = thoughtsBody.scrollHeight;
       }
     }
 
     renderWebSearch();
+    const rendered = answerRenderedText;
     const template = document.createElement('template');
-    template.innerHTML = answerText ? md(answerText) : '';
+    template.innerHTML = rendered ? md(rendered) : '';
     const nextContent = template.content;
-    if (answerText) {
+    if (rendered) {
       markCitationLinks(nextContent);
       enhanceCode(nextContent);
     }
     morphAnswerChildren(answerBody, nextContent);
-    answerBody.hidden = !answerText;
+    answerBody.hidden = !rendered;
+    revealAnswerBlocks();
     let hasDirtyCode = false;
-    if (answerText) {
+    if (rendered) {
       answerBody.querySelectorAll('.code-block pre > code').forEach((codeEl) => {
         if (ensureCodeState(codeEl).dirty) hasDirtyCode = true;
       });
@@ -1908,7 +1924,7 @@ function renderAnswer() {
       hideSourcePopover();
     }
     answerEl._raw = answerText;
-    if (answerActions) answerActions.hidden = busy || !answerText;
+    if (answerActions) answerActions.hidden = busy || !rendered;
     if (busy) {
       if (!pingEl.isConnected) answerEl.append(pingEl);
     } else {
@@ -1918,7 +1934,14 @@ function renderAnswer() {
   });
 }
 
+function flushStreamText() {
+  answerRenderedText = answerText;
+  reasoningRenderedText = reasoningText;
+  searchRenderedText = searchLogText;
+}
+
 function setBusy(value) {
+  if (!value) flushStreamText();
   busy = value;
   sendBtn.innerHTML = value ? STOP_ICON : SEND_ICON;
   sendBtn.title = value ? t('main.stop') : t('main.send');
@@ -2485,13 +2508,20 @@ listen('ping:confirm', requestClose);
 
 listen('ping:chunk', (event) => {
   answerText += event.payload;
+  const wasSearching = searchActive;
   searchActive = false;
-  renderAnswer();
+  const end = streamCommitEnd(answerText, false);
+  const committed = end > answerRenderedText.length;
+  if (committed) answerRenderedText = answerText.slice(0, end);
+  if (committed || wasSearching) renderAnswer();
 });
 
 listen('ping:reasoning', (event) => {
   reasoningText += event.payload;
-  renderAnswer();
+  const end = streamCommitEnd(reasoningText, false);
+  const committed = end > reasoningRenderedText.length;
+  if (committed) reasoningRenderedText = reasoningText.slice(0, end);
+  if (committed || !thoughtsEl) renderAnswer();
 });
 
 listen('ping:status', (event) => {
@@ -2501,12 +2531,16 @@ listen('ping:status', (event) => {
 
 listen('ping:search', (event) => {
   searchActive = Boolean(event.payload && event.payload.active);
+  if (!searchActive) searchRenderedText = searchLogText;
   renderAnswer();
 });
 
 listen('ping:search_log', (event) => {
   searchLogText += event.payload;
-  renderAnswer();
+  const end = streamCommitEnd(searchLogText, false);
+  const committed = end > searchRenderedText.length;
+  if (committed) searchRenderedText = searchLogText.slice(0, end);
+  if (committed || !webSearchEl) renderAnswer();
 });
 
 listen('ping:sources', (event) => {

@@ -170,6 +170,56 @@
     return lines.join('\n');
   }
 
+  // Length of streamed text that can be rendered now: complete lines, or a finished sentence in the open line.
+  function streamCommitEnd(text, final = false) {
+    const value = String(text || '');
+    if (!value) return 0;
+    if (final) return value.length;
+    const lastNl = value.lastIndexOf('\n');
+    const lineStart = lastNl + 1;
+    const line = value.slice(lineStart);
+    let fence = false;
+    for (const row of value.slice(0, lineStart).split('\n')) {
+      if (/^\s*(```|~~~)/.test(row)) fence = !fence;
+    }
+    let end;
+    if (!line) {
+      end = value.length;
+    } else if (fence || /^\s*\|/.test(line)) {
+      // Stay on whole rows inside code fences and tables; the next newline releases them.
+      end = lineStart;
+    } else {
+      const sentence = /[.!?…](?:["'»”)\]]*)\s+/g;
+      const space = line.length >= 180 ? line.lastIndexOf(' ') : -1;
+      let match;
+      while ((match = sentence.exec(line))) {
+        // "1. " is a list marker, not the end of a sentence.
+        if (match[0].startsWith('.') && /^\s*\d+$/.test(line.slice(0, match.index))) continue;
+        end = lineStart + match.index + match[0].length;
+      }
+      if (!end && space > 0) end = lineStart + space + 1;
+      if (!end) end = lineStart;
+    }
+    // A lone trailing "| ... |" row is only a table header once the "| --- |" row arrives.
+    if (!fence) {
+      const prefix = value.slice(0, end);
+      const rows = prefix.split('\n');
+      const lastIdx = prefix.endsWith('\n') ? rows.length - 2 : rows.length - 1;
+      if (lastIdx >= 0) {
+        const last = rows[lastIdx];
+        const prev = lastIdx > 0 ? rows[lastIdx - 1] : '';
+        const isRow = (row) => /^\s*\|/.test(row);
+        const isSep = (row) => /\|/.test(row) && /^\s*\|?[\s:|-]+\|?\s*$/.test(row) && /-/.test(row);
+        if (isRow(last) && !isSep(last) && !isRow(prev)) {
+          let start = 0;
+          for (let i = 0; i < lastIdx; i++) start += rows[i].length + 1;
+          return start;
+        }
+      }
+    }
+    return end;
+  }
+
   // Decides how a screenshot hotkey should update the pending screenshot attachment(s).
   function screenshotHotkeyPlan(attachments, action) {
     const hasScreenshot = attachments.some((att) => att && att.isScreenshot);
@@ -184,6 +234,7 @@
     linkCitations,
     formatContextBlock,
     formatContextTooltip,
+    streamCommitEnd,
     screenshotHotkeyPlan,
   };
 });

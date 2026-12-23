@@ -6,6 +6,7 @@ const {
   linkCitations,
   formatContextBlock,
   formatContextTooltip,
+  streamCommitEnd,
   screenshotHotkeyPlan,
 } = require('../src/pure.js');
 
@@ -134,6 +135,25 @@ test('formatContextTooltip shows context details and clips long text', () => {
     formatContextTooltip({ contextType: 'window', processName: 'chrome.exe' }, labels),
     ['Active window:', '- Process name: chrome.exe'].join('\n'),
   );
+});
+
+test('streamCommitEnd releases complete lines and sentences, keeping code/table rows whole', () => {
+  assert.equal(streamCommitEnd('Hello', false), 0);
+  assert.equal(streamCommitEnd('Hello', true), 5);
+  assert.equal(streamCommitEnd('First line\nSecond', false), 11);
+  assert.equal(streamCommitEnd('First sentence. Sec', false), 'First sentence. '.length);
+  assert.equal(streamCommitEnd('1. Start', false), 0);
+  assert.equal(streamCommitEnd('1. Start it. Then', false), '1. Start it. '.length);
+  assert.equal(streamCommitEnd('No punctuation here', false), 0);
+  assert.equal(streamCommitEnd('```js\nconst a = 1. foo. bar', false), '```js\n'.length);
+  assert.equal(streamCommitEnd('| a | b |\n', false), 0);
+  assert.equal(streamCommitEnd('| a | b |\n| - | - |\n', false), '| a | b |\n| - | - |\n'.length);
+  assert.equal(streamCommitEnd('| a | b |\n| - | - |\n| row', false), '| a | b |\n| - | - |\n'.length);
+  assert.equal(streamCommitEnd('| a | b |\nplain. tail', false), '| a | b |\nplain. '.length);
+  assert.equal(streamCommitEnd('```text\n| a | b |\n', false), '```text\n| a | b |\n'.length);
+  const longLine = `${'word '.repeat(40)}end`;
+  assert.ok(streamCommitEnd(longLine, false) >= 180);
+  assert.ok(longLine.startsWith(longLine.slice(0, streamCommitEnd(longLine, false))));
 });
 
 test('screenshotHotkeyPlan implements add, replace and remove modes', () => {
