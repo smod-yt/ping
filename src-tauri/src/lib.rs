@@ -3448,6 +3448,12 @@ fn hide_window(app: AppHandle) {
 
 // Focus loss and the hotkey ask the frontend for confirmation while Protected.
 fn request_close(app: &AppHandle) {
+    // A native picker or screenshot overlay owns focus; closing is not an outside click.
+    if app.state::<DialogOpen>().is_open()
+        || app.get_webview_window("screenshot").is_some()
+    {
+        return;
+    }
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -4352,6 +4358,12 @@ fn watch_menu_outside_click(app: AppHandle, label: String) {
                 let pressed = down && !was_down;
                 was_down = down;
                 if !pressed || menu_closed_by_focus {
+                    continue;
+                }
+                // Clicks inside a native file picker must not dismiss the menu or close main.
+                if app.state::<DialogOpen>().is_open()
+                    || app.get_webview_window("screenshot").is_some()
+                {
                     continue;
                 }
                 let Some(point) = cursor_position() else {

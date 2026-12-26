@@ -245,6 +245,11 @@ async function emitAttachError(message) {
   } catch {}
 }
 
+function finishFilePicker() {
+  invoke('set_dialog_open', { on: false }).catch(() => {});
+  invoke('close_menu').catch(() => {});
+}
+
 async function pickFile(action) {
   const accept = ACCEPT_ATTRS[action];
   if (!accept) return;
@@ -263,7 +268,7 @@ fileInput.addEventListener('change', async () => {
   const resolved = resolveAttachmentKind(file);
   if (!resolved) {
     await emitAttachError(t('main.attach_error_type', { name: file.name }));
-    invoke('set_dialog_open', { on: false }).catch(() => {});
+    finishFilePicker();
     return;
   }
   if (file.size > ATTACH_MAX_SIZE) {
@@ -273,7 +278,7 @@ fileInput.addEventListener('change', async () => {
         max: Math.round(ATTACH_MAX_SIZE / 1048576),
       }),
     );
-    invoke('set_dialog_open', { on: false }).catch(() => {});
+    finishFilePicker();
     return;
   }
   let data;
@@ -281,10 +286,10 @@ fileInput.addEventListener('change', async () => {
     data = await readFileDataUrl(file);
   } catch {
     await emitAttachError(t('main.attach_error_read', { name: file.name }));
-    invoke('set_dialog_open', { on: false }).catch(() => {});
+    finishFilePicker();
     return;
   }
-  invoke('set_dialog_open', { on: false }).catch(() => {});
+  finishFilePicker();
   try {
     await emit('ping:menu-attachment', {
       kind: resolved.kind,
@@ -294,12 +299,9 @@ fileInput.addEventListener('change', async () => {
       data,
     });
   } catch {}
-  invoke('close_menu').catch(() => {});
 });
 
-fileInput.addEventListener('cancel', () => {
-  invoke('set_dialog_open', { on: false }).catch(() => {});
-});
+fileInput.addEventListener('cancel', finishFilePicker);
 
 attachMenu.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-attach]');
