@@ -207,6 +207,7 @@
     },
     // Main window
     "main": {
+      "answer_copy": "Copy answer",
       "answer_copy_title": "Copy answer",
       "attach": "Attach files",
       "attach_error_count": "Too many attachments (maximum {max}).",
@@ -234,6 +235,8 @@
       "copied": "Copied",
       "placeholder_followup": "Clarify details...",
       "placeholder_idle": "What do you want to ask?",
+      "prompt_copy": "Copy message",
+      "prompt_copy_title": "Copy message",
       "quick_calculator": "Calculator",
       "quick_model": "Model",
       "quick_model_placeholder": "Select a model",

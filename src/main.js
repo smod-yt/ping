@@ -162,13 +162,12 @@ function applyLanguage() {
   updatePlaceholder();
   sendBtn.title = busy ? t('main.stop') : t('main.send');
   micBtn.title = recognition ? t('main.voice_stop') : t('main.voice');
-  document.querySelectorAll('.code-copy').forEach((btn) => {
-    btn.title = t('main.code_copy_title');
-    const label = btn.querySelector('span');
-    if (label && !btn.classList.contains('copied')) label.textContent = t('main.code_copy');
-  });
-  document.querySelectorAll('.answer-copy').forEach((btn) => {
-    btn.title = t('main.answer_copy_title');
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    if (btn.dataset.titleKey) btn.title = t(btn.dataset.titleKey);
+    const label = btn.querySelector('.copy-label-text');
+    if (label && btn.dataset.labelKey) {
+      label.textContent = t(btn.classList.contains('copied') ? 'main.copied' : btn.dataset.labelKey);
+    }
   });
   attachBtn.title = t('main.attach');
   quickBtn.title = t('main.quick_settings');
@@ -1091,18 +1090,29 @@ function enhanceCode(root) {
     const label = document.createElement('span');
     label.className = 'code-lang';
     label.textContent = codeLabel(raw, fence);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'copy-btn code-copy';
-    btn.title = t('main.code_copy_title');
-    btn.innerHTML = COPY_ICON;
-    const btnText = document.createElement('span');
-    btnText.textContent = t('main.code_copy');
-    btn.append(btnText);
+    const btn = createCopyButton('code-copy', 'main.code_copy', 'main.code_copy_title');
     head.append(label, btn);
     pre.replaceWith(block);
     block.append(head, pre);
   });
+}
+
+function createCopyButton(className, labelKey, titleKey) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `copy-btn ${className}`;
+  btn.dataset.labelKey = labelKey;
+  btn.dataset.titleKey = titleKey;
+  btn.title = t(titleKey);
+  btn.innerHTML = COPY_ICON;
+  const label = document.createElement('span');
+  label.className = 'copy-label';
+  const labelText = document.createElement('span');
+  labelText.className = 'copy-label-text';
+  labelText.textContent = t(labelKey);
+  label.append(labelText);
+  btn.append(label);
+  return btn;
 }
 
 async function copyText(text, btn) {
@@ -1125,14 +1135,13 @@ async function copyText(text, btn) {
     ta.remove();
   }
   if (!ok || !btn) return;
-  const label = btn.querySelector('span');
-  if (!btn.dataset.label && label) btn.dataset.label = label.textContent;
+  const label = btn.querySelector('.copy-label-text');
   btn.classList.add('copied');
   if (label) label.textContent = t('main.copied');
   clearTimeout(btn._copyTimer);
   btn._copyTimer = setTimeout(() => {
     btn.classList.remove('copied');
-    if (label) label.textContent = t('main.code_copy');
+    if (label && btn.dataset.labelKey) label.textContent = t(btn.dataset.labelKey);
   }, 1500);
 }
 
@@ -2432,6 +2441,7 @@ async function send() {
   card.className = 'prompt';
   if (text) card.classList.add('has-text');
   card.textContent = text;
+  card._raw = text;
   if (files.length || contextAttachments.length) {
     const namesEl = document.createElement('div');
     namesEl.className = 'prompt-files';
@@ -2479,8 +2489,19 @@ async function send() {
     });
     card.append(namesEl);
   }
+  const promptBlock = document.createElement('div');
+  promptBlock.className = 'prompt-block';
+  promptBlock.append(card);
+  if (text) {
+    const promptActions = document.createElement('div');
+    promptActions.className = 'prompt-actions';
+    promptActions.append(
+      createCopyButton('prompt-copy', 'main.prompt_copy', 'main.prompt_copy_title'),
+    );
+    promptBlock.append(promptActions);
+  }
   content.hidden = false;
-  appendContent(card);
+  appendContent(promptBlock);
 
   clearAnswerState();
   answerEl = document.createElement('div');
@@ -2490,8 +2511,9 @@ async function send() {
   answerActions = document.createElement('div');
   answerActions.className = 'answer-actions';
   answerActions.hidden = true;
-  answerActions.innerHTML = `<button class="copy-btn answer-copy" type="button">${COPY_ICON}</button>`;
-  answerActions.querySelector('.answer-copy').title = t('main.answer_copy_title');
+  answerActions.append(
+    createCopyButton('answer-copy', 'main.answer_copy', 'main.answer_copy_title'),
+  );
   answerEl.append(answerBody, answerActions);
   appendContent(answerEl);
 
@@ -2684,6 +2706,9 @@ content.addEventListener('click', (e) => {
   } else if (btn.classList.contains('answer-copy')) {
     const answer = btn.closest('.answer');
     if (answer) copyText(answer._raw || '', btn);
+  } else if (btn.classList.contains('prompt-copy')) {
+    const prompt = btn.closest('.prompt-block')?.querySelector('.prompt');
+    if (prompt) copyText(prompt._raw || '', btn);
   }
 });
 

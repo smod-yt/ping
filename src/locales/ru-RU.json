@@ -207,6 +207,7 @@
     },
     // Главное окно
     "main": {
+      "answer_copy": "Копировать ответ",
       "answer_copy_title": "Копировать ответ",
       "attach": "Прикрепить файлы",
       "attach_error_count": "Слишком много вложений (максимум {max}).",
@@ -234,6 +235,8 @@
       "copied": "Скопировано",
       "placeholder_followup": "Уточнить детали...",
       "placeholder_idle": "Что хотите спросить?",
+      "prompt_copy": "Копировать сообщение",
+      "prompt_copy_title": "Копировать сообщение",
       "quick_calculator": "Калькулятор",
       "quick_model": "Модель",
       "quick_model_placeholder": "Выберите модель",

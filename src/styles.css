@@ -425,15 +425,15 @@ body.main-page.right-anchor {
   line-height: 1.4;
   cursor: pointer;
   transition:
-    color 0.2s ease,
-    background 0.2s ease;
+    color 0.3s ease,
+    background 0.3s ease;
 }
 
-.answer-copy {
+.answer-copy,
+.prompt-copy {
   justify-content: center;
-  width: 30px;
+  min-width: 30px;
   height: 30px;
-  padding: 0;
 }
 
 .copy-btn:hover {
@@ -454,22 +454,28 @@ body.main-page.right-anchor {
   flex: 0 0 auto;
 }
 
-.copy-btn span {
-  display: inline-block;
-  max-width: 0;
+.copy-label {
+  display: inline-grid;
+  grid-template-columns: 0fr;
   overflow: hidden;
   opacity: 0;
   white-space: nowrap;
   transition:
-    max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    margin-left 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.22s ease;
+    grid-template-columns 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    margin-left 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.45s ease;
 }
 
-.code-copy:hover span,
-.code-copy:focus-visible span,
-.code-copy.copied span {
-  max-width: 88px;
+.copy-label-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.copy-btn:hover .copy-label,
+.copy-btn:focus-visible .copy-label,
+.copy-btn.copied .copy-label {
+  grid-template-columns: 1fr;
   margin-left: 5px;
   opacity: 1;
 }
@@ -498,8 +504,25 @@ body.main-page.right-anchor {
   margin-top: 8px;
 }
 
-.answer-actions[hidden] {
+.answer-actions[hidden],
+.prompt-actions[hidden] {
   display: none;
+}
+
+.prompt-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.prompt.is-flying + .prompt-actions {
+  visibility: hidden;
 }
 
 .code-block .hljs-comment,
