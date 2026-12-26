@@ -461,9 +461,9 @@ body.main-page.right-anchor {
   opacity: 0;
   white-space: nowrap;
   transition:
-    grid-template-columns 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-    margin-left 0.45s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.34s ease;
+    grid-template-columns 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    margin-left 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease;
 }
 
 .copy-label-text {
