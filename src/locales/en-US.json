@@ -49,12 +49,19 @@
     // Errors and validation
     // Attachment input kinds
     "attachment": {
+      "file_omitted": "[File “{name}” omitted: the message text limit was reached]",
+      "file_truncated": "[File “{name}” truncated: the text limit was reached]",
       "kind_audio": "audio",
       "kind_file": "file",
       "kind_image": "image (photo)",
       "kind_video": "video"
     },
     "error": {
+      "attachment_extract_empty": "File “{name}” contains no readable text.",
+      "attachment_extract_encrypted": "File “{name}” is password-protected and cannot be read.",
+      "attachment_extract_failed": "Could not read file “{name}”: {err}",
+      "attachment_extract_ocr": "PDF file “{name}” has no text layer (scanned pages are not supported).",
+      "attachment_extract_unsupported": "Unsupported file type: {name}.",
       "attachment_invalid": "Invalid attachment: {name}.",
       "attachment_protocol": "Protocol {protocol} does not support this attachment type: {kind}.",
       "attachment_too_large": "Attachment “{name}” is too large.",

@@ -31,15 +31,77 @@ const ATTACH_HISTORY_BUDGET = 24 * 1024 * 1024;
 const FILE_MIMES = {
   pdf: 'application/pdf',
   txt: 'text/plain',
+  text: 'text/plain',
+  log: 'text/plain',
   md: 'text/markdown',
+  markdown: 'text/markdown',
+  rst: 'text/plain',
   csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
   json: 'application/json',
+  jsonl: 'application/json',
+  jsonc: 'application/json',
+  json5: 'application/json',
+  xml: 'application/xml',
+  html: 'text/html',
+  htm: 'text/html',
+  css: 'text/css',
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  cjs: 'text/javascript',
+  jsx: 'text/javascript',
+  ts: 'text/typescript',
+  tsx: 'text/typescript',
+  py: 'text/x-python',
+  yaml: 'application/yaml',
+  yml: 'application/yaml',
+  toml: 'application/toml',
+  ini: 'text/plain',
+  cfg: 'text/plain',
+  conf: 'text/plain',
+  env: 'text/plain',
+  rb: 'text/plain',
+  go: 'text/plain',
+  rs: 'text/plain',
+  java: 'text/plain',
+  kt: 'text/plain',
+  c: 'text/plain',
+  h: 'text/plain',
+  cpp: 'text/plain',
+  hpp: 'text/plain',
+  cs: 'text/plain',
+  php: 'text/plain',
+  swift: 'text/plain',
+  sh: 'text/plain',
+  bash: 'text/plain',
+  zsh: 'text/plain',
+  bat: 'text/plain',
+  cmd: 'text/plain',
+  ps1: 'text/plain',
+  sql: 'text/plain',
+  srt: 'text/plain',
+  vtt: 'text/plain',
+  tex: 'text/plain',
+  svg: 'image/svg+xml',
   doc: 'application/msword',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  docm: 'application/vnd.ms-word.document.macroenabled.12',
+  odt: 'application/vnd.oasis.opendocument.text',
+  rtf: 'application/rtf',
+  epub: 'application/epub+zip',
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsm: 'application/vnd.ms-excel.sheet.macroenabled.12',
+  xlsb: 'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
   ppt: 'application/vnd.ms-powerpoint',
+  pps: 'application/vnd.ms-powerpoint',
+  pot: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroenabled.12',
+  ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  ppsm: 'application/vnd.ms-powerpoint.slideshow.macroenabled.12',
+  odp: 'application/vnd.oasis.opendocument.presentation',
 };
 const MIME_EXT = {
   'image/png': 'png',
@@ -496,14 +558,15 @@ function openAttachmentPreview(att) {
 
 function resolveAttachmentKind(file) {
   const type = String(file.type || '').toLowerCase();
+  const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const byExt = FILE_MIMES[ext];
+  if (byExt) return { kind: 'file', mime: byExt };
   if (type.startsWith('image/')) return { kind: 'image', mime: type };
   if (type.startsWith('video/')) return { kind: 'video', mime: type };
   if (type.startsWith('audio/')) return { kind: 'audio', mime: type };
-  const ext = String(file.name || '').split('.').pop().toLowerCase();
-  const byExt = FILE_MIMES[ext];
   const fileMimes = new Set(Object.values(FILE_MIMES));
   if (type && fileMimes.has(type)) return { kind: 'file', mime: type };
-  if (byExt) return { kind: 'file', mime: byExt };
+  if (type.startsWith('text/')) return { kind: 'file', mime: type };
   return null;
 }
 
@@ -529,6 +592,8 @@ function readFileDataUrl(file) {
 // Mirrors backend capability/protocol checks so unsupported clipboard content is refused immediately.
 function attachmentSupportedByModel(qs, kind, mime) {
   if (!qs) return true;
+  // Documents are extracted to text locally, so every model can read them.
+  if (kind === 'file') return true;
   const providers = Array.isArray(qs.providers) ? qs.providers : [];
   const provider = providers.find((p) => p.id === qs.active_provider) || null;
   const model = provider?.models?.find((m) => m.id === qs.active_model) || null;

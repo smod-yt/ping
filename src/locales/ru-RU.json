@@ -49,12 +49,19 @@
     // Ошибки и валидация
     // Типы вложений
     "attachment": {
+      "file_omitted": "[Файл «{name}» пропущен: достигнут лимит текста сообщения]",
+      "file_truncated": "[Файл «{name}» обрезан: достигнут лимит текста]",
       "kind_audio": "аудио",
       "kind_file": "файл",
       "kind_image": "изображение (фото)",
       "kind_video": "видео"
     },
     "error": {
+      "attachment_extract_empty": "В файле «{name}» нет читаемого текста.",
+      "attachment_extract_encrypted": "Файл «{name}» защищён паролем, его нельзя прочитать.",
+      "attachment_extract_failed": "Не удалось прочитать файл «{name}»: {err}",
+      "attachment_extract_ocr": "В PDF-файле «{name}» нет текстового слоя (сканы не поддерживаются).",
+      "attachment_extract_unsupported": "Неподдерживаемый тип файла: {name}.",
       "attachment_invalid": "Некорректное вложение: {name}.",
       "attachment_protocol": "Протокол {protocol} не поддерживает вложения этого типа: {kind}.",
       "attachment_too_large": "Вложение «{name}» слишком большое.",

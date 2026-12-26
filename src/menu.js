@@ -18,24 +18,88 @@ const quickCalculator = document.getElementById('quick-calculator');
 const quickVoice = document.getElementById('quick-voice');
 
 const ATTACH_MAX_SIZE = 10 * 1024 * 1024;
-const ACCEPT_ATTRS = {
-  file: '.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx',
-  photo: 'image/*',
-  video: 'video/*',
-  audio: 'audio/*',
-};
 const FILE_MIMES = {
   pdf: 'application/pdf',
   txt: 'text/plain',
+  text: 'text/plain',
+  log: 'text/plain',
   md: 'text/markdown',
+  markdown: 'text/markdown',
+  rst: 'text/plain',
   csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
   json: 'application/json',
+  jsonl: 'application/json',
+  jsonc: 'application/json',
+  json5: 'application/json',
+  xml: 'application/xml',
+  html: 'text/html',
+  htm: 'text/html',
+  css: 'text/css',
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  cjs: 'text/javascript',
+  jsx: 'text/javascript',
+  ts: 'text/typescript',
+  tsx: 'text/typescript',
+  py: 'text/x-python',
+  yaml: 'application/yaml',
+  yml: 'application/yaml',
+  toml: 'application/toml',
+  ini: 'text/plain',
+  cfg: 'text/plain',
+  conf: 'text/plain',
+  env: 'text/plain',
+  rb: 'text/plain',
+  go: 'text/plain',
+  rs: 'text/plain',
+  java: 'text/plain',
+  kt: 'text/plain',
+  c: 'text/plain',
+  h: 'text/plain',
+  cpp: 'text/plain',
+  hpp: 'text/plain',
+  cs: 'text/plain',
+  php: 'text/plain',
+  swift: 'text/plain',
+  sh: 'text/plain',
+  bash: 'text/plain',
+  zsh: 'text/plain',
+  bat: 'text/plain',
+  cmd: 'text/plain',
+  ps1: 'text/plain',
+  sql: 'text/plain',
+  srt: 'text/plain',
+  vtt: 'text/plain',
+  tex: 'text/plain',
+  svg: 'image/svg+xml',
   doc: 'application/msword',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  docm: 'application/vnd.ms-word.document.macroenabled.12',
+  odt: 'application/vnd.oasis.opendocument.text',
+  rtf: 'application/rtf',
+  epub: 'application/epub+zip',
   xls: 'application/vnd.ms-excel',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xlsm: 'application/vnd.ms-excel.sheet.macroenabled.12',
+  xlsb: 'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
   ppt: 'application/vnd.ms-powerpoint',
+  pps: 'application/vnd.ms-powerpoint',
+  pot: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  pptm: 'application/vnd.ms-powerpoint.presentation.macroenabled.12',
+  ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  ppsm: 'application/vnd.ms-powerpoint.slideshow.macroenabled.12',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+};
+const ACCEPT_ATTRS = {
+  file: Object.keys(FILE_MIMES)
+    .map((ext) => `.${ext}`)
+    .join(','),
+  photo: 'image/*',
+  video: 'video/*',
+  audio: 'audio/*',
 };
 
 let quickState = null;
@@ -125,7 +189,7 @@ function activeAttachmentCapabilities() {
   const protocol = provider?.protocol || '';
   const image = Boolean(caps.supports_images);
   return {
-    file: Boolean(caps.supports_files) && protocol !== 'cohere_native',
+    file: true,
     image,
     audio: Boolean(caps.supports_audio) && !['anthropic_native', 'cohere_native'].includes(protocol),
     video: Boolean(caps.supports_video) && ['openai_compat', 'gemini_native'].includes(protocol),
@@ -154,14 +218,15 @@ function updateAttachAvailability() {
 
 function resolveAttachmentKind(file) {
   const type = String(file.type || '').toLowerCase();
+  const ext = String(file.name || '').split('.').pop().toLowerCase();
+  const byExt = FILE_MIMES[ext];
+  if (byExt) return { kind: 'file', mime: byExt };
   if (type.startsWith('image/')) return { kind: 'image', mime: type };
   if (type.startsWith('video/')) return { kind: 'video', mime: type };
   if (type.startsWith('audio/')) return { kind: 'audio', mime: type };
-  const ext = String(file.name || '').split('.').pop().toLowerCase();
-  const byExt = FILE_MIMES[ext];
   const fileMimes = new Set(Object.values(FILE_MIMES));
   if (type && fileMimes.has(type)) return { kind: 'file', mime: type };
-  if (byExt) return { kind: 'file', mime: byExt };
+  if (type.startsWith('text/')) return { kind: 'file', mime: type };
   return null;
 }
 

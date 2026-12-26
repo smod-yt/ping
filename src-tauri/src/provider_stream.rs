@@ -4,12 +4,14 @@ use std::{
     time::Duration,
 };
 
+use base64::Engine as _;
 use futures_util::StreamExt;
 use reqwest::Url;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::documents::{self, ExtractError};
 use super::providers::{
     GenerationPlan, ModelCapabilities, PresetFlavor, Protocol, ReasoningLevel,
 };
@@ -421,6 +423,8 @@ fn message_role(message: &Value) -> &str {
 const MAX_ATTACHMENT_PARTS: usize = 16;
 const MAX_ATTACHMENT_DATA_CHARS: usize = 18 * 1024 * 1024;
 const MAX_ATTACHMENT_TOTAL_CHARS: usize = 36 * 1024 * 1024;
+const MAX_EXTRACTED_FILE_CHARS: usize = 120_000;
+const MAX_EXTRACTED_TOTAL_CHARS: usize = 300_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum AttachmentKind {
@@ -547,6 +551,12 @@ fn protocol_supports(plan: &GenerationPlan, kind: AttachmentKind, mime: &str) ->
     }
 }
 
+fn native_pdf(plan: &GenerationPlan, mime: &str) -> bool {
+    mime.eq_ignore_ascii_case("application/pdf")
+        && plan.capabilities.supports_files
+        && protocol_supports(plan, AttachmentKind::File, mime)
+}
+
 fn validate_attachments(
     app: &AppHandle,
     plan: &GenerationPlan,
@@ -588,6 +598,10 @@ fn validate_attachments(
             let Some(parsed) = parse_attachment(part) else {
                 return Err(tr(app, "error.attachment_invalid", &[("name", name)]));
             };
+            // Non-PDF files are extracted to text locally, so any model can read them.
+            if kind == AttachmentKind::File && !native_pdf(plan, &parsed.mime) {
+                continue;
+            }
             if !kind.supported_by(&plan.capabilities) {
                 let kind_label = tr(app, kind.label_key(), &[]);
                 return Err(tr(
@@ -611,6 +625,114 @@ fn validate_attachments(
                     ],
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn decode_attachment_bytes(base64: &str) -> Option<Vec<u8>> {
+    base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(base64))
+        .ok()
+}
+
+fn map_extract_error(app: &AppHandle, name: &str, err: ExtractError) -> String {
+    match err {
+        ExtractError::Unsupported => {
+            tr(app, "error.attachment_extract_unsupported", &[("name", name)])
+        }
+        ExtractError::Encrypted => {
+            tr(app, "error.attachment_extract_encrypted", &[("name", name)])
+        }
+        ExtractError::NeedsOcr => tr(app, "error.attachment_extract_ocr", &[("name", name)]),
+        ExtractError::Empty => tr(app, "error.attachment_extract_empty", &[("name", name)]),
+        ExtractError::ResourceLimit => tr(app, "error.attachment_too_large", &[("name", name)]),
+        ExtractError::Failed(detail) => tr(
+            app,
+            "error.attachment_extract_failed",
+            &[("name", name), ("err", detail.as_str())],
+        ),
+    }
+}
+
+fn extract_file_attachments(
+    app: &AppHandle,
+    plan: &GenerationPlan,
+    messages: &mut [Value],
+) -> Result<(), String> {
+    let mut remaining = MAX_EXTRACTED_TOTAL_CHARS;
+    for message in messages.iter_mut() {
+        let content = std::mem::replace(&mut message["content"], Value::Null);
+        let Value::Array(parts) = content else {
+            message["content"] = content;
+            continue;
+        };
+        let mut changed = false;
+        let mut next_parts = Vec::with_capacity(parts.len());
+        for part in parts {
+            if part_attachment_kind(&part) != Some(AttachmentKind::File) {
+                next_parts.push(part);
+                continue;
+            }
+            let name = part["name"]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or("attachment")
+                .to_string();
+            let Some(att) = parse_attachment(&part) else {
+                return Err(tr(
+                    app,
+                    "error.attachment_invalid",
+                    &[("name", name.as_str())],
+                ));
+            };
+            if native_pdf(plan, &att.mime) {
+                next_parts.push(part);
+                continue;
+            }
+            let Some(bytes) = decode_attachment_bytes(att.base64) else {
+                return Err(tr(
+                    app,
+                    "error.attachment_invalid",
+                    &[("name", name.as_str())],
+                ));
+            };
+            let extracted = documents::extract(&name, &att.mime, &bytes)
+                .map_err(|err| map_extract_error(app, &name, err))?;
+            let body = if remaining == 0 {
+                tr(app, "attachment.file_omitted", &[("name", name.as_str())])
+            } else {
+                let allowed = MAX_EXTRACTED_FILE_CHARS.min(remaining);
+                let (clipped, truncated) = documents::clip_chars(&extracted, allowed);
+                remaining -= clipped.chars().count();
+                let mut body = clipped.to_string();
+                if truncated {
+                    body.push_str("\n\n");
+                    body.push_str(&tr(
+                        app,
+                        "attachment.file_truncated",
+                        &[("name", name.as_str())],
+                    ));
+                }
+                format!("[File: {name}]\n{body}\n[End of file: {name}]")
+            };
+            next_parts.push(json!({ "type": "text", "text": body }));
+            changed = true;
+        }
+        let all_text = next_parts
+            .iter()
+            .all(|part| part.get("type").and_then(Value::as_str) == Some("text"));
+        if changed && all_text {
+            let joined = next_parts
+                .iter()
+                .filter_map(|part| part["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            message["content"] = Value::String(joined);
+        } else {
+            message["content"] = Value::Array(next_parts);
         }
     }
     Ok(())
@@ -1931,8 +2053,9 @@ pub(crate) async fn stream_chat(
     mut messages: Vec<Value>,
     generation: u64,
 ) -> Result<(), String> {
-    apply_openrouter_multimodal_override(&mut plan, &messages);
     validate_attachments(app, &plan, &messages)?;
+    extract_file_attachments(app, &plan, &mut messages)?;
+    apply_openrouter_multimodal_override(&mut plan, &messages);
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .build()
@@ -2563,6 +2686,21 @@ mod tests {
         assert!(protocol_supports(&openrouter, AttachmentKind::Video, "video/mp4"));
         let caps = ModelCapabilities { supports_images: false, ..Default::default() };
         assert!(!AttachmentKind::Image.supported_by(&caps));
+    }
+
+    #[test]
+    fn native_pdf_requires_model_and_protocol_file_support() {
+        let mut anthropic = plan(Protocol::AnthropicNative, PresetFlavor::Anthropic, "claude-sonnet-4-5", ReasoningLevel::Off, false, None);
+        anthropic.capabilities.supports_files = true;
+        assert!(native_pdf(&anthropic, "application/pdf"));
+        assert!(!native_pdf(&anthropic, "text/plain"));
+        let mut cohere = plan(Protocol::CohereNative, PresetFlavor::Cohere, "command-a", ReasoningLevel::Off, false, None);
+        cohere.capabilities.supports_files = true;
+        assert!(!native_pdf(&cohere, "application/pdf"));
+        let mut compat = plan(Protocol::OpenaiCompat, PresetFlavor::Generic, "model", ReasoningLevel::Off, false, None);
+        assert!(!native_pdf(&compat, "application/pdf"));
+        compat.capabilities.supports_files = true;
+        assert!(native_pdf(&compat, "application/pdf"));
     }
 
     #[test]
