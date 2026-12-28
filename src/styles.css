@@ -1081,13 +1081,13 @@ body.main-page.right-anchor {
 }
 
 .content:not([hidden]) {
-  padding-right: calc(var(--space-content-x) + 10px);
+  padding-left: calc(var(--space-content-x) + 10px);
 }
 
 .collapse-btn {
   position: absolute;
   top: 6px;
-  right: 6px;
+  left: 6px;
   z-index: 2;
   display: grid;
   place-items: center;
@@ -1139,7 +1139,7 @@ body.main-page.right-anchor {
 }
 
 .panel.top-anchor .content:not([hidden]) {
-  padding-right: calc(var(--space-content-x) + 10px);
+  padding-left: calc(var(--space-content-x) + 10px);
 }
 
 .panel.top-anchor .collapse-btn {

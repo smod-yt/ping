@@ -57,6 +57,7 @@
       "kind_video": "video"
     },
     "bubble": {
+      "close": "Close window",
       "expand": "Expand Ping"
     },
     "error": {
@@ -422,7 +423,7 @@
       },
       "collapse": {
         "focus_loss": "When focus leaves the window",
-        "hint": "A small button in the top-right corner of the chat window collapses it into a round Ping bubble at a screen corner. Drag the bubble across monitors — it snaps to the nearest corner on release; clicking it, the hotkey or double-clicking the tray icon restores the window with the conversation kept. Choose extra triggers for collapsing here.",
+        "hint": "A small button in the top-left corner of the chat window collapses it into a round Ping bubble at a screen corner. Drag the bubble across monitors — it snaps to the nearest corner on release; clicking it, the hotkey or double-clicking the tray icon restores the window with the conversation kept. Choose extra triggers for collapsing here.",
         "link": "When opening a link",
         "title": "Collapse to bubble"
       },
