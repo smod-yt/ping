@@ -32,6 +32,9 @@ mod secrets;
 const EDGE_MARGIN: f64 = 24.0;
 const TOAST_W: f64 = 360.0;
 const TOAST_H: f64 = 68.0;
+const BUBBLE_SIZE: f64 = 68.0;
+const BUBBLE_VISUAL: f64 = 52.0;
+const BUBBLE_MARGIN: f64 = 12.0;
 const SETTINGS_ICON_SIZE: u32 = 128;
 const SETTINGS_ICON: &[u8] = include_bytes!("../icons/settings-logo.rgba");
 const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
@@ -355,6 +358,14 @@ struct Config {
     window_width_expanded_pct: u8,
     #[serde(default = "default_window_max_height_pct")]
     window_max_height_pct: u8,
+    #[serde(default)]
+    collapse_on_link: bool,
+    #[serde(default)]
+    collapse_on_copy: bool,
+    #[serde(default)]
+    collapse_on_escape: bool,
+    #[serde(default)]
+    collapse_on_focus_loss: bool,
 }
 
 impl Default for Config {
@@ -405,6 +416,10 @@ impl Default for Config {
             window_width_collapsed_pct: default_window_width_collapsed_pct(),
             window_width_expanded_pct: default_window_width_expanded_pct(),
             window_max_height_pct: default_window_max_height_pct(),
+            collapse_on_link: false,
+            collapse_on_copy: false,
+            collapse_on_escape: false,
+            collapse_on_focus_loss: false,
         }
     }
 }
@@ -467,6 +482,10 @@ struct Settings {
     window_width_collapsed_pct: u8,
     window_width_expanded_pct: u8,
     window_max_height_pct: u8,
+    collapse_on_link: bool,
+    collapse_on_copy: bool,
+    collapse_on_escape: bool,
+    collapse_on_focus_loss: bool,
 }
 
 #[derive(Default)]
@@ -869,6 +888,13 @@ struct TooltipState(Mutex<Option<(String, TooltipRect)>>);
 // 0 = not closing; otherwise the token of the close animation in progress.
 #[derive(Default)]
 struct Closing(AtomicU64);
+
+// Main window is hidden while the bubble is shown and keeps its conversation.
+#[derive(Default)]
+struct Collapsed(AtomicBool);
+
+#[derive(Default)]
+struct BubbleDragging(AtomicBool);
 
 fn config_error(app: &AppHandle, key: &'static str, err: impl std::fmt::Display) -> String {
     tr(app, key, &[("err", &err.to_string())])
@@ -2860,6 +2886,10 @@ fn get_settings(app: AppHandle) -> Result<Settings, String> {
         window_width_collapsed_pct: window_size.collapsed_width_pct,
         window_width_expanded_pct: window_size.expanded_width_pct,
         window_max_height_pct: window_size.max_height_pct,
+        collapse_on_link: cfg.collapse_on_link,
+        collapse_on_copy: cfg.collapse_on_copy,
+        collapse_on_escape: cfg.collapse_on_escape,
+        collapse_on_focus_loss: cfg.collapse_on_focus_loss,
     })
 }
 
@@ -2908,6 +2938,25 @@ fn set_window_size(
     store_window_size(&app, size);
     let _ = app.emit("ping:settings", ());
     Ok(size)
+}
+
+#[tauri::command]
+fn set_collapse_triggers(
+    app: AppHandle,
+    on_link: bool,
+    on_copy: bool,
+    on_escape: bool,
+    on_focus_loss: bool,
+) -> Result<(), String> {
+    let _lock = lock_config();
+    let mut cfg = read_config_file(&app)?;
+    cfg.collapse_on_link = on_link;
+    cfg.collapse_on_copy = on_copy;
+    cfg.collapse_on_escape = on_escape;
+    cfg.collapse_on_focus_loss = on_focus_loss;
+    save_config_file(&app, &cfg)?;
+    let _ = app.emit("ping:settings", ());
+    Ok(())
 }
 
 fn autostart_label(app: &AppHandle, on: bool) -> String {
@@ -3506,12 +3555,251 @@ fn finish_close(app: &AppHandle, token: u64) {
         return;
     }
     close_menu_windows(app);
+    app.state::<Collapsed>().0.store(false, Ordering::SeqCst);
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        hide_no_activate(&bubble);
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
     if let Some(toast) = app.get_webview_window("toast") {
         set_toast_visible(&toast, false);
     }
+}
+
+fn bubble_bounds(
+    work: (i32, i32, u32, u32),
+    scale: f64,
+    target: (f64, f64),
+) -> (i32, i32, u32, u32) {
+    let (wx, wy, ww, wh) = work;
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let size = (BUBBLE_SIZE * scale).round().max(1.0) as i32;
+    let inset = ((BUBBLE_MARGIN - (BUBBLE_SIZE - BUBBLE_VISUAL) / 2.0) * scale).round() as i32;
+    let left = wx + inset;
+    let right = (wx + ww as i32 - size - inset).max(left);
+    let top = wy + inset;
+    let bottom = (wy + wh as i32 - size - inset).max(top);
+    let cx = wx as f64 + ww as f64 / 2.0;
+    let cy = wy as f64 + wh as f64 / 2.0;
+    let x = if target.0 < cx { left } else { right };
+    let y = if target.1 < cy { top } else { bottom };
+    (x, y, size as u32, size as u32)
+}
+
+fn snap_bubble_to(app: &AppHandle, point: (f64, f64)) {
+    let Some(bubble) = app.get_webview_window("bubble") else {
+        return;
+    };
+    let monitor = bubble
+        .monitor_from_point(point.0, point.1)
+        .ok()
+        .flatten()
+        .or_else(|| bubble.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return;
+    };
+    let work = monitor.work_area();
+    let (x, y, width, height) = bubble_bounds(
+        (
+            work.position.x,
+            work.position.y,
+            work.size.width,
+            work.size.height,
+        ),
+        monitor.scale_factor(),
+        point,
+    );
+    let _ = apply_window_bounds(&bubble, x, y, width, height);
+}
+
+fn main_focus_point(app: &AppHandle) -> Option<(f64, f64)> {
+    let visual = app
+        .state::<MainGeometry>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|guard| guard.visual);
+    if let Some(visual) = visual {
+        return Some((
+            visual.x as f64 + visual.width as f64 / 2.0,
+            visual.y as f64 + visual.height as f64 / 2.0,
+        ));
+    }
+    let main = app.get_webview_window("main")?;
+    let pos = main.outer_position().ok()?;
+    let size = main.outer_size().ok()?;
+    Some((
+        pos.x as f64 + size.width as f64 / 2.0,
+        pos.y as f64 + size.height as f64 / 2.0,
+    ))
+}
+
+fn collapse_window_impl(app: &AppHandle) {
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    if !main.is_visible().unwrap_or(false)
+        || app.state::<Closing>().0.load(Ordering::SeqCst) != 0
+        || app.state::<Collapsed>().0.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    close_menu_windows(app);
+    if let Some(toast) = app.get_webview_window("toast") {
+        let _ = toast.emit("toast:hide", ());
+        set_toast_visible(&toast, false);
+    }
+    if let Some(point) = main_focus_point(app) {
+        snap_bubble_to(app, point);
+    }
+    let _ = main.emit("ping:collapsed", ());
+    let _ = main.hide();
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        show_no_activate(&bubble);
+    }
+}
+
+fn expand_bubble_impl(app: &AppHandle) {
+    let was_collapsed = app.state::<Collapsed>().0.swap(false, Ordering::SeqCst);
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        hide_no_activate(&bubble);
+    }
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    if !was_collapsed && main.is_visible().unwrap_or(false) {
+        return;
+    }
+    app.state::<Closing>().0.store(0, Ordering::SeqCst);
+    MENU_OUTSIDE_CLOSE.store(false, Ordering::SeqCst);
+    close_menu_windows(app);
+    let _ = main.show();
+    let _ = main.set_focus();
+    let _ = main.emit("ping:expanded", ());
+}
+
+#[tauri::command]
+fn collapse_window(app: AppHandle) {
+    collapse_window_impl(&app);
+}
+
+#[tauri::command]
+fn expand_bubble(app: AppHandle) {
+    expand_bubble_impl(&app);
+}
+
+#[cfg(windows)]
+fn cursor_position_win() -> Option<(i32, i32)> {
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetCursorPos(point: *mut Point) -> i32;
+    }
+    let mut point = Point { x: 0, y: 0 };
+    if unsafe { GetCursorPos(&mut point) } != 0 {
+        Some((point.x, point.y))
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn primary_button_down() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(vk: i32) -> i16;
+    }
+    const VK_LBUTTON: i32 = 0x01;
+    (unsafe { GetAsyncKeyState(VK_LBUTTON) } as u16 & 0x8000) != 0
+}
+
+#[cfg(windows)]
+fn drag_bubble(app: &AppHandle) {
+    let Some(bubble) = app.get_webview_window("bubble") else {
+        return;
+    };
+    if !bubble.is_visible().unwrap_or(false) {
+        return;
+    }
+    let (Ok(start_pos), Ok(size)) = (bubble.outer_position(), bubble.outer_size()) else {
+        return;
+    };
+    let Some(start_cursor) = cursor_position_win() else {
+        return;
+    };
+    let mut dragging = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(8));
+        if !bubble.is_visible().unwrap_or(false) {
+            return;
+        }
+        let Some((cx, cy)) = cursor_position_win() else {
+            break;
+        };
+        let dx = cx - start_cursor.0;
+        let dy = cy - start_cursor.1;
+        if !dragging && (dx.abs() > 4 || dy.abs() > 4) {
+            dragging = true;
+        }
+        if dragging {
+            let _ = apply_window_bounds(&bubble, start_pos.x + dx, start_pos.y + dy, size.width, size.height);
+        }
+        if !primary_button_down() {
+            break;
+        }
+    }
+    if dragging {
+        if let Some((cx, cy)) = cursor_position_win() {
+            snap_bubble_to(app, (cx as f64, cy as f64));
+        }
+    } else {
+        expand_bubble_impl(app);
+    }
+}
+
+#[tauri::command]
+fn bubble_press(app: AppHandle) -> bool {
+    if !app.state::<Collapsed>().0.load(Ordering::SeqCst) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        if app.state::<BubbleDragging>().0.swap(true, Ordering::SeqCst) {
+            return true;
+        }
+        std::thread::spawn(move || {
+            drag_bubble(&app);
+            app.state::<BubbleDragging>().0.store(false, Ordering::SeqCst);
+        });
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+fn bubble_snap(app: AppHandle) {
+    let Some(bubble) = app.get_webview_window("bubble") else {
+        return;
+    };
+    let point = if let Ok(pos) = bubble.cursor_position() {
+        (pos.x, pos.y)
+    } else if let (Ok(pos), Ok(size)) = (bubble.outer_position(), bubble.outer_size()) {
+        (
+            pos.x as f64 + size.width as f64 / 2.0,
+            pos.y as f64 + size.height as f64 / 2.0,
+        )
+    } else {
+        return;
+    };
+    snap_bubble_to(&app, point);
 }
 
 fn auto_context_screenshot(
@@ -3531,7 +3819,11 @@ fn auto_context_screenshot(
 fn show_window(app: &AppHandle, window: &tauri::WebviewWindow) {
     app.state::<Closing>().0.store(0, Ordering::SeqCst);
     app.state::<Protected>().0.store(false, Ordering::SeqCst);
+    app.state::<Collapsed>().0.store(false, Ordering::SeqCst);
     MENU_OUTSIDE_CLOSE.store(false, Ordering::SeqCst);
+    if let Some(bubble) = app.get_webview_window("bubble") {
+        hide_no_activate(&bubble);
+    }
     close_menu_windows(app);
     place_window(window);
     let cfg = read_config_file(app).unwrap_or_default();
@@ -5782,6 +6074,10 @@ fn toggle(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    if app.state::<Collapsed>().0.load(Ordering::SeqCst) {
+        expand_bubble_impl(app);
+        return;
+    }
     let closing = app.state::<Closing>().0.load(Ordering::SeqCst) != 0;
     if window.is_visible().unwrap_or(false) && !closing {
         request_close(app);
@@ -5794,11 +6090,16 @@ fn toggle_voice(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let closing = app.state::<Closing>().0.load(Ordering::SeqCst) != 0;
-    if window.is_visible().unwrap_or(false) && !closing {
-        let _ = window.set_focus();
+    let collapsed = app.state::<Collapsed>().0.load(Ordering::SeqCst);
+    if collapsed {
+        expand_bubble_impl(app);
     } else {
-        show_window(app, &window);
+        let closing = app.state::<Closing>().0.load(Ordering::SeqCst) != 0;
+        if window.is_visible().unwrap_or(false) && !closing {
+            let _ = window.set_focus();
+        } else {
+            show_window(app, &window);
+        }
     }
     let _ = window.emit("ping:voice_start", ());
 }
@@ -5877,6 +6178,10 @@ fn open_for_input(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    if app.state::<Collapsed>().0.load(Ordering::SeqCst) {
+        expand_bubble_impl(app);
+        return;
+    }
     let closing = app.state::<Closing>().0.load(Ordering::SeqCst) != 0;
     if window.is_visible().unwrap_or(false) && !closing {
         let _ = window.set_focus();
@@ -6011,6 +6316,8 @@ pub fn run() {
         .manage(MenuState::default())
         .manage(TooltipState::default())
         .manage(Closing::default())
+        .manage(Collapsed::default())
+        .manage(BubbleDragging::default())
         .manage(HotkeyState::default())
         .manage(AutoContextEpoch::default())
         .manage(TopAnchor::default())
@@ -6109,6 +6416,23 @@ pub fn run() {
             .focusable(false)
             .build()?;
             let _ = toast.set_ignore_cursor_events(true);
+            let bubble = tauri::WebviewWindowBuilder::new(
+                app,
+                "bubble",
+                tauri::WebviewUrl::App("bubble.html".into()),
+            )
+            .title("Ping")
+            .inner_size(BUBBLE_SIZE, BUBBLE_SIZE)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .focused(false)
+            .build()?;
+            make_no_activate(&bubble);
             for label in ["attach_menu", "quick_menu"] {
                 let _ = build_menu_window(handle, label);
             }
@@ -6182,6 +6506,9 @@ pub fn run() {
                 }
                 ("main", tauri::WindowEvent::Focused(false)) => {
                     let app = window.app_handle();
+                    if app.state::<Collapsed>().0.load(Ordering::SeqCst) {
+                        return;
+                    }
                     if app.state::<DialogOpen>().is_open()
                         || app.get_webview_window("screenshot").is_some()
                     {
@@ -6204,6 +6531,14 @@ pub fn run() {
                         return;
                     }
                     if app.state::<Listening>().0.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if read_config_file(app)
+                        .map(|cfg| cfg.collapse_on_focus_loss)
+                        .unwrap_or(false)
+                        && app.state::<Closing>().0.load(Ordering::SeqCst) == 0
+                    {
+                        collapse_window_impl(app);
                         return;
                     }
                     request_close(app);
@@ -6291,6 +6626,11 @@ pub fn run() {
             get_animations,
             set_animations,
             set_window_size,
+            set_collapse_triggers,
+            collapse_window,
+            expand_bubble,
+            bubble_press,
+            bubble_snap,
             set_autostart,
             set_input,
             set_close_protection,
@@ -6377,6 +6717,25 @@ mod tests {
         assert!(cfg.animations_stream);
         assert!(cfg.animations_controls);
         assert!(cfg.animations_effects);
+        assert!(!cfg.collapse_on_link);
+        assert!(!cfg.collapse_on_copy);
+        assert!(!cfg.collapse_on_escape);
+        assert!(!cfg.collapse_on_focus_loss);
+    }
+
+    #[test]
+    fn collapse_triggers_roundtrip_and_bubble_snaps_to_corners() {
+        let cfg: Config = serde_json::from_str(
+            r#"{"model":"","hotkey":"Ctrl+Space","system_prompt":"","collapse_on_link":true,"collapse_on_copy":true,"collapse_on_escape":true,"collapse_on_focus_loss":true}"#,
+        )
+        .unwrap();
+        assert!(cfg.collapse_on_link && cfg.collapse_on_copy && cfg.collapse_on_escape && cfg.collapse_on_focus_loss);
+
+        let work = (0, 0, 1920, 1040);
+        assert_eq!(bubble_bounds(work, 1.0, (100.0, 100.0)), (4, 4, 68, 68));
+        assert_eq!(bubble_bounds(work, 1.0, (1800.0, 980.0)), (1848, 968, 68, 68));
+        assert_eq!(bubble_bounds(work, 2.0, (-10.0, 5000.0)), (8, 896, 136, 136));
+        assert_eq!(bubble_bounds((-1280, 0, 1280, 720), 1.0, (-100.0, 20.0)), (-72, 4, 68, 68));
     }
 
     #[test]

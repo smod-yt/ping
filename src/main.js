@@ -12,6 +12,7 @@ const sendBtn = document.getElementById('send');
 const micBtn = document.getElementById('mic');
 const attachBtn = document.getElementById('attach');
 const quickBtn = document.getElementById('quick');
+const collapseBtn = document.getElementById('collapse-btn');
 const attachmentsEl = document.getElementById('attachments');
 const attachErrorEl = document.getElementById('attach-error');
 const sourcePopover = document.getElementById('source-popover');
@@ -143,6 +144,10 @@ let calculatorOn = true;
 let voiceInputOn = true;
 let voiceLanguage = '';
 let closeProtection = 3;
+let collapseOnLink = false;
+let collapseOnCopy = false;
+let collapseOnEscape = false;
+let collapsed = false;
 let screenshotHotkeyEnabled = true;
 let screenshotRegionHotkeyEnabled = true;
 let screenshotHotkeyAction = 'add';
@@ -172,6 +177,8 @@ function applyLanguage() {
   });
   attachBtn.title = t('main.attach');
   quickBtn.title = t('main.quick_settings');
+  collapseBtn.title = t('main.collapse');
+  collapseBtn.setAttribute('aria-label', t('main.collapse'));
   renderAttachments();
   if (answerEl) renderAnswer();
 }
@@ -204,6 +211,9 @@ function syncSettings() {
       voiceInputOn = settings.voice_input !== false;
       voiceLanguage = settings.voice_language || '';
       closeProtection = Math.min(4, Math.max(1, Number(settings.close_protection) || 3));
+      collapseOnLink = settings.collapse_on_link === true;
+      collapseOnCopy = settings.collapse_on_copy === true;
+      collapseOnEscape = settings.collapse_on_escape === true;
       screenshotHotkeyEnabled = settings.screenshot_hotkey_enabled !== false;
       screenshotRegionHotkeyEnabled = settings.screenshot_region_hotkey_enabled !== false;
       screenshotHotkeyAction = ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
@@ -1126,6 +1136,7 @@ async function copyText(text, btn) {
     ta.remove();
   }
   if (!ok || !btn) return;
+  const collapses = btn.classList.contains('code-copy') || btn.classList.contains('answer-copy');
   const label = btn.querySelector('.copy-label-text');
   btn.classList.add('copied');
   if (label) label.textContent = t('main.copied');
@@ -1134,6 +1145,7 @@ async function copyText(text, btn) {
     btn.classList.remove('copied');
     if (label && btn.dataset.labelKey) label.textContent = t(btn.dataset.labelKey);
   }, 1500);
+  if (collapses && collapseOnCopy) collapseWindow();
 }
 
 function cancelSmoothScroll() {
@@ -2540,6 +2552,7 @@ async function send() {
 
 function reset(epoch) {
   autoContextEpoch = typeof epoch === 'number' ? epoch : null;
+  collapsed = false;
   stopListening();
   disarmClose();
   clearTimeout(flashToastTimer);
@@ -2678,12 +2691,21 @@ content.addEventListener('focusout', (e) => {
 });
 content.addEventListener('scroll', hideSourcePopover, { passive: true });
 
+function collapseWindow() {
+  if (collapsed) return;
+  setMenuState(null);
+  invoke('collapse_window').catch(() => {});
+}
+
 function openLink(e) {
   const link = e.target.closest('a');
   if (!link) return;
   e.preventDefault();
   const url = link.getAttribute('href') || '';
-  if (/^(https?:|mailto:)/i.test(url)) invoke('plugin:opener|open_url', { url }).catch(() => {});
+  if (/^(https?:|mailto:)/i.test(url)) {
+    if (collapseOnLink) collapseWindow();
+    invoke('plugin:opener|open_url', { url }).catch(() => {});
+  }
 }
 
 content.addEventListener('click', openLink);
@@ -2747,6 +2769,7 @@ input.addEventListener('paste', (e) => {
 
 attachBtn.addEventListener('click', () => toggleMenu('attach'));
 quickBtn.addEventListener('click', () => toggleMenu('quick'));
+collapseBtn.addEventListener('click', collapseWindow);
 document.addEventListener('pointerdown', (e) => {
   if (!menuOpen) return;
   if (e.target.closest('#attach, #quick')) return;
@@ -2792,6 +2815,10 @@ window.addEventListener('keydown', (e) => {
     if (menuOpen) {
       setMenuState(null);
       invoke('close_menu').catch(() => {});
+      return;
+    }
+    if (collapseOnEscape) {
+      collapseWindow();
       return;
     }
     requestClose();
@@ -2957,6 +2984,22 @@ listen('ping:error', (event) => {
 
 listen('ping:reset', (event) => reset(event && event.payload));
 listen('ping:settings', syncSettings);
+
+listen('ping:collapsed', () => {
+  collapsed = true;
+  setMenuState(null);
+  hideSourcePopover();
+  disarmClose();
+  stopListening();
+});
+
+listen('ping:expanded', () => {
+  collapsed = false;
+  panel.classList.remove('closing');
+  panel.classList.add('visible');
+  input.focus();
+  syncHeight(true);
+});
 
 listen('ping:closing', (event) => {
   stopListening();

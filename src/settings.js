@@ -38,6 +38,8 @@ const CATEGORIES = {
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
       'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
+      'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'копирование', 'esc', 'фокус',
+      'collapse', 'bubble', 'link', 'copy', 'focus',
       'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
       'screen', 'monitor', 'display', 'position', 'close', 'protection', 'startup', 'autostart', 'boot', 'launch',
     ],
@@ -83,6 +85,10 @@ const SETTING_KEYWORDS = {
     'закрытие', 'закрыть', 'закрывать', 'случайное', 'защита', 'подтверждение', 'повторите',
     'esc', 'клик', 'фокус', 'уровень', 'ползунок', 'выключено', 'ввод', 'генерация', 'ответ',
     'draft', 'close', 'protection', 'generation', 'answer',
+  ],
+  collapse: [
+    'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'копирование', 'esc', 'фокус',
+    'collapse', 'bubble', 'link', 'copy', 'focus',
   ],
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space', 'shortcut'],
   voice_hotkey: [
@@ -338,6 +344,7 @@ const SETTING_ICONS = {
   screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   position: '<circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   close_protection: '<path d="M12 3l7 3v5c0 4.5-2.9 7.8-7 10-4.1-2.2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  collapse: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/>',
   autostart: '<path d="M12 4v8"/><path d="M7.5 6.5a7 7 0 1 0 9 0"/>',
   hotkey: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
   voice_hotkey: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
@@ -496,6 +503,10 @@ const screenshotRegionHotkeyBtn = document.getElementById('screenshot-region-hot
 const screenshotRegionHotkeyValue = document.getElementById('screenshot-region-hotkey-value');
 const screenshotRegionHotkeyError = document.getElementById('screenshot-region-hotkey-error');
 const voiceHotkeyToggle = document.getElementById('voice-hotkey-toggle');
+const collapseLinkToggle = document.getElementById('collapse-link-toggle');
+const collapseCopyToggle = document.getElementById('collapse-copy-toggle');
+const collapseEscapeToggle = document.getElementById('collapse-escape-toggle');
+const collapseFocusLossToggle = document.getElementById('collapse-focus-loss-toggle');
 const screenshotActionButtons = [...document.querySelectorAll('.screenshot-actions .seg-btn')];
 const ctxTypeScreenshot = document.getElementById('ctx-type-screenshot');
 const ctxTypeSelection = document.getElementById('ctx-type-selection');
@@ -578,6 +589,10 @@ let state = {
   voiceInput: true,
   voiceLanguage: '',
   closeProtection: 3,
+  collapseOnLink: false,
+  collapseOnCopy: false,
+  collapseOnEscape: false,
+  collapseOnFocusLoss: false,
   autoContextLevel: 0,
   autoContextWhitelist: [],
   autoContextBlacklist: [],
@@ -925,6 +940,10 @@ function renderControls() {
   screenshotHotkeyToggle.checked = state.screenshotHotkeyEnabled;
   screenshotRegionHotkeyToggle.checked = state.screenshotRegionHotkeyEnabled;
   voiceHotkeyToggle.checked = state.voiceHotkeyEnabled;
+  collapseLinkToggle.checked = state.collapseOnLink;
+  collapseCopyToggle.checked = state.collapseOnCopy;
+  collapseEscapeToggle.checked = state.collapseOnEscape;
+  collapseFocusLossToggle.checked = state.collapseOnFocusLoss;
   renderScreenshotAction();
   autostartToggle.checked = state.autostart;
   autostartState.textContent = state.autostart ? t('settings.on') : t('settings.off');
@@ -3974,6 +3993,17 @@ function setupContextControls() {
     }
     renderControls();
   });
+  [
+    [collapseLinkToggle, 'collapseOnLink'],
+    [collapseCopyToggle, 'collapseOnCopy'],
+    [collapseEscapeToggle, 'collapseOnEscape'],
+    [collapseFocusLossToggle, 'collapseOnFocusLoss'],
+  ].forEach(([toggle, key]) => {
+    toggle.addEventListener('change', () => {
+      state[key] = toggle.checked;
+      saveCollapseTriggers();
+    });
+  });
   screenshotActionButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const action = btn.dataset.action;
@@ -3996,6 +4026,15 @@ function setupContextControls() {
       else startRecording(target);
     });
   });
+}
+
+function saveCollapseTriggers() {
+  invoke('set_collapse_triggers', {
+    onLink: state.collapseOnLink,
+    onCopy: state.collapseOnCopy,
+    onEscape: state.collapseOnEscape,
+    onFocusLoss: state.collapseOnFocusLoss,
+  }).catch((err) => console.error('Не удалось сохранить поводы сворачивания:', err));
 }
 
 function saveScreenshotHotkeys() {
@@ -4276,6 +4315,10 @@ async function load() {
       voiceInput: settings.voice_input !== false,
       voiceLanguage: settings.voice_language || '',
       closeProtection: Number(settings.close_protection) || 3,
+      collapseOnLink: settings.collapse_on_link === true,
+      collapseOnCopy: settings.collapse_on_copy === true,
+      collapseOnEscape: settings.collapse_on_escape === true,
+      collapseOnFocusLoss: settings.collapse_on_focus_loss === true,
       autoContextLevel: Math.min(2, Math.max(0, Number(settings.auto_context_level) || 0)),
       autoContextWhitelist: Array.isArray(settings.auto_context_whitelist)
         ? settings.auto_context_whitelist

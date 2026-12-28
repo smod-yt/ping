@@ -20,7 +20,7 @@ Ping is a lightweight assistant for Windows: press the global hotkey (`Ctrl+Spac
 - **Attachments and quick settings** — attach files, photos, video and audio via `+` or `Ctrl+V`, or take a full-screen / selected-area screenshot (Windows); previews are kept in sent messages. Documents are read locally and sent to the selected model as text, so they work with any provider and model: Word (`.doc`, `.docx`, `.docm`), Excel (`.xls`, `.xlsx`, `.xlsm`, `.xlsb`), PowerPoint (`.ppt`, `.pptx`, `.pptm`, `.pps`, `.ppsx`, `.ppsm`), OpenDocument (`.odt`, `.ods`, `.odp`), PDF, RTF, EPUB, CSV/TSV, plain text, Markdown, JSON, XML, HTML and common code/config formats; UTF-8, UTF-16 and legacy encodings such as Windows-1251 are supported. Long documents are truncated to fit the request. PDFs with a text layer are sent natively to models that support files and extracted to text for other models; scanned PDFs without a text layer are not supported (no OCR), and password-protected or damaged files report an error. Clicking an image, video or audio attachment opens an in-app preview window: images support wheel/button zoom and drag panning, media playback uses built-in controls, and `F11` or the header button toggles fullscreen (`Esc` exits fullscreen or closes the preview). While Ping is focused, configurable screenshot hotkeys (default `Ctrl+S` / `Ctrl+Shift+S`) take screenshots; each can be disabled, and the screenshot action can add, replace or remove. The quick settings panel switches provider, model, reasoning level, web search, calculator and voice input. Both popup menus close on `Esc` or a click outside the menu.
 - **Voice input and calculator** — dictation via Web Speech API in the chosen language (also triggered by its own hotkey) and inline arithmetic right in the input bar.
 - **Themes and localization** — five built-in theme accent colors with a separate appearance mode (auto following Windows, dark or light); built-in Russian and English plus JSONC user languages.
-- **Window behavior** — choose the screen and position, window sizes in percent of the screen (collapsed and expanded width, maximum chat height), accidental-close protection (4 levels), tray icon, optional autostart, and a stop button during generation. Native Rust/Tauri core: near-zero CPU in the tray and about 90–130 MB of RAM (mostly WebView2).
+- **Window behavior** — choose the screen and position, window sizes in percent of the screen (collapsed and expanded width, maximum chat height), accidental-close protection (4 levels), collapse to a draggable Ping bubble that snaps to the nearest corner of whichever monitor it lands on and restores the window with its conversation on click, hotkey or tray double-click (the input bar button always collapses; extra triggers — opening a link, copying an answer or code, `Esc`, focus loss — are enabled in **Settings → Window & startup**), tray icon, optional autostart, and a stop button during generation. Native Rust/Tauri core: near-zero CPU in the tray and about 90–130 MB of RAM (mostly WebView2).
 
 ## Installation
 
@@ -63,6 +63,8 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 | Send / line break | `Enter` / `Shift+Enter` |
 | Stop recording / stop and send | `Space` / `Enter` while dictating |
 | Close window | `Esc`, click outside, or the hotkey |
+| Collapse to bubble / restore | Circle button in the input bar / click the bubble, the hotkey or double-click the tray icon |
+| Collapse triggers (link, copy, `Esc`, focus loss) | **Settings → Window & startup** |
 | Copy calculator result | `Ctrl+C` with the caret in the field and no selection |
 | Attach files, media or take a screenshot | `+` button in the input bar |
 | Screenshot screen / selected area (while Ping is focused) | `Ctrl+S` / `Ctrl+Shift+S` by default (configurable in **Settings → Input & shortcuts**) |
@@ -75,7 +77,7 @@ Environment variables: `OPENROUTER_API_KEY` and `PING_MODEL` override the OpenRo
 | Change window size (collapsed/expanded width and maximum height) | **Settings → Interface** |
 | Change animation level and effects | **Settings → Interface** |
 | Change theme color or dark/light mode | **Settings → Interface** |
-| Change screen, position or close protection | **Settings → Window & startup** |
+| Change screen, position, close protection or collapse triggers | **Settings → Window & startup** |
 | Toggle autostart | **Settings → Window & startup** or tray → **Autostart** |
 
 ## Notes

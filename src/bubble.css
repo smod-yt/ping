@@ -1,0 +1,61 @@
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body.bubble-page {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  user-select: none;
+}
+
+.bubble-btn {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--accent-solid);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    0 0 0 4px var(--accent-glow);
+  color: var(--accent-contrast);
+  cursor: pointer;
+  touch-action: none;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.bubble-btn:hover {
+  transform: scale(1.06);
+}
+
+.bubble-btn:active {
+  cursor: grabbing;
+  transform: scale(0.97);
+}
+
+.bubble-btn:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.bubble-btn svg {
+  display: block;
+  pointer-events: none;
+}
+
+:root[data-scheme="light"] .bubble-btn {
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.16),
+    0 0 0 4px var(--accent-glow);
+}
