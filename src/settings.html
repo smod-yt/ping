@@ -375,21 +375,11 @@
               </section>
               <section class="setting-group" data-cat="window" data-setting="collapse">
                 <h2 class="setting-title" data-i18n="settings.collapse.title">Сворачивание в значок</h2>
-                <p class="setting-hint" data-i18n="settings.collapse.hint">Кнопка в строке ввода сворачивает окно в круглый значок Ping у угла экрана. Значок можно перетаскивать между мониторами — при отпускании он прилипает к ближайшему углу; клик, горячая клавиша или двойной клик по значку в трее возвращают окно с сохранённой перепиской. Здесь можно выбрать дополнительные поводы для сворачивания.</p>
+                <p class="setting-hint" data-i18n="settings.collapse.hint">Маленькая кнопка в правом верхнем углу окна чата сворачивает окно в круглый значок Ping у угла экрана. Значок можно перетаскивать между мониторами — при отпускании он прилипает к ближайшему углу; клик, горячая клавиша или двойной клик по значку в трее возвращают окно с сохранённой перепиской. Здесь можно выбрать дополнительные поводы для сворачивания.</p>
                 <label class="switch">
                   <input type="checkbox" id="collapse-link-toggle" />
                   <span class="switch-track" aria-hidden="true"></span>
                   <span class="switch-text" data-i18n="settings.collapse.link">При открытии ссылки</span>
-                </label>
-                <label class="switch">
-                  <input type="checkbox" id="collapse-copy-toggle" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                  <span class="switch-text" data-i18n="settings.collapse.copy">После копирования ответа или кода</span>
-                </label>
-                <label class="switch">
-                  <input type="checkbox" id="collapse-escape-toggle" />
-                  <span class="switch-track" aria-hidden="true"></span>
-                  <span class="switch-text" data-i18n="settings.collapse.escape">По клавише Esc</span>
                 </label>
                 <label class="switch">
                   <input type="checkbox" id="collapse-focus-loss-toggle" />
@@ -650,6 +640,11 @@
                     <input type="checkbox" id="anim-geometry-toggle" />
                     <span class="switch-track" aria-hidden="true"></span>
                     <span class="switch-text" data-i18n="settings.animations.geometry">Плавное изменение геометрии окна</span>
+                  </label>
+                  <label class="switch">
+                    <input type="checkbox" id="anim-collapse-toggle" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-text" data-i18n="settings.animations.collapse">Анимация сворачивания и разворачивания окна</span>
                   </label>
                   <label class="switch">
                     <input type="checkbox" id="anim-stream-toggle" />

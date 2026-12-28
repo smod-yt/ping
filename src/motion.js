@@ -1,6 +1,6 @@
 const Motion = (() => {
   const LEVELS = ['off', 'minimal', 'balanced', 'max'];
-  const MIN_LEVEL = { controls: 1, geometry: 2, stream: 2, effects: 2 };
+  const MIN_LEVEL = { controls: 1, geometry: 2, stream: 2, effects: 2, collapse: 1 };
   let state = normalize();
   let bound = false;
 
@@ -20,6 +20,7 @@ const Motion = (() => {
       stream: value.stream !== false,
       controls: value.controls !== false,
       effects: value.effects !== false,
+      collapse: value.collapse !== false,
     };
   }
 
@@ -37,6 +38,7 @@ const Motion = (() => {
     root.dataset.motionStream = state.stream ? 'on' : 'off';
     root.dataset.motionControls = state.controls ? 'on' : 'off';
     root.dataset.motionEffects = state.effects ? 'on' : 'off';
+    root.dataset.motionCollapse = state.collapse ? 'on' : 'off';
     return { ...state };
   }
 
@@ -60,6 +62,7 @@ const Motion = (() => {
     if (feature === 'stream') return state.stream;
     if (feature === 'controls') return state.controls;
     if (feature === 'effects') return state.effects;
+    if (feature === 'collapse') return state.collapse;
     return true;
   }
 

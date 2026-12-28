@@ -1076,8 +1076,51 @@ body.main-page.right-anchor {
   background: var(--bg-surface-elevated);
 }
 
-.content:not([hidden]) + .bar {
+.content:not([hidden]) ~ .bar {
   box-shadow: inset 0 1px 0 0 var(--border-subtle);
+}
+
+.content:not([hidden]) {
+  padding-right: calc(var(--space-content-x) + 10px);
+}
+
+.collapse-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.72;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.collapse-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.collapse-btn:focus-visible {
+  outline: 1px solid var(--accent-solid);
+  outline-offset: 1px;
+}
+
+.collapse-btn svg {
+  display: block;
+  pointer-events: none;
+}
+
+.content[hidden] ~ .collapse-btn {
+  display: none;
 }
 
 .panel.top-anchor .bar {
@@ -1087,12 +1130,21 @@ body.main-page.right-anchor {
   border-bottom: 0;
 }
 
-.panel.top-anchor .content:not([hidden]) + .bar {
+.panel.top-anchor .content:not([hidden]) ~ .bar {
   box-shadow: inset 0 -1px 0 0 var(--border-subtle);
 }
 
 .panel.top-anchor .content {
   padding: 6px var(--space-content-x) var(--space-content-y);
+}
+
+.panel.top-anchor .content:not([hidden]) {
+  padding-right: calc(var(--space-content-x) + 10px);
+}
+
+.panel.top-anchor .collapse-btn {
+  top: auto;
+  bottom: 6px;
 }
 
 .input-wrap {

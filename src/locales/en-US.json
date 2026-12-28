@@ -357,6 +357,7 @@
         "whitelist_title": "Whitelist"
       },
       "animations": {
+        "collapse": "Collapse and expand window animation",
         "controls": "Switches, buttons and hover/active",
         "effects": "Shadows",
         "geometry": "Smooth window geometry changes",
@@ -420,10 +421,8 @@
         "valuetext": "Level {level} — {name}"
       },
       "collapse": {
-        "copy": "After copying an answer or code",
-        "escape": "On Escape",
         "focus_loss": "When focus leaves the window",
-        "hint": "The button in the input bar collapses the window into a round Ping bubble at a screen corner. Drag the bubble across monitors — it snaps to the nearest corner on release; clicking it, the hotkey or double-clicking the tray icon restores the window with the conversation kept. Choose extra triggers for collapsing here.",
+        "hint": "A small button in the top-right corner of the chat window collapses it into a round Ping bubble at a screen corner. Drag the bubble across monitors — it snaps to the nearest corner on release; clicking it, the hotkey or double-clicking the tray icon restores the window with the conversation kept. Choose extra triggers for collapsing here.",
         "link": "When opening a link",
         "title": "Collapse to bubble"
       },

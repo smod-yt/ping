@@ -38,8 +38,8 @@ const CATEGORIES = {
       'экран', 'монитор', 'дисплей', 'основной', 'активный', 'курсор', 'вручную', 'вызов',
       'положение', 'позиция', 'центр', 'выше', 'ниже', 'верхний', 'нижний', 'левый', 'правый', 'угол',
       'закрытие', 'закрыть', 'случайное', 'защита', 'подтверждение',
-      'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'копирование', 'esc', 'фокус',
-      'collapse', 'bubble', 'link', 'copy', 'focus',
+      'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'фокус',
+      'collapse', 'bubble', 'link', 'focus',
       'запуск', 'автозапуск', 'автозагрузка', 'старт', 'система', 'windows', 'трей',
       'screen', 'monitor', 'display', 'position', 'close', 'protection', 'startup', 'autostart', 'boot', 'launch',
     ],
@@ -87,8 +87,8 @@ const SETTING_KEYWORDS = {
     'draft', 'close', 'protection', 'generation', 'answer',
   ],
   collapse: [
-    'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'копирование', 'esc', 'фокус',
-    'collapse', 'bubble', 'link', 'copy', 'focus',
+    'сворачивание', 'свернуть', 'значок', 'пузырь', 'ссылка', 'фокус',
+    'collapse', 'bubble', 'link', 'focus',
   ],
   hotkey: ['горячая', 'клавиша', 'клавиши', 'сочетание', 'комбинация', 'hotkey', 'ctrl', 'space', 'shortcut'],
   voice_hotkey: [
@@ -504,8 +504,6 @@ const screenshotRegionHotkeyValue = document.getElementById('screenshot-region-h
 const screenshotRegionHotkeyError = document.getElementById('screenshot-region-hotkey-error');
 const voiceHotkeyToggle = document.getElementById('voice-hotkey-toggle');
 const collapseLinkToggle = document.getElementById('collapse-link-toggle');
-const collapseCopyToggle = document.getElementById('collapse-copy-toggle');
-const collapseEscapeToggle = document.getElementById('collapse-escape-toggle');
 const collapseFocusLossToggle = document.getElementById('collapse-focus-loss-toggle');
 const screenshotActionButtons = [...document.querySelectorAll('.screenshot-actions .seg-btn')];
 const ctxTypeScreenshot = document.getElementById('ctx-type-screenshot');
@@ -557,6 +555,7 @@ const animDots = [...animTrack.querySelectorAll('.level-dot')];
 const animLabels = [...document.querySelectorAll('#anim-labels span')];
 const animGeometryToggle = document.getElementById('anim-geometry-toggle');
 const animStreamToggle = document.getElementById('anim-stream-toggle');
+const animCollapseToggle = document.getElementById('anim-collapse-toggle');
 const animControlsToggle = document.getElementById('anim-controls-toggle');
 const animEffectsToggle = document.getElementById('anim-effects-toggle');
 const WINDOW_WIDTH_MIN = 20;
@@ -590,8 +589,6 @@ let state = {
   voiceLanguage: '',
   closeProtection: 3,
   collapseOnLink: false,
-  collapseOnCopy: false,
-  collapseOnEscape: false,
   collapseOnFocusLoss: false,
   autoContextLevel: 0,
   autoContextWhitelist: [],
@@ -616,6 +613,7 @@ let state = {
   animationsStream: true,
   animationsControls: true,
   animationsEffects: true,
+  animationsCollapse: true,
   windowSize: { collapsed: 31, expanded: 31, maxHeight: 72 },
 };
 let monitors = [];
@@ -941,8 +939,6 @@ function renderControls() {
   screenshotRegionHotkeyToggle.checked = state.screenshotRegionHotkeyEnabled;
   voiceHotkeyToggle.checked = state.voiceHotkeyEnabled;
   collapseLinkToggle.checked = state.collapseOnLink;
-  collapseCopyToggle.checked = state.collapseOnCopy;
-  collapseEscapeToggle.checked = state.collapseOnEscape;
   collapseFocusLossToggle.checked = state.collapseOnFocusLoss;
   renderScreenshotAction();
   autostartToggle.checked = state.autostart;
@@ -3054,10 +3050,12 @@ function renderAnimations() {
   setAnimSliderMarks(uiLevel);
   if (!animDragging) setAnimSliderPos(uiLevel - 1);
   animGeometryToggle.checked = state.animationsGeometry;
+  animCollapseToggle.checked = state.animationsCollapse;
   animStreamToggle.checked = state.animationsStream;
   animControlsToggle.checked = state.animationsControls;
   animEffectsToggle.checked = state.animationsEffects;
   animGeometryToggle.disabled = uiLevel <= 2;
+  animCollapseToggle.disabled = uiLevel <= 1;
   animStreamToggle.disabled = uiLevel <= 2;
   animEffectsToggle.disabled = uiLevel <= 2;
   animControlsToggle.disabled = uiLevel <= 1;
@@ -3070,6 +3068,7 @@ function applyAnimationsState(next) {
   state.animationsStream = next.stream !== false;
   state.animationsControls = next.controls !== false;
   state.animationsEffects = next.effects !== false;
+  state.animationsCollapse = next.collapse !== false;
 }
 
 function saveAnimations() {
@@ -3079,6 +3078,7 @@ function saveAnimations() {
     stream: state.animationsStream,
     controls: state.animationsControls,
     effects: state.animationsEffects,
+    collapse: state.animationsCollapse,
   };
   invoke('set_animations', payload)
     .then((next) => {
@@ -3165,6 +3165,7 @@ function setupAnimationsControls() {
   });
   const toggles = [
     [animGeometryToggle, 'animationsGeometry'],
+    [animCollapseToggle, 'animationsCollapse'],
     [animStreamToggle, 'animationsStream'],
     [animControlsToggle, 'animationsControls'],
     [animEffectsToggle, 'animationsEffects'],
@@ -3995,8 +3996,6 @@ function setupContextControls() {
   });
   [
     [collapseLinkToggle, 'collapseOnLink'],
-    [collapseCopyToggle, 'collapseOnCopy'],
-    [collapseEscapeToggle, 'collapseOnEscape'],
     [collapseFocusLossToggle, 'collapseOnFocusLoss'],
   ].forEach(([toggle, key]) => {
     toggle.addEventListener('change', () => {
@@ -4031,8 +4030,6 @@ function setupContextControls() {
 function saveCollapseTriggers() {
   invoke('set_collapse_triggers', {
     onLink: state.collapseOnLink,
-    onCopy: state.collapseOnCopy,
-    onEscape: state.collapseOnEscape,
     onFocusLoss: state.collapseOnFocusLoss,
   }).catch((err) => console.error('Не удалось сохранить поводы сворачивания:', err));
 }
@@ -4316,8 +4313,6 @@ async function load() {
       voiceLanguage: settings.voice_language || '',
       closeProtection: Number(settings.close_protection) || 3,
       collapseOnLink: settings.collapse_on_link === true,
-      collapseOnCopy: settings.collapse_on_copy === true,
-      collapseOnEscape: settings.collapse_on_escape === true,
       collapseOnFocusLoss: settings.collapse_on_focus_loss === true,
       autoContextLevel: Math.min(2, Math.max(0, Number(settings.auto_context_level) || 0)),
       autoContextWhitelist: Array.isArray(settings.auto_context_whitelist)
@@ -4350,6 +4345,7 @@ async function load() {
       animationsStream: settings.animations_stream !== false,
       animationsControls: settings.animations_controls !== false,
       animationsEffects: settings.animations_effects !== false,
+      animationsCollapse: settings.animations_collapse !== false,
       windowSize: {
         collapsed: settings.window_width_collapsed_pct,
         expanded: settings.window_width_expanded_pct,

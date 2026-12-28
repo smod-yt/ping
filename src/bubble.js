@@ -3,6 +3,7 @@ const { listen } = window.__TAURI__.event;
 const { getCurrentWindow } = window.__TAURI__.window;
 
 const btn = document.getElementById('bubble-btn');
+let bubbleAnim = null;
 
 function applyLanguage() {
   const label = I18n.t('bubble.expand');
@@ -24,7 +25,60 @@ async function refreshSettings() {
   } catch {}
 }
 
+function stopBubbleAnim() {
+  if (!bubbleAnim) return;
+  const anim = bubbleAnim;
+  bubbleAnim = null;
+  try {
+    anim.cancel();
+  } catch {}
+}
+
 listen('ping:settings', refreshSettings).catch(() => {});
+
+listen('ping:bubble_in', () => {
+  stopBubbleAnim();
+  if (!Motion.allows('collapse', 1) || typeof btn.animate !== 'function') return;
+  const minimal = Motion.state.level <= 1;
+  const frames = minimal
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { opacity: 0, transform: 'scale(0.45)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ];
+  const anim = btn.animate(frames, {
+    duration: minimal ? 120 : 160,
+    easing: minimal ? 'ease' : 'cubic-bezier(0.22, 1, 0.36, 1)',
+  });
+  bubbleAnim = anim;
+  anim.onfinish = () => {
+    if (bubbleAnim === anim) bubbleAnim = null;
+  };
+});
+
+listen('ping:bubble_out', () => {
+  stopBubbleAnim();
+  let ms = 0;
+  if (Motion.allows('collapse', 1) && typeof btn.animate === 'function') {
+    const minimal = Motion.state.level <= 1;
+    ms = minimal ? 100 : 140;
+    const frames = minimal
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(0.35)' },
+        ];
+    const anim = btn.animate(frames, {
+      duration: ms,
+      easing: minimal ? 'ease' : 'cubic-bezier(0.4, 0, 0.2, 1)',
+      fill: 'forwards',
+    });
+    bubbleAnim = anim;
+  }
+  setTimeout(() => {
+    invoke('finish_expand').catch(() => {});
+  }, ms);
+});
 
 let press = null;
 

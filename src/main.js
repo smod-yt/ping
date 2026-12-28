@@ -24,6 +24,10 @@ const CONTEXT_WINDOW_ICON =
 const CONTEXT_SELECTED_ICON =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 9h8M8 13h5"/></svg>';
 const CLOSE_ANIM_MS = 150;
+const COLLAPSE_FADE_MS = 120;
+const COLLAPSE_ANIM_MS = 180;
+const EXPAND_FADE_MS = 140;
+const EXPAND_ANIM_MS = 200;
 const CONFIRM_MS = 2500;
 const ATTACH_MAX_FILES = 8;
 const ATTACH_MAX_SIZE = 10 * 1024 * 1024;
@@ -145,9 +149,9 @@ let voiceInputOn = true;
 let voiceLanguage = '';
 let closeProtection = 3;
 let collapseOnLink = false;
-let collapseOnCopy = false;
-let collapseOnEscape = false;
 let collapsed = false;
+let panelAnim = null;
+let collapseFinishTimer = 0;
 let screenshotHotkeyEnabled = true;
 let screenshotRegionHotkeyEnabled = true;
 let screenshotHotkeyAction = 'add';
@@ -212,8 +216,6 @@ function syncSettings() {
       voiceLanguage = settings.voice_language || '';
       closeProtection = Math.min(4, Math.max(1, Number(settings.close_protection) || 3));
       collapseOnLink = settings.collapse_on_link === true;
-      collapseOnCopy = settings.collapse_on_copy === true;
-      collapseOnEscape = settings.collapse_on_escape === true;
       screenshotHotkeyEnabled = settings.screenshot_hotkey_enabled !== false;
       screenshotRegionHotkeyEnabled = settings.screenshot_region_hotkey_enabled !== false;
       screenshotHotkeyAction = ['add', 'replace', 'remove'].includes(settings.screenshot_hotkey_action)
@@ -1136,7 +1138,6 @@ async function copyText(text, btn) {
     ta.remove();
   }
   if (!ok || !btn) return;
-  const collapses = btn.classList.contains('code-copy') || btn.classList.contains('answer-copy');
   const label = btn.querySelector('.copy-label-text');
   btn.classList.add('copied');
   if (label) label.textContent = t('main.copied');
@@ -1145,7 +1146,6 @@ async function copyText(text, btn) {
     btn.classList.remove('copied');
     if (label && btn.dataset.labelKey) label.textContent = t(btn.dataset.labelKey);
   }, 1500);
-  if (collapses && collapseOnCopy) collapseWindow();
 }
 
 function cancelSmoothScroll() {
@@ -2553,6 +2553,7 @@ async function send() {
 function reset(epoch) {
   autoContextEpoch = typeof epoch === 'number' ? epoch : null;
   collapsed = false;
+  stopPanelAnim();
   stopListening();
   disarmClose();
   clearTimeout(flashToastTimer);
@@ -2691,6 +2692,55 @@ content.addEventListener('focusout', (e) => {
 });
 content.addEventListener('scroll', hideSourcePopover, { passive: true });
 
+function stopPanelAnim() {
+  clearTimeout(collapseFinishTimer);
+  collapseFinishTimer = 0;
+  if (!panelAnim) return;
+  const anim = panelAnim;
+  panelAnim = null;
+  try {
+    anim.cancel();
+  } catch {}
+}
+
+function playCollapsePanelAnim() {
+  const minimal = Motion.state.level <= 1;
+  const ms = minimal ? COLLAPSE_FADE_MS : COLLAPSE_ANIM_MS;
+  if (typeof panel.animate !== 'function') return ms;
+  const frames = minimal
+    ? [{ opacity: 1 }, { opacity: 0 }]
+    : [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(0.55)' },
+      ];
+  const anim = panel.animate(frames, {
+    duration: ms,
+    easing: minimal ? 'ease' : 'cubic-bezier(0.4, 0, 0.2, 1)',
+    fill: 'forwards',
+  });
+  panelAnim = anim;
+  return ms;
+}
+
+function playExpandPanelAnim() {
+  if (typeof panel.animate !== 'function') return;
+  const minimal = Motion.state.level <= 1;
+  const frames = minimal
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { opacity: 0, transform: 'scale(0.55)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ];
+  const anim = panel.animate(frames, {
+    duration: minimal ? EXPAND_FADE_MS : EXPAND_ANIM_MS,
+    easing: minimal ? 'ease' : 'cubic-bezier(0.22, 1, 0.36, 1)',
+  });
+  panelAnim = anim;
+  anim.onfinish = () => {
+    if (panelAnim === anim) panelAnim = null;
+  };
+}
+
 function collapseWindow() {
   if (collapsed) return;
   setMenuState(null);
@@ -2815,10 +2865,6 @@ window.addEventListener('keydown', (e) => {
     if (menuOpen) {
       setMenuState(null);
       invoke('close_menu').catch(() => {});
-      return;
-    }
-    if (collapseOnEscape) {
-      collapseWindow();
       return;
     }
     requestClose();
@@ -2985,18 +3031,35 @@ listen('ping:error', (event) => {
 listen('ping:reset', (event) => reset(event && event.payload));
 listen('ping:settings', syncSettings);
 
-listen('ping:collapsed', () => {
+listen('ping:collapsed', (event) => {
   collapsed = true;
   setMenuState(null);
   hideSourcePopover();
   disarmClose();
   stopListening();
+  stopPanelAnim();
+  panel.classList.remove('closing');
+  const payload = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
+  if (payload.animate === true) {
+    if (Motion.allows('collapse', 1)) {
+      const ms = playCollapsePanelAnim();
+      collapseFinishTimer = setTimeout(() => {
+        collapseFinishTimer = 0;
+        invoke('finish_collapse', { token: payload.token }).catch(() => {});
+      }, ms);
+    } else {
+      invoke('finish_collapse', { token: payload.token }).catch(() => {});
+    }
+  }
 });
 
-listen('ping:expanded', () => {
+listen('ping:expanded', (event) => {
   collapsed = false;
+  stopPanelAnim();
   panel.classList.remove('closing');
   panel.classList.add('visible');
+  const payload = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
+  if (payload.animate === true && Motion.allows('collapse', 1)) playExpandPanelAnim();
   input.focus();
   syncHeight(true);
 });
@@ -3004,6 +3067,7 @@ listen('ping:expanded', () => {
 listen('ping:closing', (event) => {
   stopListening();
   disarmClose();
+  stopPanelAnim();
   clearTimeout(flashToastTimer);
   panel.classList.remove('visible');
   panel.classList.add('closing');
