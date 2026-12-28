@@ -130,6 +130,7 @@ const t = I18n.t;
 const {
   evaluateExpression,
   linkCitations,
+  sourceIndexForHref,
   formatContextBlock,
   formatContextTooltip,
   streamCommitEnd,
@@ -889,21 +890,11 @@ function detectLanguage(s) {
 }
 
 function markCitationLinks(root) {
-  if (!sources.length) return;
   root.querySelectorAll('a[href]').forEach((a) => {
-    const label = a.textContent.trim();
-    if (!/^\d{1,2}$/.test(label)) return;
-    const source = sources[Number(label) - 1];
-    if (!source) return;
-    const href = a.getAttribute('href') || '';
-    let decoded = href;
-    try {
-      decoded = decodeURIComponent(href);
-    } catch {}
-    if (href === source.url || decoded === source.url || a.href === source.url) {
-      a.classList.add('citation-link');
-      a.dataset.sourceIndex = String(Number(label) - 1);
-    }
+    const index = sourceIndexForHref(a.getAttribute('href') || '', a.href, sources);
+    if (index < 0) return;
+    a.classList.add('citation-link');
+    a.dataset.sourceIndex = String(index);
   });
 }
 

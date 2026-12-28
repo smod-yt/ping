@@ -4,6 +4,7 @@ const {
   evaluateExpression,
   parseHeadersText,
   linkCitations,
+  sourceIndexForHref,
   formatContextBlock,
   formatContextTooltip,
   streamCommitEnd,
@@ -71,6 +72,17 @@ test('linkCitations rewrites source markers and skips code/images/existing links
   assert.ok(out.includes('```\n[1] inside fence\n```'));
   assert.equal(linkCitations('nothing [1]', []), 'nothing [1]');
   assert.equal(linkCitations('nothing [1]', null), 'nothing [1]');
+});
+
+test('sourceIndexForHref matches citation and text links to collected sources', () => {
+  const sources = [
+    { url: 'https://a.example/path(1)', title: 'A' },
+    { url: 'https://rosstat.gov.ru/', title: 'Rosstat' },
+  ];
+  assert.equal(sourceIndexForHref('https://a.example/path%281%29', 'https://a.example/path%281%29', sources), 0);
+  assert.equal(sourceIndexForHref('https://rosstat.gov.ru', 'https://rosstat.gov.ru/', sources), 1);
+  assert.equal(sourceIndexForHref('https://other.example/', 'https://other.example/', sources), -1);
+  assert.equal(sourceIndexForHref('https://rosstat.gov.ru', 'https://rosstat.gov.ru/', []), -1);
 });
 
 test('formatContextBlock builds the context block and skips empty context', () => {

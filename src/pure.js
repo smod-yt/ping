@@ -134,6 +134,28 @@
       .join('\n');
   }
 
+  // Finds which collected source a rendered link points to.
+  function sourceIndexForHref(href, resolvedHref, sources) {
+    if (!Array.isArray(sources) || !sources.length) return -1;
+    let decoded = href;
+    try {
+      decoded = decodeURIComponent(href);
+    } catch {}
+    const candidates = [href, decoded, resolvedHref].filter(Boolean);
+    const normalize = (url) => {
+      try {
+        return new URL(url).href;
+      } catch {
+        return url;
+      }
+    };
+    for (let i = 0; i < sources.length; i++) {
+      const url = String(sources[i]?.url || '');
+      if (url && (candidates.includes(url) || candidates.includes(normalize(url)))) return i;
+    }
+    return -1;
+  }
+
   // Builds the automatic-context block prepended to the user's message; empty when there is no context.
   function formatContextBlock(ctx, labels) {
     const selected = String(ctx?.selectedText || '').trim();
@@ -259,6 +281,7 @@
     evaluateExpression,
     parseHeadersText,
     linkCitations,
+    sourceIndexForHref,
     formatContextBlock,
     formatContextTooltip,
     streamCommitEnd,
